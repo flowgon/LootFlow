@@ -184,6 +184,53 @@ class Pricing(ClientFixture, unittest.TestCase):
         b.search.SetText(b.search, text)
         b.search.Fire(b.search, "OnTextChanged")
 
+    def test_browser_scrollbar_and_category_context(self):
+        b = self.browser()
+        self.assertIsNotNone(b.back.border)
+        self.assertEqual((b.track.layer, b.thumb.layer), ("BORDER", "ARTWORK"))
+        self.assertTrue(b.track.shown and b.thumb.shown)
+        self.assertEqual(b.track.y, b.thumb.y)
+        self.assertLess(b.thumb.h, b.track.h)
+        for _ in range(len(b.list)):
+            b.rows[1].action.Fire(b.rows[1].action, "OnMouseWheel", -1)
+        self.assertAlmostEqual(b.thumb.y + b.thumb.h, b.track.y + b.track.h, delta=1)
+        self.search_members(b, "13463")
+        self.assertFalse(b.track.shown or b.thumb.shown)
+        self.search_members(b, "")
+        self.assertTrue(b.track.shown and b.thumb.shown)
+        self.assertEqual(b.track.y, b.thumb.y)
+        descriptions = set()
+        for name, button in b.groups.items():
+            click(button)
+            self.assertEqual(b.title.text, name)
+            self.assertFalse(b.subtitle.IsTruncated(b.subtitle))
+            descriptions.add(b.subtitle.text)
+        self.assertEqual(len(descriptions), 6)
+        click(b.groups.Gear)
+        self.assertEqual(b.groups.Gear.caption.text, "Known gear")
+        self.assertTrue(b.empty.shown)
+        self.assertIn("loot", b.empty.text)
+        self.search_members(b, "ring")
+        self.assertEqual(b.empty.text, "No matching items")
+
+    def test_inputs_follow_barlow_and_selected_font_with_readable_recovery(self):
+        b = self.browser()
+        s = self.ctrl.dashboard.preferences
+        click(self.p.settings)
+        fields = (s.search, b.search, self.ctrl.editor.personal[1], self.ctrl.editor.cost[2])
+        for box in fields:
+            self.assertTrue(box.fontPath.endswith("BarlowSemiCondensed-Medium.ttf"))
+        ui = self.c.addon.Graphite
+        ui.selectFont("game")
+        for box in fields:
+            self.assertEqual(box.fontPath, self.g.STANDARD_TEXT_FONT)
+        self.assertTrue(s.fontSearch.fontPath.endswith("Medium.ttf"))
+        ui.selectFont(None)
+        for box in fields:
+            self.assertTrue(box.fontPath.endswith("Medium.ttf"))
+        self.login(before_login="failCustomFonts = true")
+        self.assertEqual(self.browser().search.fontPath, self.g.STANDARD_TEXT_FONT)
+
     def test_move_cancel_confirm_and_restore_across_categories(self):
         self.login(categories={"Herbs":["tsmMarket"], "Skinning":["tsmMin"]})
         self.providers()
@@ -200,6 +247,10 @@ class Pricing(ClientFixture, unittest.TestCase):
         click(b.rows[1].action)
         self.assertIn("Skinning", b.dialog.line1.text)
         self.assertIn("Herbs", b.dialog.title.text)
+        self.assertEqual(b.dialog.item.text, "Rugged Leather")
+        self.assertEqual(b.dialog.itemID.text, "ID 8170")
+        self.assertEqual(b.dialog.icon.icon, 123)
+        self.assertFalse(b.dialog.resetLabel.shown)
         click(b.dialog.cancel)
         self.assertEqual((total.market, len(list(c.membership))), (2000, 0))
         click(b.rows[1])
@@ -254,9 +305,10 @@ class Pricing(ClientFixture, unittest.TestCase):
 
     def test_membership_lookup_late_metadata_and_restore_scope(self):
         self.c.lua.execute("""
+            ITEM_QUALITY_COLORS[2] = {r=0,g=1,b=0}
             local get = C_Item.GetItemInfo
             function C_Item.GetItemInfo(id)
-                if newDrop and id==999 then return "New Bloom",nil,1,nil,nil,nil,nil,nil,nil,125,24,7,0 end
+                if newDrop and id==999 then return "New Bloom",nil,2,nil,nil,nil,nil,nil,nil,125,24,7,0 end
                 return get(id)
             end
         """)
@@ -275,6 +327,8 @@ class Pricing(ClientFixture, unittest.TestCase):
         self.g.newDrop = True
         self.api.emit("GET_ITEM_INFO_RECEIVED", 999, True)
         self.assertIn("New Bloom", b.dialog.item.text)
+        self.assertEqual(tuple(b.dialog.item.color[i] for i in (1, 2, 3)), (0, 1, 0))
+        self.assertEqual(b.dialog.icon.icon, 125)
         click(b.dialog.confirm)
         click(b.filters.Custom)
         self.assertEqual(b.rows[1].name.text, "New Bloom")
@@ -287,6 +341,8 @@ class Pricing(ClientFixture, unittest.TestCase):
         c.ChangeCategory(c,"Herbs","vendor")
         b.Refresh(b)
         click(b.restore)
+        self.assertTrue(b.dialog.resetLabel.shown)
+        self.assertFalse(b.dialog.icon.shown or b.dialog.item.shown or b.dialog.itemID.shown)
         click(b.dialog.cancel)
         self.assertEqual(c.membership[999].category, "Herbs")
         click(b.restore)

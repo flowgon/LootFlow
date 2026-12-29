@@ -822,7 +822,7 @@ local ui = addon.Graphite
 ui.fontChoices = fontChoices
 
 function ui.inputFont(box)
-    box.face = STANDARD_TEXT_FONT
+    box.face = regular
     fonts[box] = 14
     box.editFont = true
     applyFace(box,14)

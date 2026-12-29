@@ -4,6 +4,16 @@ local label,tab,wheel = ui.dashboard.label,ui.dashboard.tab,ui.dashboard.wheel
 local muted,mint,white = ui.muted,ui.mint,{.96,.97,.99}
 local Browser = {}
 Browser.__index = Browser
+local scrollX,scrollY,scrollHeight = 594,145,238
+
+local descriptions = {
+    Herbs = "Gathered herbs such as Dreamfoil and Black Lotus",
+    Ore = "Raw ore, excluding bars, gems and stone",
+    Skinning = "Leather, hides, scales and chitin",
+    Cloth = "Loose cloth, excluding bolts",
+    Enchanting = "Dusts, essences, shards and crystals",
+    Gear = "Known weapons, armor and accessories",
+}
 
 local function frame(parent,x,y,w,h)
     local f = ui.place(CreateFrame("Frame",nil,parent),parent,x,y,w,h)
@@ -71,8 +81,8 @@ function Browser:Select(group,adding)
     self.search:SetText("")
     self.hint:SetText(adding and "Search known items, enter an ID or Shift-click a bag item" or "Search items or ID")
     self.add.caption:SetText(adding and "Look up" or "+ Add item")
-    self.title:SetText(adding and "Add to "..group or group)
-    self.subtitle:SetText(adding and "Enter an ID for new items" or group=="Gear" and "Known gear" or "Category membership")
+    ui.fit(self.title,17,adding and "Add to "..group or group)
+    ui.fit(self.subtitle,12,adding and "Enter an ID for new items" or descriptions[group])
     self.restore:SetShown(not adding)
     self.done.caption:SetText(adding and "Cancel" or "Done")
     self:Refresh()
@@ -133,6 +143,11 @@ function Browser:Refresh()
         ui.fit(b.caption,13,name.."  "..counts[name])
     end
     self.instructions:SetShown(self.adding)
+    if #self.list==0 then
+        local unknownGear = self.group=="Gear" and self.filter=="All" and not self.adding
+            and query=="" and counts.All==0
+        ui.fit(self.empty,14,unknownGear and "Gear appears here as you loot it or add items." or "No matching items")
+    end
     self.origin:SetText(self.adding and "Current category" or "Origin")
     local unlocked = self.c:CanEditMembership()
     enable(self.add,unlocked)
@@ -167,10 +182,12 @@ function Browser:Draw()
         else ui.closeItem(b) end
     end
     self.empty:SetShown(n==0)
+    self.track:SetShown(n>limit)
     self.thumb:SetShown(n>limit)
     if n>limit then
-        local size = math.max(15,240*limit/n)
-        ui.place(self.thumb,self.right,597,145+(240-size)*offset/(n-limit),3,size)
+        local size = math.max(16,scrollHeight*limit/n)
+        local y = scrollY+(scrollHeight-size)*offset/(n-limit)
+        ui.place(self.thumb,self.right,scrollX,y,3,size)
     end
     local text = n>0 and (offset+1).."–"..math.min(n,offset+limit).." / "..n or "0 items"
     if not self.c:CanEditMembership() then text="Editing disabled. Saved data preserved."
@@ -207,8 +224,18 @@ function Browser:ItemReady(id,success)
         if self.c:Metadata(id) then
             self.catalog[id].resolved = true
             self.dirty=true
+            if self.pending and self.pending.id==id then self:ShowItem(id) end
         end
     end
+end
+
+function Browser:ShowItem(id)
+    local p,entry = self.dialog,self.catalog[id]
+    local info = self.c.options.items[id] or entry.info or {}
+    p.icon:SetTexture(info.icon or 134400)
+    p.item:SetTextColor(unpack(info.color or white))
+    ui.fit(p.item,15,info.name or entry.name or "Item")
+    ui.fit(p.itemID,12,"ID "..id)
 end
 
 function Browser:Ask(id,owner)
@@ -216,18 +243,20 @@ function Browser:Ask(id,owner)
     self.waiting = nil
     self.pending = {id=id,owner=owner}
     local p,group = self.dialog,self.group
+    p.icon:SetShown(id~=nil)
+    p.item:SetShown(id~=nil)
+    p.itemID:SetShown(id~=nil)
+    p.resetLabel:SetShown(id==nil)
     if id then
-        local info = self.c.options.items[id]
         p.title:SetText((owner and "Move to " or "Add to ")..group.."?")
-        ui.fit(p.item,15,(info and info.name or "Item").."  ·  "..id)
-        ui.fit(p.line1,13,owner and ("Only one category can set prices. This item belongs to "..owner..".")
+        self:ShowItem(id)
+        ui.fit(p.line1,13,owner and ("This will move the item from "..owner.." to "..group..".")
             or ("This item will follow "..group.." pricing when configured."))
-        ui.fit(p.line2,13,owner and ("Moving it removes it from "..owner.." to avoid conflicting rules.")
+        ui.fit(p.line2,13,owner and "Each item belongs to only one category to avoid conflicting prices."
             or "Otherwise, quality pricing applies.")
         p.confirm.caption:SetText(owner and "Move item" or "Add item")
     else
         p.title:SetText("Restore "..group.." defaults?")
-        ui.fit(p.item,15,"Reset category membership only")
         ui.fit(p.line1,13,"Remove custom additions and restore all default items,")
         ui.fit(p.line2,13,"including items moved to other categories. Price sources stay intact.")
         p.confirm.caption:SetText("Restore defaults")
@@ -291,9 +320,12 @@ local function prompt(s)
     ui.rect(p,0,0,464,2,mint,"ARTWORK")
     ui.icon(p,"mark",15,13,18,mint)
     p.title = label(p,42,0,400,42,16,"",white,nil,true)
-    p.item = label(p,16,50,432,26,15,"",mint,nil,true)
-    p.line1 = label(p,16,80,432,22,13,"",muted)
-    p.line2 = label(p,16,102,432,22,13,"",muted)
+    p.icon = ui.place(p:CreateTexture(nil,"ARTWORK"),p,16,50,28,28)
+    p.item = label(p,54,50,288,28,15,"",white,nil,true)
+    p.itemID = label(p,348,50,100,28,12,"",muted,"RIGHT")
+    p.resetLabel = label(p,16,50,432,28,15,"Reset category membership only",mint,nil,true)
+    p.line1 = label(p,16,84,432,22,13,"",muted)
+    p.line2 = label(p,16,106,432,22,13,"",muted)
     label(p,16,136,432,22,12,"Individual prices and recorded sessions stay intact.",muted)
     p.cancel = ui.action(ui.button(p,213,176,90,32,"Cancel",function()
         s.pending=nil
@@ -313,17 +345,23 @@ local function prompt(s)
 end
 
 local function controls(s,f,back)
-    s.title = label(f,14,4,260,36,17,"",white,nil,true)
-    s.subtitle = label(f,277,4,311,36,12,"",muted,"RIGHT")
+    s.title = label(f,14,4,204,36,17,"",white,nil,true)
+    s.subtitle = label(f,224,4,364,36,12,"",muted,"RIGHT")
     local box = ui.place(CreateFrame("Frame",nil,f),f,14,44,458,32)
-    ui.framed(box,0,0,458,32,ui.line,ui.surface)
-    ui.icon(box,"search",8,8,16,mint)
+    local border = ui.framed(box,0,0,458,32,ui.line,ui.surface)
+    local lens = ui.icon(box,"search",8,8,16,muted)
     local input = ui.place(CreateFrame("EditBox",nil,box),box,31,1,394,30)
     s.search = input
     input:SetAutoFocus(false)
     ui.inputFont(input)
     ui.bindItemInput(input)
     s.hint = label(box,31,0,398,32,12,"",muted)
+    local function focus(active)
+        border:SetColorTexture(unpack(active and mint or ui.line))
+        lens:SetVertexColor(unpack(active and mint or muted))
+    end
+    input:SetScript("OnEditFocusGained",function() focus(true) end)
+    input:SetScript("OnEditFocusLost",function() focus(false) end)
     input:SetScript("OnTextChanged",function()
         s.offset,s.waiting,s.feedback = 0,nil,nil
         if s.group then s:Refresh() end
@@ -335,7 +373,7 @@ local function controls(s,f,back)
         input:ClearFocus()
         if s.adding then s:Select(s.group) end
     end)
-    input:SetScript("OnHide",function() input:ClearFocus() end)
+    input:SetScript("OnHide",function() input:ClearFocus() focus(false) end)
     s.clear = ui.button(box,426,0,32,32,"",function() input:SetText("") input:ClearFocus() end)
     ui.icon(s.clear,"close",9,9,14,muted)
     s.add = ui.action(ui.button(f,481,44,107,32,"",function()
@@ -383,14 +421,15 @@ local function rows(s,f)
         wheel(b.action,scroll)
         s.rows[i] = b
     end
-    s.thumb = ui.rect(f,597,145,3,240,mint)
+    s.track = ui.rect(f,scrollX,scrollY,3,scrollHeight,ui.line,"BORDER")
+    s.thumb = ui.rect(f,scrollX,scrollY,3,scrollHeight,mint,"ARTWORK")
 end
 
 function addon.NewCategoryBrowser(c,parent,back)
     local f = ui.place(CreateFrame("Frame",nil,parent),parent,15,50,808,440)
     f:Hide()
     local s = setmetatable({c=c,frame=f,rows={},groups={},filters={}},Browser)
-    s.back = ui.button(parent,274,10,135,32,"‹  Pricing matrix",back)
+    s.back = ui.action(ui.button(parent,277,10,135,32,"‹  Pricing matrix",back))
     s.back:Hide()
     local left = frame(f,0,0,193,440)
     label(left,14,5,165,33,12,"CATEGORIES",muted,nil,true)
@@ -398,6 +437,7 @@ function addon.NewCategoryBrowser(c,parent,back)
         local b = tab(left,9,41+(i-1)*42,175,38,name,function() s:Select(name) end)
         ui.place(b.caption,b,9,0,113,38)
         b.caption:SetJustifyH("LEFT")
+        ui.fit(b.caption,13,name=="Gear" and "Known gear" or name)
         b.count = label(b,123,0,43,38,12,"",muted,"RIGHT")
         s.groups[name] = b
     end
