@@ -8,7 +8,7 @@ from zipfile import ZipFile
 from client import ROOT
 import run
 
-VERSION = "0.1.2-dev"
+VERSION = "0.1.2"
 PACKAGE = ROOT / "dist" / f"LootFlow-{VERSION}-forever.zip"
 EXPECTED = [
     "LootFlow/BRANDING.txt", "LootFlow/Bootstrap.lua", "LootFlow/Client/Controller.lua", "LootFlow/Client/Kills.lua",
