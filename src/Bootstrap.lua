@@ -51,6 +51,8 @@ events:SetScript("OnEvent", function(self, event, ...)
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         local id, success = ...
         if success then c:Resolve(id) end
+        local d = c.dashboard
+        if success and d and d.inSessions and d.frame:IsShown() then d.sessions:ItemReady(id) end
     else
         c:Chat(event, (...), select(11, ...))
     end

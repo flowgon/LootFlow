@@ -52,6 +52,12 @@ local function rule(input)
     return out
 end
 
+function addon.ItemReference(id, link)
+    if type(link) ~= "string" or #link > 512 then return end
+    local digits, rest = link:match("^item:(%d+)(.*)$")
+    if tonumber(digits) == id and (rest == "" or rest:match("^:[%d:%-]*$")) then return link end
+end
+
 local function batch(b)
     local copy = {
         item = amount(b.item), quantity = amount(b.quantity), at = seconds(b.at),
@@ -177,6 +183,24 @@ local function restore(data)
     s.state = data.state == "stopped" and "stopped" or "paused"
     return { session = s, pending = pending, generations = generations, lines = lines,
         lastDungeon = data.lastDungeon, running = data.state == "running", zone = text(data.zone) }
+end
+
+-- Keep optional tooltip metadata outside the strict v1 recovery snapshot.
+function addon.SaveItemLinks(s)
+    local links = {}
+    for i,b in ipairs(s.batches) do links[i] = addon.ItemReference(b.item,b.link) end
+    return links
+end
+
+function addon.RestoreItemLinks(s,links)
+    if type(links) ~= "table" then return end
+    for i,b in ipairs(s.batches) do
+        b.link = addon.ItemReference(b.item,links[i])
+        if b.link then
+            s.total.items[b.item].link = b.link
+            if b.run then b.run.items[b.item].link = b.link end
+        end
+    end
 end
 
 function addon.ReadSession(data)

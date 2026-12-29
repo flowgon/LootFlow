@@ -91,6 +91,7 @@ function Controller:Save()
     if self.readOnly or self.recovery or not self.session then return end
     local data = addon.WriteSession(self)
     if data then
+        LootFlowItemLinksDB = addon.SaveItemLinks(self.session)
         LootFlowSessionDB = data
     else
         notice("Unable to save this session. Previous data left intact.")
@@ -104,6 +105,7 @@ function Controller:EnterWorld(reload)
     if not saved then return self:Zone(initial, reload) end
     self.recovery = nil
     self.session, self.pending = saved.session, saved.pending
+    addon.RestoreItemLinks(self.session,LootFlowItemLinksDB)
     self.session.farm = saved.zone
     if self.session.state == "stopped" then self.stoppedZone = saved.zone end
     self.generations, self.lastDungeon = saved.generations, saved.lastDungeon
@@ -339,7 +341,8 @@ function Controller:Chat(event, text, line)
         end
         local rule, quotes = self:Prices(id, s.overrides[id])
         if not s:Record(key, "loot", count, id, rule, quotes) then return end
-        -- Group by ID as before. Keep the latest variant per scope for this login.
+        -- Preserve the actual drop for history, even across a reload.
+        s.events[key].link = link
         s.total.items[id].link = link
         if s.current then s.current.items[id].link = link end
         -- A fresh drop can populate the cache even when the earlier item
@@ -387,6 +390,7 @@ local function showHelp()
     line(" compact", "Show the compact tracker")
     line(" bar", "Show the horizontal bar")
     line(" setup", "Open pricing and session settings")
+    line(" sessions", "Browse completed sessions")
     line(" dashboard", "Open history (also /lootflow overview)")
     line(" unlock", "Move, resize or adjust opacity")
     line(" home", "Restore this layout's default position")
@@ -460,14 +464,14 @@ function addon.Connect()
             return
         end
         if tools and tools.original then tools:Finish(false) end
-        if mode == "dashboard" or mode == "overview" then
+        if mode == "dashboard" or mode == "overview" or mode == "sessions" then
             if not (c.history and addon.NewDashboard and addon.Overview) then
                 notice("Restart Forever to load the dashboard.")
                 return
             end
             if c.editor then c.editor.frame:Hide() end
             c.dashboard = c.dashboard or addon.NewDashboard(c)
-            c.dashboard:Open()
+            c.dashboard:Open(mode == "sessions")
         elseif mode == "setup" then
             c:Action("settings")
         elseif mode == "toggle" then
