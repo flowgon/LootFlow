@@ -1,0 +1,398 @@
+import unittest
+
+from client import Client, ROOT
+from panel import click, plain
+
+LINK = "|cffffffff|Hitem:8170:::::::::|h[Rugged Leather]|h|r"
+
+
+class ClientFixture:
+    source = ROOT / "src"
+
+    def setUp(self):
+        self.login()
+
+    def login(self, saved=None, offline=0, price=2500, pricing=None, entries=None, combat=False,
+              unavailable=None, restricted=False, layout=None):
+        self.c = Client(self.source)
+        self.api = self.c.api
+        self.g = self.c.lua.globals()
+        self.c.lua.execute((ROOT / "tests" / "frames.lua").read_text("utf-8"))
+        self.c.lua.execute("""
+            SlashCmdList = {}
+            function GetServerTime() return 1800000000 + math.floor(GetTime()) end
+            DEFAULT_CHAT_FRAME = { AddMessage = function(self, msg) self.last = msg end }
+            LOOT_ITEM_SELF = "You receive loot: %s."
+            LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %sx%d."
+            YOU_LOOT_MONEY = "You loot %s"
+            YOU_LOOT_MONEY_GUILD = "You loot %s (%s deposited to guild bank)"
+            GOLD_AMOUNT, SILVER_AMOUNT, COPPER_AMOUNT = "%d Gold", "%d Silver", "%d Copper"
+            INSTANCE_RESET_SUCCESS = "%s has been reset."
+            function GetInstanceInfo() return dungeon, dungeon and "party" or "none" end
+            function GetZoneText() return "Swamp of Sorrows" end
+            ITEM_QUALITY_COLORS = { [1] = {r=1, g=1, b=1} }
+            price = 2500
+            C_Item = { GetItemInfo = function(id)
+                if id == 8170 and price then
+                    return "Rugged Leather", nil, 1, nil, nil, nil, nil, nil, nil, 123, price
+                end
+            end }
+        """)
+        if combat:
+            self.c.lua.execute("""
+                function UnitGUID(unit) return unit == "player" and "Player-1" or "Pet-1" end
+                function CombatLogGetCurrentEventInfo()
+                    return GetTime(), kind, false, source, nil, 0, 0, target, nil, 0, 0,
+                           42, swing, 1, 150, overkill
+                end
+            """)
+        if restricted:
+            self.c.lua.execute("""
+                function issecretvalue(value) return value == "opaque" end
+            """)
+        if entries is not None:
+            self.g.LootFlowEntriesDB = self.c.lua.table_from(entries, recursive=True)
+        if layout is not None:
+            self.g.LootFlowLayoutDB = self.c.lua.table_from(layout, recursive=True)
+        if saved is not None:
+            self.g.LootFlowSessionDB = self.c.lua.table_from(saved, recursive=True)
+        if pricing is not None:
+            self.g.LootFlowPricingDB = self.c.lua.table_from(pricing, recursive=True)
+        self.api.advance(offline)
+        self.g.price = price
+        self.c.start()
+        self.api.unavailable = unavailable
+        self.api.emit("PLAYER_LOGIN")
+        self.ctrl = self.c.addon.controller
+        self.p = self.ctrl.panel
+
+    def enter(self, name="Sunken Temple"):
+        self.g.dungeon = name
+        self.api.emit("PLAYER_ENTERING_WORLD")
+        self.api.emit("ZONE_CHANGED_NEW_AREA")
+
+    def loot(self, line, suffix=""):
+        self.api.emit("CHAT_MSG_LOOT", f"You receive loot: {LINK}{suffix}.", *([None] * 9), line)
+
+
+class Integration(ClientFixture, unittest.TestCase):
+    def test_small_pull_totals_use_copper_before_rounding(self):
+        self.login(price=500)
+        self.enter()
+        click(self.p.play)
+        self.api.emit("CHAT_MSG_MONEY", "You loot 3 Silver, 71 Copper")
+        self.loot(1, "x11")
+        self.loot(2, "x2")
+        self.api.advance(90)
+        click(self.p.play)
+        # 371 copper + 13 x 500 = 6,871 copper. At 90 s, hourly is 274,840.
+        self.assertEqual(plain(self.p.fields.total), "68s 71c")
+        self.assertEqual(plain(self.p.fields.runGold), "68s 71c")
+        self.assertEqual(plain(self.p.fields.rate), "27g 48s")
+        self.assertEqual(plain(self.p.rows[1].price), "65s 00c")
+        self.assertEqual(self.p.rows[1].count, 13)
+        self.api.advance(60)
+        self.p.Refresh(self.p)
+        self.assertEqual(plain(self.p.fields.rate), "27g 48s")
+
+    def test_unplaced_layouts_ignore_rightmost_panel_position(self):
+        self.login(layout={"version": 1, "mode": "panel", "panel": {"x": 1300, "y": -80}})
+        p = self.p
+        click(p.barButton)
+        b = p.bar
+        self.assertEqual((b.frame.anchor, b.frame.x, b.frame.y), ("TOP", 0, 32))
+        click(b.editor.inline)
+        click(b.editor.stacked)
+        self.assertEqual((b.frame.anchor, b.frame.x, b.frame.y), ("TOP", 0, 32))
+        self.assertIsNone(p.layout.bar)
+        self.g.SlashCmdList.LOOTFLOW("compact")
+        self.assertEqual((p.frame.anchor, p.frame.x, p.frame.y), ("RIGHT", -64, 0))
+        self.assertIsNone(p.layout.compact)
+        self.g.SlashCmdList.LOOTFLOW("panel")
+        self.assertEqual((p.frame.anchor, p.frame.x, p.frame.y), ("CENTER", 1300, 80))
+        self.g.SlashCmdList.LOOTFLOW("home")
+        self.assertEqual((p.frame.anchor, p.frame.x, p.frame.y), ("RIGHT", -64, 0))
+
+    def test_home_restores_only_active_position(self):
+        self.login(layout={"version": 1, "mode": "bar", "bar": {"x": 123, "y": 456},
+                           "compact": {"x": 250, "y": 0}})
+        self.enter()
+        b = self.p.bar
+        self.assertEqual((b.frame.x, b.frame.y), (123, -456))
+        click(b.play)
+        b.Arrange(b, 1200)
+        self.g.SlashCmdList.LOOTFLOW("hide")
+        self.g.SlashCmdList.LOOTFLOW("home")
+        self.assertTrue(b.frame.shown)
+        self.assertEqual((b.frame.anchor, b.frame.w), ("TOP", 1200))
+        self.assertIsNone(self.p.layout.bar)
+        self.assertEqual(self.p.layout.compact.x, 250)
+        self.assertEqual(b.play.hint, "Pause")
+
+    def test_bar_actions_and_editors_share_the_running_session(self):
+        self.enter()
+        self.g.SlashCmdList.LOOTFLOW("bar")
+        b = self.p.bar
+        click(b.editor.inline)
+        click(b.play)
+        self.loot(1, "x4")
+        self.api.advance(10)
+        click(b.cells.loot)
+        click(b.loot.rows[1])
+        editor = self.ctrl.editor
+        self.assertEqual(editor.item, 8170)
+        editor.frame.Hide(editor.frame)
+        click(b.cells.rate)
+        self.assertTrue(editor.sessionPage and editor.frame.shown)
+        editor.frame.Hide(editor.frame)
+        click(b.reset)
+        self.assertEqual(len(self.api.actions), 0)
+        self.enter(None)
+        click(b.reset)
+        self.assertEqual(len(self.api.actions), 1)
+        self.api.emit("CHAT_MSG_SYSTEM", "Sunken Temple has been reset.")
+        self.enter()
+        self.assertEqual(plain(b.cells.run.value), "Run 2  00:00")
+        self.assertEqual(plain(b.cells.session.value), "Session  00:10")
+        self.g.SlashCmdList.LOOTFLOW("hide")
+        self.loot(2)
+        self.g.SlashCmdList.LOOTFLOW("")
+        self.assertEqual(plain(b.cells.total.value), "Total  1g 25s")
+        click(b.stop)
+        self.assertEqual(self.ctrl.session.state, "stopped")
+
+    def test_compact_controls_and_lockout_hover(self):
+        self.enter()
+        self.g.SlashCmdList.LOOTFLOW("Compact")
+        c = self.p.compact
+        self.assertTrue(c.frame.shown)
+        self.assertFalse(self.p.full.shown)
+        self.assertEqual(c.play.hint, "Play")
+        click(c.play)
+        self.loot(1, "x4")
+        self.api.advance(10)
+        c.frame.Fire(c.frame, "OnUpdate", 10)
+        self.assertEqual((plain(c.total), c.time.text, c.runTime.text), ("1g 00s", "00:10", "00:10"))
+        self.assertEqual((c.hourly.text, c.daily.text), ("Hour  4/5", "Day  29/30"))
+        c.entries.Fire(c.entries, "OnEnter")
+        self.assertEqual(self.g.GameTooltip.hint, "59:50")
+        self.api.advance(1)
+        c.frame.Fire(c.frame, "OnUpdate", 1)
+        self.assertEqual(self.g.GameTooltip.hint, "59:49")
+        c.entries.Fire(c.entries, "OnLeave")
+        self.assertFalse(self.g.GameTooltip.visible)
+        click(c.reset)
+        self.assertEqual(len(self.api.actions), 0)
+        self.enter(None)
+        self.assertEqual(c.runTime.text, "—")
+        click(c.reset)
+        self.assertEqual(len(self.api.actions), 1)
+        self.api.emit("CHAT_MSG_SYSTEM", "Sunken Temple has been reset.")
+        self.enter()
+        self.assertEqual((c.run.text, c.runTime.text, c.time.text), ("Run 2", "00:00", "00:11"))
+        self.g.SlashCmdList.LOOTFLOW("hide")
+        self.loot(2)
+        self.g.SlashCmdList.LOOTFLOW("")
+        self.assertTrue(c.frame.shown)
+        self.assertEqual(plain(c.total), "1g 25s")
+        self.g.SlashCmdList.LOOTFLOW("panel")
+        self.assertEqual(plain(self.p.fields.total), "1g 25s")
+        self.assertTrue(self.p.full.shown)
+
+    def test_compact_outdoor_and_stopped(self):
+        self.enter(None)
+        p = self.p
+        p.minimise.Fire(p.minimise, "OnEnter")
+        self.assertEqual(self.g.GameTooltip.title, "Compact mode")
+        click(p.minimise)
+        c = p.compact
+        self.assertFalse(self.g.GameTooltip.visible)
+        self.assertEqual((c.status.text, c.runTime.text), ("Idle", "—"))
+        click(c.play)
+        self.api.advance(120)
+        self.loot(1)
+        self.assertEqual((c.time.text, c.runTime.text), ("02:00", "—"))
+        click(c.expand)
+        click(p.stop)
+        click(p.minimise)
+        self.assertEqual((c.status.text, plain(c.total)), ("Stopped", "25s 00c"))
+        self.assertEqual(len(self.api.actions), 0)
+
+    def test_loot_hover_link_and_click(self):
+        self.enter()
+        click(self.p.play)
+        self.loot(1, "x12")
+        row, tip = self.p.rows[1], self.g.GameTooltip
+        row.Fire(row, "OnEnter")
+        self.assertEqual(tip.link, "item:8170:::::::::")
+        self.assertEqual(tip.left, "LootFlow  x12")
+        self.assertEqual(tip.side, "ANCHOR_RIGHT")
+        self.p.Refresh(self.p)
+        self.assertEqual(tip.calls, 1)
+        self.loot(2)
+        self.assertEqual(tip.left, "LootFlow  x13")
+        click(row)
+        self.assertFalse(tip.visible)
+        self.assertEqual(self.ctrl.editor.item, 8170)
+
+    def test_missing_event_does_not_break_other_registrations(self):
+        self.login(unavailable="LOOT_READY")
+        self.assertIn("LOOT_READY", self.g.DEFAULT_CHAT_FRAME.last)
+        click(self.p.play)
+        self.api.emit("LOOT_OPENED")
+        self.assertTrue(self.ctrl.windowOpen)
+        self.api.emit("LOOT_CLOSED")
+        self.assertIsNone(self.ctrl.windowOpen)
+        self.loot(1)
+        self.assertEqual(self.ctrl.session.total.vendor, 2500)
+
+    def test_idle_hidden_and_stopped(self):
+        self.assertIsNone(self.ctrl.session)
+        self.assertEqual(self.p.fields.zone.text, "Swamp of Sorrows")
+        self.assertEqual(self.g.SLASH_LOOTFLOW1, "/lootflow")
+        self.loot(1)
+        click(self.p.play)
+        s = self.ctrl.session
+        self.assertEqual(s.total.vendor, 0)
+        self.assertEqual(len(s.runs), 0)
+        click(self.p.hide)
+        self.loot(2)
+        self.api.advance(10)
+        self.g.SlashCmdList.LOOTFLOW("")
+        self.assertEqual(self.p.fields.time.text, "00:10")
+        self.assertEqual(self.p.rows[1].title.text, "Rugged Leather")
+        self.assertEqual(self.p.rows[1].icon.icon, 123)
+        click(self.p.play)
+        self.loot(3)
+        click(self.p.play)
+        self.loot(3)
+        click(self.p.stop)
+        self.loot(4)
+        self.assertEqual(s.total.vendor, 2500)
+        click(self.p.play)
+        self.assertEqual(self.ctrl.session.total.vendor, 0)
+        self.assertEqual(len(self.api.actions), 0)
+
+    def test_confirmed_reset_only(self):
+        self.enter()
+        click(self.p.play)
+        s = self.ctrl.session
+        self.api.advance(60)
+        click(self.p.reset)
+        self.assertEqual(len(self.api.actions), 0)
+        self.enter(None)
+        self.api.advance(30)
+        click(self.p.reset)
+        self.assertEqual(len(self.api.actions), 1)
+        self.api.emit("CHAT_MSG_SYSTEM", "Reset failed.")
+        self.enter()
+        self.assertEqual(len(s.runs), 1)
+        self.assertEqual(self.p.fields.runTime.text, "01:00")
+        self.assertEqual(self.p.fields.time.text, "01:30")
+        self.enter(None)
+        click(self.p.reset)
+        self.api.emit("CHAT_MSG_SYSTEM", "Sunken Temple has been reset.")
+        self.assertEqual(len(s.runs), 1)
+        self.enter()
+        self.assertEqual(len(s.runs), 2)
+        self.assertEqual(self.p.fields.runTime.text, "00:00")
+        self.assertEqual(self.p.fields.hourly.text, "3 / 5")
+
+    def test_acquisitions_and_unrelated_income(self):
+        click(self.p.play)
+        self.loot(1, "x15")
+        self.loot(1, "x15")
+        self.loot(2, "x20")
+        for text in ("You create: ", "You receive item: ", "Someone receives loot: "):
+            self.api.emit("CHAT_MSG_LOOT", text + LINK + ".")
+        self.api.emit("CHAT_MSG_LOOT", "You receive loot: " + LINK + "x0.")
+        self.api.emit("PLAYER_MONEY")
+        self.api.emit("CHAT_MSG_MONEY", "You sold goods for 10 Gold")
+        self.api.emit("CHAT_MSG_MONEY", "You loot 2 Gold 1 Silver 3 Copper")
+        self.api.emit("CHAT_MSG_MONEY", "You loot 30 Silver (4 Silver deposited to guild bank)")
+        self.api.emit("CHAT_MSG_MONEY", "You loot 5 Gold unknown")
+        t = self.ctrl.session.total
+        self.assertEqual(t.vendor, 87500)
+        self.assertEqual(t.coins, 23103)
+        self.assertEqual(plain(self.p.fields.total), "11g 06s")
+
+    def test_async_price_across_exit(self):
+        self.g.price = None
+        self.enter()
+        click(self.p.play)
+        self.loot(10, "x2")
+        self.loot(11)
+        self.assertEqual(self.p.rows[1].price.text, "Pending")
+        self.enter(None)
+        self.g.price = 100
+        self.api.emit("GET_ITEM_INFO_RECEIVED", 8170, True)
+        self.api.emit("GET_ITEM_INFO_RECEIVED", 8170, True)
+        self.assertEqual(self.ctrl.session.runs[1].vendor, 300)
+        self.assertEqual(self.ctrl.session.total.pending, 0)
+        self.assertEqual(self.p.rows[1].title.text, "Rugged Leather")
+
+    def test_texture_coins_and_missing_line_ids(self):
+        click(self.p.play)
+        self.loot(None)
+        self.loot(None)
+        self.api.emit("CHAT_MSG_MONEY", r"You loot 2|TInterface\MoneyFrame\UI-GoldIcon:0|t")
+        self.assertEqual(self.ctrl.session.total.vendor, 5000)
+        self.assertEqual(self.ctrl.session.total.coins, 20000)
+
+    def test_quality_links_and_malformed_chat(self):
+        click(self.p.play)
+        link = LINK.replace("|cffffffff", "|cnIQ1:")
+        self.api.emit("CHAT_MSG_LOOT", f"You receive loot: {link}x35.")
+        self.api.emit("CHAT_MSG_MONEY", "You loot 1 Gold, 2 Silver, 3 Copper")
+        for invalid in [link.replace("8170:", "8170junk:"), link + "x" + "9" * 100,
+                        link.replace("8170", "9999999999999"), "|Hcurrency:42|h[Token]|h"]:
+            self.api.emit("CHAT_MSG_LOOT", f"You receive loot: {invalid}.")
+        self.api.emit("CHAT_MSG_MONEY", "You loot " + "9" * 100 + " Gold")
+        s = self.ctrl.session
+        self.assertEqual(len(s.batches), 1)
+        self.assertEqual(s.total.vendor, 87500)
+        self.assertEqual(s.total.coins, 10203)
+
+    def test_missed_item_notification_followed_by_same_drop(self):
+        self.g.price = None
+        self.enter()
+        click(self.p.play)
+        self.loot(1, "x15")
+        self.enter("Maraudon")
+        self.g.price = 2500
+        self.loot(2, "x20")
+        self.api.emit("GET_ITEM_INFO_RECEIVED", 8170, True)
+        s = self.ctrl.session
+        self.assertEqual(s.total.pending, 0)
+        self.assertEqual(s.total.vendor, 87500)
+        self.assertEqual(s.runs[1].vendor, 37500)
+        self.assertEqual(s.current.vendor, 50000)
+
+    def test_inspection_retries_pending_but_never_changes_stopped_totals(self):
+        self.g.price = None
+        click(self.p.play)
+        self.loot(1)
+        self.g.price = 500
+        click(self.p.rows[1])
+        self.assertEqual(self.ctrl.session.total.vendor, 500)
+        self.assertEqual(self.ctrl.session.total.pending, 0)
+        self.ctrl.options["items"][8170] = None
+        self.g.price = None
+        self.loot(2)
+        click(self.p.stop)
+        self.g.price = 1000
+        click(self.p.rows[1])
+        self.assertEqual(self.ctrl.session.total.vendor, 500)
+        self.assertEqual(self.ctrl.session.total.pending, 1)
+
+    def test_localized_format_and_legacy_api(self):
+        self.g.LOOT_ITEM_SELF_MULTIPLE = "Beute (%2$d): %1$s."
+        self.g.SILVER_AMOUNT = "%d Silber"
+        self.g.GetItemInfo = self.g.C_Item.GetItemInfo
+        self.g.C_Item = None
+        self.ctrl.messages = self.c.addon.ClientMessages()
+        click(self.p.play)
+        self.api.emit("CHAT_MSG_LOOT", "Beute (3): " + LINK + ".")
+        self.api.emit("CHAT_MSG_MONEY", "You loot 42 Silber")
+        self.assertEqual(self.ctrl.session.total.vendor, 7500)
+        self.assertEqual(self.ctrl.session.total.coins, 4200)

@@ -1,0 +1,81 @@
+local _, addon = ...
+local floor, format = math.floor, string.format
+local missing = "—"
+-- Barlow lacks U+25C7. Tile 11 is the personal-value outline diamond.
+addon.PersonalMark = "|TInterface\\AddOns\\LootFlow\\Media\\Graphite.tga:12:12:0:0:128:128:96:128:64:96|t"
+
+local function clock(seconds)
+    if seconds == nil then return missing end
+    local h, m, s = floor(seconds / 3600), floor(seconds / 60) % 60, floor(seconds) % 60
+    return (h > 0 and h .. ":" or "") .. format("%02d:%02d", m, s)
+end
+
+local function money(value, personal, pending)
+    if value == nil then return missing end
+    local abs = math.abs(value)
+    local prefix = (personal and addon.PersonalMark .. " " or "") .. (value < 0 and "-" or "")
+    local suffix = pending and " ?" or ""
+    local copper = floor(abs + 0.5)
+    if copper < 100 then
+        return prefix .. copper .. "|cffe09970c|r" .. suffix
+    elseif copper < 10000 then
+        return prefix .. floor(copper / 100) .. "|cffbec6d2s|r "
+            .. format("%02d", copper % 100) .. "|cffe09970c|r" .. suffix
+    end
+    local silver = floor(abs / 100 + 0.5)
+    return prefix .. floor(silver / 100) .. "|cffffc45ag|r "
+        .. format("%02d", silver % 100) .. "|cffbec6d2s|r" .. suffix
+end
+
+addon.PanelMoney = money
+
+function addon.PanelSummary(session, options)
+    local run = session and session.current
+    local function figures(scope)
+        local t = addon.Totals(scope, options.expenses, options.personal)
+        local marked = options.personal and t.personal > 0
+        return {
+            time = clock(t.seconds), kills = options.unknownKills and missing or tostring(t.kills),
+            total = money(t.display, marked, t.pending > 0),
+            rate = money(t.displayRate, marked, t.pending > 0),
+        }
+    end
+    local t = session and figures(session.total)
+    local r = run and figures(run)
+    return {
+        zone = options.zone or "LootFlow",
+        state = session and session.state or "idle",
+        rate = t and t.rate or missing, total = t and t.total or missing,
+        label = options.expenses and "Net profit" or "Gold total",
+        time = t and t.time or "00:00", kills = t and t.kills ~= missing and t.kills .. " kills" or missing,
+        run = run and "RUN " .. run.index or "RUN", runTime = r and r.time or missing,
+        runKills = r and r.kills or missing, runGold = r and r.total or missing,
+        hourly = options.hourly or missing, daily = options.daily or missing,
+        nextEntry = clock(options.nextSeconds),
+    }
+end
+
+function addon.PanelLoot(view, session)
+    local run = session and session.current
+    local scope = session and (not view.whole and run or session.total)
+    if scope ~= view.scope then
+        view.offset, view.scope, view.revision, view.loot = 0, scope, nil, {}
+    end
+    if scope and scope.revision ~= view.revision then
+        local anchor = view.offset > 0 and view.loot[view.offset + 1]
+        view.loot = addon.SortedLoot(scope)
+        view.revision = scope.revision
+        if anchor then
+            for i, row in ipairs(view.loot) do
+                if row.item == anchor.item then view.offset = i - 1 break end
+            end
+        end
+    end
+    view.offset = math.max(0, math.min(view.offset, #view.loot - view.count))
+    return run and not view.whole and "Run " .. run.index or "Session"
+end
+
+function addon.PanelPrice(row)
+    if row.pending == row.quantity then return "Pending" end
+    return money(row.value, row.personal > 0, row.pending > 0)
+end

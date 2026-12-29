@@ -1,0 +1,303 @@
+import re
+import unittest
+
+from client import Client, ROOT
+
+
+def temple(source):
+    client = Client(source)
+    client.start()
+    for file in ("frames.lua", "temple.lua"):
+        script = (ROOT / "tests" / file).read_text("utf-8")
+        result = client.lua.execute(script, client.addon, client.api, name="@" + file)
+    return client, *result
+
+
+def click(widget):
+    widget.Fire(widget, "OnClick")
+
+
+def plain(field):
+    text = re.sub(r"\|T[^|]+Graphite\.tga:12:12:0:0:128:128:96:128:64:96\|t", "◇", field.text)
+    return re.sub(r"\|c[0-9a-f]{8}|\|r", "", text)
+
+
+class Panel(unittest.TestCase):
+    source = ROOT / "src"
+
+    def setUp(self):
+        self.c, self.p, self.s, self.events = temple(self.source)
+
+    def test_graphite_style_and_controls(self):
+        p = self.p
+        self.assertTrue(p.fields.rate.fontPath.endswith("SemiBold.ttf"))
+        self.assertTrue(p.rows[1].title.fontPath.endswith("Medium.ttf"))
+        self.assertEqual([round(p.rateTitle.color[i]*255) for i in range(1,4)], [148,222,208])
+        self.assertEqual(p.mark.symbol, "mark")
+        self.assertEqual((p.mark.w, p.mark.h), (21, 21))
+        self.assertEqual([p.mark.coords[i] for i in range(1, 5)], [0, .25, 0, .25])
+        self.assertEqual([round(p.mark.tint[i]*255) for i in range(1, 4)], [148, 222, 208])
+        self.assertEqual((p.mark.layer, p.live.layer), ("OVERLAY", "OVERLAY"))
+        self.assertEqual((p.rows[1].title.size, p.rows[1].quantity.size, p.rows[1].price.size),
+                         (13, 12, 13))
+        self.assertEqual((p.fields.rate.size, p.fields.time.size), (32, 24))
+        self.assertEqual((p.frame.w, p.frame.h, p.count), (320, 487, 7))
+        self.assertTrue(p.live.shown and p.swap.shown)
+        self.assertEqual(p.actionIcon.symbol, "pause")
+        click(p.play)
+        self.assertFalse(p.live.shown)
+        self.assertEqual(p.actionIcon.symbol, "play")
+        click(p.toggle)
+        self.assertEqual(p.chevron.symbol, "right")
+        self.c.lua.globals().failCustomFonts = True
+        p.options.zone = "Zul'Farrak"
+        p.Refresh(p)
+        self.assertEqual(p.fields.zone.fontPath, "test")
+
+    def test_currency_and_scoped_coin(self):
+        for amount, expected in [(0, "0c"), (9, "9c"), (99, "99c"), (100, "1s 00c"),
+                                 (6500, "65s 00c"), (-1307, "-13s 07c"),
+                                 (9999, "99s 99c"), (10000, "1g 00s")]:
+            text = self.c.addon.PanelMoney(amount)
+            self.assertEqual(re.sub(r"\|c[0-9a-f]{8}|\|r", "", text), expected)
+        self.assertEqual(plain(self.p.coin), "Coin  1g 35s")
+        click(self.p.switch)
+        self.assertEqual(plain(self.p.coin), "Coin  31g 26s")
+        self.assertEqual(self.p.count, 7)
+        self.assertLess(self.p.frame.h * self.p.frame.scale, 440)
+
+    def test_compact_reference_and_return(self):
+        p, c = self.p, self.p.compact
+        click(p.switch)
+        p.list.Fire(p.list, "OnMouseWheel", -1)
+        top = p.rows[1].item
+        click(p.minimise)
+        self.assertEqual((c.frame.w, c.frame.h), (266, 136))
+        self.assertEqual((plain(c.rate), plain(c.total)), ("128g 75s", "79g 22s"))
+        self.assertEqual((c.run.text, c.runTime.text, c.time.text), ("Run 4", "08:42", "36:55"))
+        self.assertEqual(c.play.hint, "Pause")
+        click(c.play)
+        self.c.api.advance(30)
+        c.frame.Fire(c.frame, "OnUpdate", 30)
+        self.assertEqual((c.play.hint, c.status.text, c.time.text), ("Resume", "Paused", "36:55"))
+        click(c.play)
+        self.c.api.advance(3600)
+        c.frame.Fire(c.frame, "OnUpdate", 3600)
+        self.assertEqual(c.time.text, "1:36:55")
+        self.assertFalse(c.time.IsTruncated(c.time))
+        click(c.expand)
+        self.assertTrue(p.full.shown and p.whole)
+        self.assertFalse(c.frame.shown)
+        self.assertEqual(p.rows[1].item, top)
+        self.assertEqual(plain(p.fields.rate), plain(c.rate))
+        self.assertEqual(len(self.events), 2)
+
+    def test_bar_reference_segments_hover_and_loot(self):
+        p = self.p
+        click(p.barButton)
+        b = p.bar
+        self.assertTrue(b.frame.shown and not p.full.shown)
+        self.assertEqual((b.active, b.frame.h), (7, 52))
+        click(b.editor.inline)
+        self.assertEqual(b.frame.h, 36)
+        self.assertEqual(plain(b.cells.rate.value), "GOLD / H  128g 75s")
+        self.assertEqual(plain(b.cells.run.value), "Run 4  08:42")
+        self.assertEqual(plain(b.cells.session.value), "Session  36:55")
+        self.assertEqual(plain(b.cells.entries.value), "H 1/5   D 23/30")
+        self.assertFalse(b.cells.kills.shown)
+        tip = self.c.lua.globals().GameTooltip
+        b.cells.entries.Fire(b.cells.entries, "OnEnter")
+        b.cells.entries.Fire(b.cells.entries, "OnUpdate", 1)
+        self.assertFalse(tip.visible)
+        total = b.cells.total
+        total.Fire(total, "OnEnter")
+        total.Fire(total, "OnUpdate", .4)
+        self.assertFalse(tip.visible)
+        total.Fire(total, "OnLeave")
+        total.Fire(total, "OnUpdate", 1)
+        self.assertFalse(tip.visible)
+        total.Fire(total, "OnEnter")
+        total.Fire(total, "OnUpdate", .7)
+        self.assertTrue(tip.visible)
+        self.assertEqual((tip.title, tip.anchor), ("Click for session details", "BOTTOM"))
+        total.Fire(total, "OnLeave")
+        self.assertFalse(tip.visible)
+        click(b.cells.loot)
+        view = b.loot
+        self.assertTrue(view.box.shown)
+        self.assertEqual(plain(view.coin), "Coin  1g 35s")
+        click(view.scopeButton)
+        self.assertEqual(plain(view.coin), "Coin  31g 26s")
+        view.list.Fire(view.list, "OnMouseWheel", -1)
+        self.assertEqual(view.offset, 1)
+        row = view.rows[1]
+        row.Fire(row, "OnEnter")
+        self.assertEqual(tip.link, f"item:{row.item}")
+        click(row)
+        self.assertEqual(self.events[1], row.item)
+        self.assertFalse(view.box.shown)
+
+    def test_bar_configuration_and_sizing(self):
+        p = self.p
+        click(p.barButton)
+        b = p.bar
+        click(b.settings)
+        e = b.editor
+        self.assertTrue(e.shown)
+        click(e.stacked)
+        self.assertEqual(b.frame.h, 52)
+        self.assertEqual(plain(b.cells.rate.value), "128g 75s")
+        self.assertEqual(b.cells.rate.title.text, "GOLD / H")
+        for i in [8, 9, 10]:
+            click(e.rows[i])
+        self.assertEqual(b.active, 10)
+        self.assertEqual(plain(b.cells.kills.value), "84 / 347")
+        self.assertEqual(plain(b.cells.runGold.value), "21g 48s")
+        self.assertEqual(plain(b.cells.next.value), "23:05")
+        self.assertTrue(e.rows[10].check.shown and e.stacked.underline.shown)
+        click(e.rows[2].earlier)
+        self.assertLess(b.cells.rate.x, b.cells.zone.x)
+        click(e.rows[1].later)
+        self.assertGreater(b.cells.rate.x, b.cells.zone.x)
+        click(e.inline)
+        for width in [260, 1000, 1700]:
+            b.Arrange(b, width)
+            end = b.move.x + b.move.w
+            for i in range(1, 11):
+                cell = b.cells[b.cfg.order[i]]
+                self.assertGreaterEqual(cell.x, end)
+                end = cell.x + cell.w
+            self.assertLessEqual(end, b.settings.x)
+            self.assertLessEqual(b.reset.x + b.reset.w, b.resize.x)
+        for i in range(1, 11):
+            click(e.rows[i])
+        self.assertEqual(b.active, 1)
+        self.assertTrue(b.move.shown and b.resize.shown)
+
+    def test_graphite_session(self):
+        p = self.p
+        for key, text in {
+            "zone": "Sunken Temple", "rate": "128g 75s", "total": "79g 22s", "time": "36:55",
+            "kills": "347 kills", "run": "RUN 4", "runTime": "08:42", "runKills": "84",
+            "runGold": "21g 48s", "hourly": "1 / 5", "daily": "23 / 30", "nextEntry": "23:05",
+        }.items():
+            self.assertEqual(plain(p.fields[key]), text, key)
+        top = p.rows[1]
+        self.assertEqual((top.title.text, top.quantity.text, plain(top.price)),
+                         ("Rugged Leather", "×35", "8g 75s"))
+        self.assertFalse(p.thumb.shown)
+        click(top)
+        self.assertEqual(self.events[1], 8170)
+        self.s.Reprice(self.s, 12662, self.c.lua.table(personal=100000), None, None)
+        p.options.personal = True
+        p.Refresh(p)
+        self.assertEqual(top.item, 12662)
+        self.assertEqual(plain(top.price), "◇ 20g 00s")
+        self.assertEqual(plain(p.fields.rate), "◇ 226g 27s")
+        p.options.expenses = False
+        p.Refresh(p)
+        self.assertEqual(plain(p.fields.total), "◇ 144g 22s")
+
+    def test_native_tooltip_tracks_reused_rows(self):
+        p, tip = self.p, self.c.lua.globals().GameTooltip
+        click(p.switch)
+        row = p.rows[1]
+        row.center = 1700
+        row.Fire(row, "OnEnter")
+        self.assertEqual(tip.side, "ANCHOR_LEFT")
+        self.assertEqual(tip.link, "item:8170")
+        p.list.Fire(p.list, "OnMouseWheel", -1)
+        self.assertNotEqual(row.item, 8170)
+        self.assertEqual(tip.link, f"item:{row.item}")
+        self.assertEqual(tip.right, row.price.text)
+        p.rows[2].Fire(p.rows[2], "OnEnter")
+        row.Fire(row, "OnLeave")
+        self.assertTrue(tip.visible)
+        p.rows[2].Fire(p.rows[2], "OnHide")
+        self.assertFalse(tip.visible)
+
+    def test_scroll_anchor_resize_and_collapse(self):
+        p, s = self.p, self.s
+        click(p.switch)
+        self.assertTrue(p.thumb.shown)
+        p.list.Fire(p.list, "OnMouseWheel", -1)
+        item = p.rows[1].item
+        self.assertEqual(p.offset, 1)
+        s.Record(s, "rare", "loot", 1, 999, self.c.lua.table_from(["vendor"]),
+                 self.c.lua.table(vendor=900000))
+        p.Refresh(p)
+        self.assertEqual(p.rows[1].item, item)
+        self.assertEqual(p.offset, 2)
+        p.list.Fire(p.list, "OnMouseWheel", -100)
+        self.assertEqual(p.offset, len(p.loot) - p.count)
+        total = plain(p.fields.total)
+        p.SetRows(p, 9)
+        self.assertFalse(p.thumb.shown)
+        self.assertEqual(p.offset, 0)
+        click(p.toggle)
+        self.assertFalse(p.list.shown)
+        self.assertEqual(p.frame.h, 341)
+        click(p.toggle)
+        p.SetRows(p, 3)
+        self.assertFalse(p.rows[4].shown)
+        click(p.switch)
+        self.assertEqual(p.rows[1].item, 999)
+        self.assertEqual(plain(p.fields.total), total)
+        self.assertEqual(p.footer.y + p.footer.h, p.frame.h - 1)
+
+    def test_controls_and_isolation(self):
+        p, s = self.p, self.s
+        f = p.frame
+        f.Fire(f, "OnDragStart")
+        self.assertTrue(f.moving and f.clamped)
+        f.Fire(f, "OnDragStop")
+        self.assertFalse(f.moving)
+        click(p.reset)
+        self.assertEqual(len(self.events), 1)
+        self.assertEqual(self.events[1], "reset")
+        self.assertEqual(len(s.runs), 4)
+        click(p.play)
+        self.assertEqual(p.fields.status.text, "PAUSED")
+        self.c.api.advance(10)
+        click(p.play)
+        click(p.hide)
+        self.c.api.advance(5)
+        p.Refresh(p)
+        self.assertEqual(p.fields.time.text, "36:55")
+        f.Show(f)
+        self.assertEqual(p.fields.time.text, "37:00")
+        self.c.api.advance(1)
+        f.Fire(f, "OnUpdate", 1)
+        self.assertEqual(p.fields.time.text, "37:01")
+        click(p.stop)
+        self.assertEqual(s.state, "stopped")
+        self.assertEqual(len(self.c.api.actions), 0)
+
+    def test_empty_pending_unknown_and_overflow(self):
+        p = self.p
+        p.SetSession(p, None)
+        self.assertTrue(p.empty.shown)
+        self.assertEqual(p.play.caption.text, "Play")
+        click(p.play)
+        self.assertEqual(self.events[1], "play")
+        s = self.c.addon.StartSession(self.c.lua.globals().GetTime)
+        p.options.hourly = None
+        p.options.unknownKills = True
+        p.SetSession(p, s)
+        self.assertEqual(p.fields.rate.text, "—")
+        self.assertEqual(p.fields.hourly.text, "—")
+        self.assertEqual(p.fields.runTime.text, "—")
+        self.assertEqual(p.switch.caption.text, "Session")
+        self.c.api.advance(1)
+        p.options["items"][8170].name = "Leather " * 20
+        s.Record(s, "pending", "loot", 1, 8170, self.c.lua.table_from(["vendor"]), self.c.lua.table())
+        s.SetExpense(s, 1, 99999999)
+        p.Refresh(p)
+        row = p.rows[1]
+        self.assertTrue(row.title.IsTruncated(row.title))
+        self.assertFalse(row.title.wrap)
+        self.assertLessEqual(row.title.x + row.title.w, row.quantity.x)
+        self.assertEqual(row.price.text, "Pending")
+        self.assertTrue(plain(p.fields.rate).startswith("-"))
+        self.assertTrue(plain(p.fields.rate).endswith("?"))
+        self.assertFalse(p.fields.rate.IsTruncated(p.fields.rate))

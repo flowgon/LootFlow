@@ -1,0 +1,418 @@
+local _, addon = ...
+local Controller = {}
+Controller.__index = Controller
+
+local function notice(text)
+    DEFAULT_CHAT_FRAME:AddMessage("|cff83dfc8LootFlow|r  " .. text)
+end
+
+local function location()
+    local name, kind = GetInstanceInfo()
+    if name and name ~= "" and (kind == "party" or kind == "raid") then
+        return name, kind .. ":" .. name
+    end
+    return GetZoneText() or "LootFlow"
+end
+
+function Controller:UpdateEntries()
+    local options = self.options
+    options.hourly, options.daily, options.nextSeconds = nil, nil, nil
+    if not self.ledger then return end
+    local hourly, daily, wait = self.ledger:Remaining(self.lastDungeon)
+    if hourly then
+        options.hourly = hourly .. " / 5"
+        options.daily = daily .. " / 30"
+        options.nextSeconds = wait
+    end
+end
+
+function Controller:DismissPrompt()
+    if self.prompt then self.prompt:Hide() end
+end
+
+function Controller:Ask(name, key)
+    if not self.prompt then
+        self.prompt = addon.NewEntryPrompt(function(expected)
+            if not self.options.askStart or self.options.autoStart or self.readOnly or self.recovery then return end
+            if self.session and self.session.state ~= "stopped" then return end
+            local zone, base = location()
+            if not base or self.instance ~= expected or base .. ":" .. (self.generations[zone] or 0) ~= expected then return end
+            self.options.zone = zone
+            self:Start()
+        end)
+    end
+    self.prompt:Offer(name, key)
+end
+
+function Controller:Start()
+    self:DismissPrompt()
+    self.stoppedZone = nil
+    self.session = addon.StartSession(GetTime, self.instance)
+    self.pending = {}
+    self.panel:SetSession(self.session)
+    if self.editor and self.editor.sessionPage then self.editor:OpenSession() end
+end
+
+function Controller:Zone(initial, reload)
+    local name, key = location()
+    if self.recovery or not self.worldReady then
+        self.options.zone = name
+        self.panel:Refresh()
+        return
+    end
+    self.options.zone = self.stoppedZone or name
+    -- A map ID identifies a dungeon, not a particular copy. Reuse the
+    -- previous key unless the client explicitly confirmed a reset.
+    if key then
+        self.lastDungeon = name
+        key = key .. ":" .. (self.generations[name] or 0)
+    end
+    if key ~= self.instance then
+        self:DismissPrompt()
+        self.instance = key
+        local dungeon = key and key:match("^party:")
+        if dungeon and self.ledger then self.ledger:Enter(name) end
+        if self.session then self.session:Location(key) end
+        if key and not self.readOnly and
+            (not self.session or (self.session.state == "stopped" and not initial)) then
+            if dungeon and self.options.autoStart then
+                self.options.zone = name
+                self:Start()
+            elseif self.options.askStart and not self.options.autoStart and not reload then
+                self:Ask(name, key)
+            end
+        end
+    end
+    self.panel:Refresh()
+end
+
+function Controller:Save()
+    if self.readOnly or self.recovery or not self.session then return end
+    local data = addon.WriteSession(self)
+    if data then
+        LootFlowSessionDB = data
+    else
+        notice("Unable to save this session. Previous data left intact.")
+    end
+end
+
+function Controller:EnterWorld(reload)
+    local initial = not self.worldReady
+    self.worldReady = true
+    local saved = self.recovery
+    if not saved then return self:Zone(initial, reload) end
+    self.recovery = nil
+    self.session, self.pending = saved.session, saved.pending
+    if self.session.state == "stopped" then self.stoppedZone = saved.zone end
+    self.generations, self.lastDungeon = saved.generations, saved.lastDungeon
+    -- A new login may reuse line IDs. Only carry them through a UI reload.
+    if reload then
+        for key in pairs(saved.lines) do self.session.events[key] = true end
+    end
+    self.instance = nil
+    self:Zone(true)
+    if not self.instance then self.session:Location(nil) end
+    if saved.running then self.session:Resume() end
+    for id in pairs(self.session.total.items) do
+        self:Resolve(id)
+    end
+    self.panel:SetSession(self.session)
+end
+
+function Controller:Action(action, item)
+    if self.recovery then return end
+    local s = self.session
+    if action == "play" and (not s or s.state == "stopped") then
+        self.stoppedZone = nil
+        self.worldReady = true
+        self:Zone(true)
+        if self.session == s then self:Start() end
+    elseif action == "pause" and s then
+        s:Pause()
+    elseif action == "resume" and s then
+        s:Resume()
+    elseif action == "stop" and s then
+        self.stoppedZone = self.options.zone
+        s:Stop()
+    elseif action == "nextRun" and s and s.state ~= "stopped" then
+        if s:NextRun(self.instance) then
+            self.panel.whole = false
+            if self.panel.bar then self.panel.bar.loot.whole = false end
+        end
+    elseif action == "reset" then
+        if self.instance then
+            notice("Leave the instance before resetting.")
+        elseif ResetInstances then
+            ResetInstances()
+        else
+            notice("Instance reset is unavailable.")
+        end
+    elseif action == "settings" or action == "item" or action == "breakdown" then
+        if item and self.pending[item] then self:Resolve(item) end
+        if not self.editor then self.editor = addon.NewPriceEditor(self) end
+        self.editor:Open(item)
+        if action == "breakdown" then self.editor:OpenSession() end
+    end
+end
+
+function Controller:Metadata(id)
+    local cached = self.options.items[id]
+    if cached and cached.vendor ~= nil and cached.quality ~= nil then return cached end
+    local get = C_Item and C_Item.GetItemInfo or GetItemInfo
+    if not get then return end
+    local name, _, quality, _, _, _, _, _, equipLoc, icon, vendor, classID = get(id)
+    if not name then return end
+    local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+    if type(vendor) ~= "number" or vendor < 0 or vendor % 1 ~= 0 then vendor = nil end
+    self.options.items[id] = {
+        name = name, icon = icon, vendor = vendor, quality = quality, classID = classID, equipLoc = equipLoc,
+        color = color and { color.r, color.g, color.b },
+    }
+    return self.options.items[id]
+end
+
+function Controller:Prices(id, rule)
+    local info = self:Metadata(id) or {}
+    if not rule or rule[1] == "awaitQuality" then
+        rule = self.pricing.items[id] or addon.QualityRule(self.pricing, info.quality)
+    end
+    if rule[1] == "awaitQuality" then return rule, {} end
+    return rule, addon.PriceQuotes(id, info.vendor, rule, info.classID, info.equipLoc)
+end
+
+function Controller:ChangeRule(quality, item, source, personal)
+    if self.pricingLocked then return end
+    local db, s = self.pricing, self.session
+    local base = addon.QualityRule(db, quality)
+    if item and personal then
+        if not addon.ValidMoney(personal) or personal == 0 then return end
+        db.items[item] = { personal = personal }
+        db.personal, self.options.personal = true, true
+    elseif source then
+        local rule = addon.ToggleSource(item and db.items[item] or base, source)
+        if not rule then return end
+        if item then db.items[item] = rule else db.quality[quality] = rule end
+    elseif item then
+        db.items[item] = nil
+    end
+    if not s or s.state == "stopped" then return end
+    local affected = {}
+    for id in pairs(s.total.items) do
+        local info = self.options.items[id]
+        if id == item or (not item and info and info.quality == quality
+                and not db.items[id] and not s.overrides[id]) then
+            local rule, quotes = self:Prices(id)
+            s:Reprice(id, nil, rule, quotes)
+            affected[id] = true
+            self.pending[id] = nil
+        end
+    end
+    -- An edit may turn a known price back into a pending one.
+    for key, batch in pairs(s.events) do
+        if type(batch) == "table" and affected[batch.item] and batch.price == nil then
+            local list = self.pending[batch.item] or {}
+            self.pending[batch.item] = list
+            list[#list + 1] = key
+        end
+    end
+    self.panel:Refresh()
+end
+
+function Controller:Resolve(id)
+    local waiting = self.pending[id]
+    if not self.session or not self.session.total.items[id] then return end
+    if not waiting or self.session.state == "stopped" then
+        self:Metadata(id)
+        if self.editor and self.editor.item == id and self.editor.frame:IsShown() then self.editor:Refresh() end
+        self.panel:Refresh()
+        return
+    end
+    local unresolved = {}
+    for _, key in ipairs(waiting) do
+        local b = self.session.events[key]
+        local rule, quotes = self:Prices(id, b.pendingRule)
+        if not self.session:Resolve(key, quotes, rule) then
+            unresolved[#unresolved + 1] = key
+        end
+    end
+    self.pending[id] = #unresolved > 0 and unresolved or nil
+    if self.editor and self.editor.item == id and self.editor.frame:IsShown() then self.editor:Refresh() end
+    self.panel:Refresh()
+end
+
+-- The gear was already valued at acquisition. Exclude only quantities from
+-- a matching disenchant window, never all enchanting materials in a session.
+function Controller:Disenchanted()
+    self.deCast = GetTime()
+end
+
+function Controller:LootWindow()
+    if self.windowOpen then return end
+    self.windowOpen, self.outputs = true, nil
+    if not GetNumLootItems or not GetLootSlotLink or not GetLootSlotInfo then return end
+    local now, slots = GetTime(), {}
+    local itemSource = false
+    for i = 1, GetNumLootItems() do
+        local guid = GetLootSourceInfo and GetLootSourceInfo(i)
+        if type(guid) == "string" then
+            if guid:match("^Creature%-") or guid:match("^GameObject%-") then
+                self.deCast = nil
+                return
+            end
+            if guid:match("^Item%-") then itemSource = true end
+        end
+        local link = GetLootSlotLink(i)
+        local id = link and tonumber(link:match("|Hitem:(%d+)"))
+        local _, _, quantity = GetLootSlotInfo(i)
+        if id and type(quantity) == "number" and quantity > 0 then
+            slots[id] = (slots[id] or 0) + quantity
+        end
+    end
+    if not next(slots) then
+        self.windowOpen = nil
+        return
+    end
+    self.outputs = { slots = slots, time = now, itemSource = itemSource,
+        matched = self.deCast and math.abs(self.deCast - now) <= 2 }
+end
+
+function Controller:CloseLoot()
+    self.windowOpen = nil
+    if self.outputs then
+        self.outputs.closed = GetTime()
+        if self.deCast and math.abs(self.deCast - self.outputs.time) <= 2 then
+            self.outputs.matched = true
+        end
+    end
+    self.deCast = nil
+end
+
+function Controller:DisenchantOutput(id, count)
+    local w = self.outputs
+    if not w or (w.closed and GetTime() - w.closed > 1) then return false end
+    local available = w.slots[id] or 0
+    if available < count then return false end
+    if not w.matched then
+        w.matched = self.deCast and math.abs(self.deCast - w.time) <= 2
+        if not w.matched and w.itemSource then
+            local get = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
+            if get then
+                local _, _, _, _, _, class, subclass = get(id)
+                w.matched = class == 7 and subclass == 12
+            end
+        end
+    end
+    if not w.matched then return false end
+    w.slots[id] = available - count
+    return true
+end
+
+function Controller:Chat(event, text, line)
+    if type(text) ~= "string" then return end
+    if event == "CHAT_MSG_SYSTEM" then
+        local name = self.messages.reset(text)
+        if name and not self.instance and (name == self.lastDungeon or (self.ledger and self.ledger:Last(name))) then
+            if self.ledger then self.ledger:Reset(name) end
+            self.generations[name] = (self.generations[name] or 0) + 1
+        end
+        return
+    end
+    local s = self.session
+    if not s or s.state == "stopped" then return end
+    self.serial = self.serial + 1
+    local key = event .. (type(line) == "number" and line > 0 and ":" .. line or ":local:" .. self.serial)
+    if event == "CHAT_MSG_LOOT" then
+        local id, count, link = self.messages.item(text)
+        if not id then return end
+        if s.events[key] then return end
+        if s.state == "paused" or self:DisenchantOutput(id, count) then
+            s.events[key] = true
+            return
+        end
+        local rule, quotes = self:Prices(id, s.overrides[id])
+        if not s:Record(key, "loot", count, id, rule, quotes) then return end
+        -- Group by ID as before. Keep the latest variant per scope for this login.
+        s.total.items[id].link = link
+        if s.current then s.current.items[id].link = link end
+        -- A fresh drop can populate the cache even when the earlier item
+        -- notification was missed. Resolve only unsettled batches.
+        if self.pending[id] and s.events[key].price ~= nil then self:Resolve(id) end
+        if s.events[key].price == nil then
+            local waiting = self.pending[id] or {}
+            self.pending[id] = waiting
+            waiting[#waiting + 1] = key
+        end
+    elseif event == "CHAT_MSG_MONEY" then
+        local coins = self.messages.coins(text)
+        if not coins or not s:Record(key, "coins", coins) then return end
+    end
+    self.panel:Refresh()
+end
+
+local function loadLayout()
+    if LootFlowLayoutDB == nil then LootFlowLayoutDB = { version = 1 } end
+    local db = LootFlowLayoutDB
+    if type(db) ~= "table" or db.version ~= 1 then return {} end
+    if db.mode ~= nil and db.mode ~= "compact" and db.mode ~= "panel" and db.mode ~= "bar" then return {} end
+    if addon.ValidGeometry and not addon.ValidGeometry(db) then return {} end
+    if db.segments ~= nil and (not addon.ValidBar or not addon.ValidBar(db.segments)) then return {} end
+    for _, key in ipairs({ "compact", "panel", "bar" }) do
+        local pos = db[key]
+        if pos ~= nil and not (type(pos) == "table" and type(pos.x) == "number"
+            and type(pos.y) == "number" and math.abs(pos.x) < 100000 and math.abs(pos.y) < 100000) then
+            return {}
+        end
+    end
+    return db
+end
+
+function addon.Connect()
+    local c = setmetatable({
+        options = { items = {}, unknownKills = true }, messages = addon.ClientMessages(),
+        serial = 0, pending = {}, generations = {},
+    }, Controller)
+    c.pricing, c.pricingLocked = addon.LoadPricing()
+    c.options.autoStart = c.pricing.autoStart
+    c.options.askStart = c.pricing.askStart
+    if LootFlowEntriesDB == nil then LootFlowEntriesDB = { version = 1, entries = {} } end
+    c.ledger = addon.NewLedger(LootFlowEntriesDB, GetServerTime or time)
+    if c.ledger then
+        c.ledger:Time()
+        local last = c.ledger:Last()
+        c.lastDungeon = last and last.name
+    else
+        notice("Entry counters unavailable. Existing lockout data left untouched.")
+    end
+    c.options.updateEntries = function() c:UpdateEntries() end
+    c.options.expenses, c.options.personal = c.pricing.expenses, c.pricing.personal
+    if c.pricingLocked then notice("Unknown pricing settings. Using vendor defaults without saving changes.") end
+    c.options.layout = loadLayout()
+    c.panel = addon.NewPanel(UIParent, c.options, function(...) c:Action(...) end)
+    if LootFlowSessionDB ~= nil then
+        c.recovery = addon.ReadSession(LootFlowSessionDB)
+        if not c.recovery then
+            c.readOnly = true
+            notice("Unrecognised session data. Saving disabled for this login. Existing data kept.")
+        end
+    end
+    c:Zone()
+    SLASH_LOOTFLOW1 = "/lootflow"
+    SlashCmdList.LOOTFLOW = function(command)
+        local mode = command:lower():match("^%s*(.-)%s*$")
+        local tools = c.panel.tools
+        if mode == "unlock" then
+            if c.editor then c.editor.frame:Hide() end
+            if addon.Unlock then addon.Unlock(c.panel) else notice("Restart Forever to load Unlock Mode.") end
+            return
+        end
+        if tools and tools.original then tools:Finish(false) end
+        if mode == "compact" or mode == "panel" or mode == "bar" then
+            c.panel:SetLayout(mode)
+        elseif mode == "home" then
+            c.panel:Home()
+        else
+            c.panel.frame:SetShown(mode ~= "hide")
+        end
+    end
+    return c
+end

@@ -1,0 +1,71 @@
+<p align="center"><img src="brand/Brilliant.svg" alt="" width="76"></p>
+<h1 align="center">LootFlow</h1>
+<p align="center"><strong>Gold Farming &amp; Profit Tracker for WoW Forever</strong><br>by flowgon</p>
+
+Track gold per hour, raw coins and loot value across dungeon resets or an outdoor gathering route. See your current run and the whole session side by side. Start with vendor prices or use Auctionator and TradeSkillMaster to estimate auction value.
+
+## Install
+
+1. Select **World of Warcraft Forever** in WoWUp.
+2. Open **Get Addons → Install from URL** and paste `https://github.com/flowgon/LootFlow`.
+3. Install LootFlow from GitHub. Launch the game and type `/lootflow` if the panel is hidden.
+
+Prefer a manual install? Download the asset ending in **`-forever.zip`** from [GitHub Releases](https://github.com/flowgon/LootFlow/releases/latest). Extract it into the Forever client's `Interface/AddOns` folder. The resulting path should end in `Interface/AddOns/LootFlow/LootFlow.toc`. Use the repository URL in WoWUp for automatic update checks.
+
+## Your first farm
+
+Click **Play** to begin. Kill, loot, skin or gather as usual. Hover **GOLD / H** in Panel mode for a breakdown. Click **Pause** for breaks. Hiding the tracker leaves the session running.
+
+| Control | What happens |
+| --- | --- |
+| **Next Run** · mint skip icon | Starts a new run while keeping the session going. With no kills, coins or items, it restarts only the current run timer. An outdoor run started manually continues into the next instance. |
+| **Reset** · circular arrow | Immediately requests an instance reset when outside. Re-enter after a confirmed reset to begin the next run automatically. |
+| **Stop** | Ends the session and leaves the result visible. Starting another session replaces that result. |
+
+**Setup → Session** offers an optional entry reminder and automatic dungeon start. Both start off. Auto-start takes priority over the reminder.
+
+## How gold per hour works
+
+LootFlow adds looted coins and the value of acquired items, then divides by active session time in hours. Time between runs counts. Paused and offline time do not. Selling tracked loot to a vendor adds no extra income.
+
+- **Pricing** — Vendor is the default. Choose several sources per quality to use the highest available quote. Vendor is the fallback. Auction estimates can differ from actual sale proceeds.
+- **Item overrides** — Click a loot row to compare unit prices and the recorded price. For example, select TSM Min Buyout for Rugged Leather while leaving other Common items at vendor value. Pricing edits apply to the active session immediately.
+- **Disenchanting** — Select TSM Disenchant alongside Vendor to compare estimates on eligible gear, including rings, necklaces and trinkets.
+- **Personal value** — Assign a per-item amount to personal drops. It replaces that item's financial price. Toggle inclusion in **Setup → Session**.
+- **Expenses** — Enter costs while running. Adding a cost enables deductions. Turning deductions off keeps the entries.
+
+## Choose a layout
+
+| Command | Use it to |
+| --- | --- |
+| `/lootflow` or `/lootflow hide` | Show or hide the tracker. |
+| `/lootflow panel` | Browse scrollable loot sorted by combined value, with item tooltips and pricing controls. |
+| `/lootflow compact` | Keep both timers, income and entry counts in a small window. |
+| `/lootflow bar` | Choose two-level or inline labels. Open the sliders menu and choose **Edit Order** to drag blocks into place. |
+| `/lootflow unlock` | Move, resize, scale or change background opacity. Save keeps edits across all layouts for this character. Cancel discards the preview. |
+| `/lootflow home` | Restore the active layout's starting position without touching the session. |
+
+Drag either panel header to move it. On Bar, drag the left grip to move or the right grip to resize. In Unlock Mode, use the lower-right grip for width, Snap for 10-unit steps and Nudge for one-unit adjustments.
+
+## What to expect in v0.1.0
+
+Designed for solo farming. Normal logout and reload save one session per character. Pricing preferences are shared across the account. The dashboard and historical comparisons are planned for later.
+
+Hourly slots follow the current or most recent dungeon. Daily slots cover this character's observed entries over 24 hours. Earlier entries and missed resets can affect counts. Nearby deaths can contribute to kills. Some group or localized loot messages may be missed, and disenchant output detection is approximate.
+
+[Release notes](docs/releases/v0.1.0.md) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
+
+## Build and test
+
+Run these commands from the repository root in a Python virtual environment.
+
+    python -m pip install --require-hashes -r requirements-dev.txt
+    python tests/run.py
+    python scripts/package.py
+    python tests/package.py
+
+The installable ZIP is written to dist/.
+
+## Licensing
+
+LootFlow code is available under the [MIT license](LICENSE). The Original Brilliant logo has [separate branding terms](BRANDING.txt). Barlow Semi Condensed is bundled under the [SIL Open Font License](src/Media/OFL.txt).

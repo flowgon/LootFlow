@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">
+  <title>LootFlow — Original Brilliant</title>
+  <path fill="#76cbbb" d="M3 36 22 13 78 13 97 36C64 17 42 70 3 36Z"/>
+  <path fill="#d3fff2" d="M3 36 22 13 31 36Z"/>
+  <path fill="#63bcae" d="M22 13 50 13L31 36Z"/>
+  <path fill="#d3fff2" d="M31 36 50 13 67 31Z"/>
+  <path fill="#94ded0" d="M50 13 78 13L67 31Z"/>
+  <path fill="#539f96" d="M78 13 97 36Q82 27 67 31Z"/>
+  <path fill="#38877f" d="M3 36 31 36 36 48Q19 50 3 36Z"/>
+  <path fill="#94ded0" d="M31 36 67 31Q51 44 36 48Z"/>
+  <path fill="#ffca72" d="M2 43C40 76 63 23 98 43L86 56C60 41 40 91 2 43Z"/>
+  <path fill="#63bcae" d="M20 66C44 81 63 51 82 60L50 91Z"/>
+  <path fill="#38877f" d="M20 66Q30 72 41 70L50 91Z"/>
+  <path fill="#94ded0" d="M41 70 61 62 50 91Z"/>
+  <path fill="#539f96" d="M61 62Q73 56 82 60L50 91Z"/>
+</svg>

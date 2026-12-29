@@ -1,0 +1,57 @@
+local name, addon = ...
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("ADDON_LOADED")
+events:SetScript("OnEvent", function(self, event, ...)
+    if event == "ADDON_LOADED" then
+        if (...) ~= name then return end
+        self:UnregisterEvent(event)
+        addon.sessionClock = addon.NewClock(GetTime)
+        self:RegisterEvent("PLAYER_LOGIN")
+        return
+    end
+    if event == "PLAYER_LOGIN" then
+        self:UnregisterEvent(event)
+        addon.controller = addon.Connect()
+        addon.RegisterKills(self, addon.controller)
+        local unavailable = {}
+        for _, key in ipairs({
+            "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "ZONE_CHANGED_NEW_AREA", "CHAT_MSG_SYSTEM",
+            "CHAT_MSG_LOOT", "CHAT_MSG_MONEY", "GET_ITEM_INFO_RECEIVED",
+            "UNIT_SPELLCAST_SUCCEEDED", "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED",
+        }) do
+            -- One missing event must not disable later subscriptions.
+            local ok, registered = pcall(self.RegisterEvent, self, key)
+            if not ok or registered == false then unavailable[#unavailable + 1] = key end
+        end
+        if #unavailable > 0 then
+            DEFAULT_CHAT_FRAME:AddMessage("LootFlow  Unavailable events: " .. table.concat(unavailable, ", "))
+        end
+        return
+    end
+    local c = addon.controller
+    if event == "UNIT_DIED" then
+        addon.UnitDied(c, ...)
+    elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
+        addon.CombatEvent(c)
+    elseif event == "PLAYER_LOGOUT" then
+        c:Save()
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        local unit, _, spell = ...
+        if unit == "player" and spell == 13262 then c:Disenchanted() end
+    elseif event == "LOOT_READY" or event == "LOOT_OPENED" then
+        c:LootWindow()
+    elseif event == "LOOT_CLOSED" then
+        c:CloseLoot()
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        local _, reload = ...
+        c:EnterWorld(reload)
+    elseif event == "ZONE_CHANGED_NEW_AREA" then
+        c:Zone()
+    elseif event == "GET_ITEM_INFO_RECEIVED" then
+        local id, success = ...
+        if success then c:Resolve(id) end
+    else
+        c:Chat(event, (...), select(11, ...))
+    end
+end)

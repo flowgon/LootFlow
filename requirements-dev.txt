@@ -1,0 +1,4 @@
+# CPython 3.13 x64, Windows and manylinux. Development only.
+lupa==2.8 \
+    --hash=sha256:ce9404c661dbac65cc9bed351ad45e797af93d30d70be309a3fa8209ac86d93b \
+    --hash=sha256:fc47f536ac13a79cef47d29a2b205576a22841f042a2bcec1676b95806e7706a

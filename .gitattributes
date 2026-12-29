@@ -1,0 +1,9 @@
+* text=auto
+LICENSE text eol=lf
+*.lua text eol=lf
+*.toc text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.ttf binary
+*.tga binary

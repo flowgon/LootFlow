@@ -1,0 +1,20 @@
+LootFlow artwork and name
+Copyright (c) 2026 flowgon
+
+The MIT license covers the project code, including the icon generator.
+The Original Brilliant logo artwork is separate. This includes the vector
+in brand/Brilliant.svg and its rendered form in tile zero of Graphite.tga.
+The other interface symbols are covered by the MIT license.
+
+You may copy and redistribute the unchanged logo as part of an unchanged
+LootFlow distribution, including through addon managers. You may show it
+in screenshots, videos, documentation and listings that identify LootFlow.
+
+No permission is granted to use the logo as the branding of another project
+or to present a fork as an official LootFlow release. Use your own artwork
+and identity for modified distributions. The code license does not grant
+trademark rights. This notice does not limit rights provided by law.
+
+The Barlow Semi Condensed fonts are distributed under their own SIL Open
+Font License. See Media/OFL.txt in the addon or src/Media/OFL.txt in the
+repository.
