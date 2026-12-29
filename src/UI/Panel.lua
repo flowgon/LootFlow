@@ -342,6 +342,7 @@ local function compactPanel(parent, p)
     rect(f, 147, 46, 1, 41, edge, "ARTWORK")
     c.footer = rect(f, 1, 99, 264, 36, bar, "BORDER")
     icon(f, "mark", 10, 9, 18, mint)
+    c.clear = iconButton(f, 138, "close", "Clear finished result", function() p:Send("clear") end, 2)
     c.nextRun = nextRunButton(p, f, 138, 2)
     c.zone = label(f, 33, 5, 102, 25, 14, "LEFT", "", white, true)
     c.profile = button(f,33,5,102,25,"",function() p:Send("profile") end)
@@ -457,7 +458,7 @@ function addon.NewPanel(parent, options, dispatch)
     p.profile = button(f,39,10,177,24,"",function() p:Send("profile") end)
     p.layoutButton = addon.Graphite.layoutButton(p, f, 220)
     p.settings = iconButton(f, 251, "settings", "Setup", function() p:Send("settings") end)
-    p.hide = iconButton(f, 282, "hide", "Hide panel  ·  /lootflow to reopen", function() f:Hide() end)
+    p.hide = iconButton(f, 282, "hide", "Hide panel  ·  /lootflow to reopen", function() p.layout.hidden = true f:Hide() end)
     p.rateTitle = label(f, 14, 53, 190, 18, 12, "LEFT", "GOLD / H", mint, true)
     field("rate", 14, 69, 198, 32)
     field("label", 14, 112, 64, 13, "LEFT", muted)
@@ -505,6 +506,7 @@ function addon.NewPanel(parent, options, dispatch)
     p.nextRun = nextRunButton(p, f, 75, 156)
     p.toggle = button(f, 5, 257, 72, 30, "", function()
         p.closed = not p.closed
+        p.layout.collapsed = p.closed
         p:Refresh()
     end)
     p.chevron = icon(p.toggle, "down", 7, 8, 14)
@@ -534,18 +536,23 @@ function addon.NewPanel(parent, options, dispatch)
     p.play = button(p.footer, 13, 9, 109, 31, "", function() play(p) end)
     rect(p.play, 0, 0, 109, 31, { .165, .21, .215 })
     p.play.caption:SetTextColor(unpack(mint))
-    p.stop = button(p.footer, 129, 9, 86, 31, "Stop", function() p:Send("stop") end)
+    p.stop = button(p.footer, 129, 9, 86, 31, "Stop", function() p:StopOrClear() end)
     p.reset = button(p.footer, 219, 9, 86, 31, "Reset", function() p:Send("reset") end)
     p.actionIcon = icon(p.play, "play", 20, 8, 15, mint)
-    icon(p.stop, "stop", 16, 8, 15)
+    p.stopIcon = icon(p.stop, "stop", 16, 8, 15)
     icon(p.reset, "reset", 13, 8, 15)
     place(p.play.caption, p.play, 38, 0, 53, 31)
-    place(p.stop.caption, p.stop, 33, 0, 34, 31)
+    place(p.stop.caption, p.stop, 33, 0, 46, 31)
     place(p.reset.caption, p.reset, 31, 0, 39, 31)
     responsive(p.footer, width)
+    p.closed = p.layout.collapsed
     p:SetRows(options.rows or 7)
     p:SetLayout(p.layout.mode or "panel")
     return p
+end
+
+function Panel:StopOrClear()
+    if self.session then self:Send(self.session.state == "stopped" and "clear" or "stop") end
 end
 
 function Panel:Send(action, item)
@@ -602,6 +609,15 @@ function Panel:Refresh()
     self.profile:SetShown(self.options.canSwitch == true)
     self.compact.profile:SetShown(self.options.canSwitch == true)
     local data = addon.PanelSummary(self.session, self.options)
+    local finished = data.state == "stopped"
+    local stop = self.layout.mode == "bar" and self.bar.stop or self.stop
+    stop:SetEnabled(data.state ~= "idle")
+    stop:SetAlpha(data.state == "idle" and .35 or 1)
+    stop.hint = finished and "Clear finished result" or "Stop session"
+    tile(stop.symbolIcon or self.stopIcon, finished and "close" or "stop")
+    self.stop.caption:SetText(finished and "Clear" or "Stop")
+    self.compact.clear:SetShown(finished)
+    self.compact.nextRun:SetShown(not finished)
     local advance = self.layout.mode == "bar" and self.bar.nextRun
         or self.layout.mode == "compact" and self.compact.nextRun or self.nextRun
     local active = data.state == "running" or data.state == "paused"

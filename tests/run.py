@@ -35,7 +35,7 @@ class Foundation(unittest.TestCase):
             "Core/Clock.lua", "Core/Valuation.lua", "Core/Session.lua", "Core/Lockouts.lua",
             "Storage/Session.lua", "Storage/History.lua", "Core/Overview.lua", "Core/Inspection.lua", "Core/Farms.lua", "Core/Loot.lua",
             "Pricing/Providers.lua", "Pricing/Rules.lua", "UI/PanelModel.lua",
-            "UI/Panel.lua", "UI/Minimap.lua", "UI/Bar.lua", "UI/Unlock.lua", "UI/PriceEditor.lua", "UI/Values.lua", "UI/Dashboard.lua", "UI/Sessions.lua", "UI/Farms.lua", "UI/Loot.lua", "Client/Messages.lua",
+            "UI/Panel.lua", "UI/Minimap.lua", "UI/Bar.lua", "UI/Unlock.lua", "UI/PriceEditor.lua", "UI/Values.lua", "UI/Dashboard.lua", "UI/Sessions.lua", "UI/Farms.lua", "UI/Loot.lua", "UI/Settings.lua", "Client/Messages.lua",
             "Client/Kills.lua", "Client/Controller.lua", "Bootstrap.lua",
         ])
         c.api.emit("ADDON_LOADED", "AnotherAddon")

@@ -1,0 +1,482 @@
+local _, addon = ...
+local ui = addon.Graphite
+local label, tab, card = ui.dashboard.label, ui.dashboard.tab, ui.dashboard.card
+local place, rect, mint, muted = ui.place, ui.rect, ui.mint, ui.muted
+local Settings = {}
+Settings.__index = Settings
+
+local function frame(parent,x,y,w,h)
+    return place(CreateFrame("Frame",nil,parent),parent,x,y,w,h)
+end
+
+local function action(parent,x,y,w,text,fn,primary)
+    return ui.action(ui.button(parent,x,y,w,32,text,fn),primary and "primary" or "secondary")
+end
+
+local function option(parent,x,y,w,text,fn)
+    return ui.option(ui.button(parent,x,y,w,32,text,fn))
+end
+
+local function heading(parent,y,title)
+    label(parent,16,y,445,25,12,title,mint,nil,true)
+    rect(parent,16,y+27,444,1,ui.line,"BORDER")
+end
+
+local function note(parent,y,text)
+    return label(parent,16,y,444,24,12,text,muted)
+end
+
+-- Fixed time and quotes make different layout and pricing choices comparable.
+local drops = {
+    {10634,"Mindseye Circle",1,3,8399,201099,133352},
+    {15416,"Black Dragonscale",5,1,1000,21600,134309},
+    {8170,"Rugged Leather",35,1,500,1300,134251},
+    {4304,"Thick Leather",45,1,300,480,134257},
+    {14047,"Runecloth",18,1,400,640,132903},
+    {8150,"Deeprock Salt",3,1,250,810,133849},
+    {12662,"Demonic Rune",2,2,0,0,134417},
+}
+
+local function sample(c,opts,cost)
+    local now = 0
+    local s = addon.StartSession(function() return now end,"sample")
+    s:Record("first","coins",270000)
+    s:Record("firstKills","kills",73)
+    now = 1120
+    s:NextRun("sample")
+    s:Record("coins","coins",50100)
+    s:Record("kills","kills",72)
+    s:SetExpense(1,cost*10000)
+    for _,drop in ipairs(drops) do
+        local id,name,n,q,v,m,icon = unpack(drop)
+        local tint = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
+        opts.items[id] = {name=name,icon=icon,color=tint and {tint.r,tint.g,tint.b}}
+        local rule = c.pricing.items[id] or addon.QualityRule(c.pricing,q)
+        if id == 12662 and not c.pricing.items[id] then rule = {personal=100000} end
+        s:Record(id,"loot",n,id,rule,{vendor=v,auctionator=m,tsmMin=m,
+            tsmMarket=math.floor(m*1.05),tsmDisenchant=q==3 and 9650 or nil,fallback=v})
+    end
+    now = 2195
+    return s
+end
+
+local function preview(s)
+    local f = s.frame
+    local top = card(f,650,105,346,44)
+    label(top,12,6,130,32,12,"LIVE PREVIEW",mint,nil,true)
+    s.scene = tab(top,139,6,92,32,"Sample",function() s.game=false s:Refresh() end)
+    s.world = tab(top,233,6,107,32,"See-through",function() s.game=true s:Refresh() end)
+    local well = frame(f,650,149,346,459)
+    s.top,s.well,s.bands = top,well,{}
+    s.sceneArt = frame(well,0,0,346,459)
+    for i=0,26 do
+        local a = math.sin(i/26*math.pi)
+        s.bands[i] = rect(s.sceneArt,0,i*17,346,17,{.075+a*.09,.14+a*.15,.16+a*.12})
+    end
+    -- Give Bar its normal screen width before fitting the rendered frame.
+    s.stage = frame(well,0,0,UIParent:GetWidth(),UIParent:GetHeight())
+    s.tracker = addon.NewPanel(s.stage,{items={},layout={},zone="Sunken Temple",
+        hourly="3 / 5",daily="28 / 30",nextSeconds=1019},nil)
+    s.shield = frame(well,0,0,346,459)
+    s.shield:EnableMouse(true)
+    if s.shield.SetFrameLevel then s.shield:SetFrameLevel(well:GetFrameLevel()+20) end
+    s.hidden = label(s.shield,10,205,326,36,15,"Tracker hidden",mint,"CENTER")
+    s.caption = label(f,650,609,346,23,11,"",muted,"CENTER")
+end
+
+function Settings:Preview()
+    local p,live = self.tracker,self.c.panel
+    local layout = ui.copyLayout(live.layout)
+    local mode = layout.mode
+    local wide = mode=="bar" and self.tab=="Appearance"
+    local w,h = wide and 838 or 346,wide and 166 or 459
+    local x,y = 996-w,608-h
+    local back = self.d.surround
+    back[4]:SetSize(838,y)
+    back[5]:SetShown(not wide)
+    place(self.well,self.frame,x,y,w,h)
+    place(self.top,self.frame,x,y-44,346,44)
+    self.sceneArt:SetSize(w,h)
+    for i,band in pairs(self.bands) do
+        place(band,self.sceneArt,0,math.floor(i*h/27),w,math.ceil(h/27))
+    end
+    self.shield:SetSize(w,h)
+    place(self.hidden,self.shield,10,h/2-18,w-20,36)
+    self.scene:Select(not self.game)
+    self.world:Select(self.game)
+    self.sceneArt:SetShown(not self.game)
+    self.hidden:SetShown(not live.frame:IsShown())
+    self.stage:SetShown(live.frame:IsShown())
+    p.layout, p.closed = layout,live.closed
+    if p.bar then p.bar.cfg = layout.segments or ui.barDefaults() end
+    p.options.personal,p.options.expenses = self.c.options.personal,self.c.options.expenses
+    p:SetLayout(mode)
+    p:SetRows(live.count)
+    p:SetSession(sample(self.c,p.options,self.sampleCost))
+    local amounts = addon.Totals(p.session.total,p.options.expenses,false)
+    self.costExample:SetText(self.sampleCost.."g")
+    self.totals:SetText("Gross   "..addon.PanelMoney(amounts.gross).."       Financial profit   "..addon.PanelMoney(amounts.financial))
+    local f = p.frame
+    f:SetClampedToScreen(false)
+    f:SetScript("OnUpdate",nil)
+    local scale = math.min(f:GetScale(),(w-20)/f:GetWidth(),(h-20)/f:GetHeight())
+    f:SetScale(scale)
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT",self.stage,"TOPLEFT",(w/scale-f:GetWidth())/2,-(h/scale-f:GetHeight())/2)
+    self.caption:SetText("Sunken Temple   ·   Sample loot and prices   ·   "..math.floor(scale*100+.5).."%")
+end
+
+local function preference(s,f,y,key,title)
+    s.toggles[key] = option(f,15,y,446,title,function()
+        local c = s.c
+        if c.pricingLocked or (key=="askStart" and c.options.autoStart) then return end
+        c.options[key] = not c.options[key]
+        c.pricing[key] = c.options[key]
+        if c.options.autoStart or not c.options.askStart then c:DismissPrompt() end
+        c.panel:Refresh()
+        s:Refresh()
+    end)
+end
+
+local function tracking(s,f)
+    heading(f,12,"INSTANCE ENTRY")
+    preference(s,f,52,"autoStart","Start automatically on dungeon entry")
+    preference(s,f,94,"askStart","Ask before starting a session")
+    note(f,134,"Manual start is the default. Auto-start skips the prompt.")
+    heading(f,180,"LIVE TOTALS")
+    preference(s,f,220,"personal","Include personal value in gold and GOLD / H")
+    note(f,260,"Personal values stay separate from recorded earnings.")
+    note(f,285,"The preview includes two sample runes worth 10g each.")
+    heading(f,334,"AFTER A SESSION")
+    note(f,376,"Stop saves the result. Clear empties the tracker.")
+    note(f,402,"History and instance entries stay intact.")
+    note(f,454,"Tracking and pricing preferences apply to all characters.")
+end
+
+local function step(s,f,y,key,title,min,max,delta)
+    label(f,16,y,223,32,14,title)
+    s[key] = label(f,311,y,106,32,14,"",mint,"CENTER",true)
+    local function adjust(n)
+        local p = s.c.panel
+        local layout,mode = p.layout,p.layout.mode
+        if key == "costExample" then
+            s.sampleCost = math.max(min,math.min(max,s.sampleCost+n))
+        elseif key == "rows" then
+            p:SetRows(p.count+n)
+            layout.lootRows = p.count
+        else
+            layout.geometry = layout.geometry or {}
+            local g = layout.geometry[mode] or {}
+            layout.geometry[mode] = g
+            g[key] = math.max(min,math.min(max,(g[key] or 100)+n))
+            p:ApplyGeometry()
+        end
+        s:Refresh()
+    end
+    s[key.."Less"] = action(f,270,y,40,"−",function() adjust(-delta) end)
+    s[key.."More"] = action(f,418,y,42,"+",function() adjust(delta) end)
+end
+
+local function appearance(s,f)
+    local p = s.c.panel
+    s.appearanceFill = rect(f,0,0,476,503,ui.bar)
+    heading(f,10,"TRACKER LAYOUT")
+    s.layouts = {}
+    for i,mode in ipairs({"panel","compact","bar"}) do
+        s.layouts[mode] = tab(f,15+(i-1)*150,47,146,34,mode:gsub("^.",string.upper),function()
+            if p.bar then p.bar:Close() end
+            p:SetLayout(mode)
+            if p.layout.hidden then p.frame:Hide() end
+            s:Refresh()
+        end)
+    end
+    s.visible = option(f,15,91,220,"Show tracker",function()
+        p.layout.hidden = p.frame:IsShown()
+        p.frame:SetShown(not p.layout.hidden)
+        s:Refresh()
+    end)
+    s.unlock = action(f,241,91,220,"Unlock mode",function()
+        s.d.frame:Hide()
+        addon.Unlock(p)
+    end)
+    step(s,f,137,"opacity","Background opacity",0,100,5)
+    step(s,f,177,"scale","Tracker scale",70,140,5)
+    s.panelBox = frame(f,0,224,476,250)
+    heading(s.panelBox,0,"PANEL LOOT")
+    s.list = option(s.panelBox,15,42,446,"Show loot list",function()
+        p.closed = not p.closed
+        p.layout.collapsed = p.closed
+        p:Refresh()
+        s:Refresh()
+    end)
+    step(s,s.panelBox,88,"rows","Visible rows",1,12,1)
+    note(s.panelBox,134,"Scroll the loot list to browse additional drops.")
+    s.small = frame(f,0,224,476,250)
+    heading(s.small,0,"COMPACT")
+    note(s.small,42,"Both timers stay visible. Switch to Panel to browse loot.")
+    s.barBox = frame(f,492,0,346,278)
+    local b = s.barBox
+    rect(b,0,0,346,278,ui.bar)
+    s.stack = option(b,10,10,166,"Two-level labels",function()
+        p.bar.cfg.stacked = not p.bar.cfg.stacked
+        p.bar:Arrange()
+        s:Refresh()
+    end)
+    s.order = action(b,180,10,156,"Edit order on Bar",function()
+        s.d.frame:Hide()
+        p.layout.hidden = nil
+        p.frame:Show()
+        p.bar:Close()
+        p.bar:Toggle(p.bar.editor,p.frame)
+        p.bar:EditOrder(true)
+    end)
+    s.segments = {}
+    for i=1,10 do
+        s.segments[i] = option(b,10+(i-1)%2*165,52+math.floor((i-1)/2)*38,161,"",function()
+            local cfg = p.bar.cfg
+            local key = cfg.order[i]
+            if cfg.hidden[key] then cfg.hidden[key] = nil
+            elseif p.bar.active > 1 then cfg.hidden[key] = true end
+            p.bar:Arrange()
+            s:Refresh()
+        end)
+    end
+    label(b,13,240,320,26,12,"Keep at least one block visible.",muted)
+end
+local function editor(s,id)
+    local c = s.c
+    if c.editor then c.editor.frame:Hide() end
+    s.search:ClearFocus()
+    c:Action(id and "item" or "breakdown",id)
+    if not c.editor then return end
+    local f = c.editor.frame
+    f:ClearAllPoints()
+    f:SetPoint("CENTER",s.d.frame,"CENTER",0,0)
+    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    if s.editor ~= f then
+        s.editor = f
+        f:HookScript("OnHide",function()
+            if s.d.inSettings and s.d.frame:IsShown() then s:Refresh() end
+        end)
+    end
+end
+
+function Settings:FindItem()
+    local raw = self.search:GetText()
+    local id = tonumber(raw:match("item:(%d+)") or raw:match("^%s*(%d+)%s*$"))
+    self.waiting = nil
+    if not id or id < 1 or id > 2147483647 then
+        self.message:SetText("Enter an item ID or Shift-click an item from your bags.")
+        return
+    end
+    if not self.c:Metadata(id) then
+        self.waiting = id
+        self.message:SetText("Waiting for item "..id..". Check the ID if it stays unavailable.")
+        return
+    end
+    self.search:SetText("")
+    editor(self,id)
+end
+
+function Settings:ItemReady(id,success)
+    if self.waiting ~= id then
+        if success and self.tab=="Pricing" and self.ids[self.index]==id then self:ShowOverride() end
+        return
+    end
+    self.waiting = nil
+    if success and self.c:Metadata(id) then self:FindItem()
+    else self.message:SetText("Item not found. Check the ID or try a bag link.") end
+end
+
+local function pricing(s,f)
+    heading(f,10,"PRICE SOURCES")
+    s.status = note(f,43,"")
+    note(f,67,"Highest selected quote wins. Vendor is the fallback.")
+    s.matrix = {}
+    local names = {"Poor","Common","Uncommon","Rare","Epic","Legendary"}
+    local columns = {"Vendor","Auctionator","TSM Min","Market","Disenchant"}
+    for i,key in ipairs(addon.PriceSources) do
+        local x = 106+(i-1)*71
+        local h = ui.button(f,x,95,71,26,columns[i],function() end)
+        ui.fit(h.caption,11,columns[i])
+        h.tip = addon.PriceLabels[key]
+        ui.dashboard.tooltip(h)
+    end
+    for q=0,5 do
+        local y = 124+q*33
+        local tint = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
+        label(f,15,y,91,29,12,names[q+1],tint and {tint.r,tint.g,tint.b} or muted)
+        s.matrix[q] = {}
+        for i,key in ipairs(addon.PriceSources) do
+            local b = ui.button(f,108+(i-1)*71,y,67,29,"",function()
+                s.c:ChangeRule(q,nil,key)
+                s:Refresh()
+            end)
+            s.matrix[q][key] = ui.option(b,true)
+        end
+    end
+    heading(f,330,"ITEM OVERRIDES")
+    local box = frame(f,16,368,323,32)
+    rect(box,0,0,323,32,ui.line)
+    rect(box,1,1,321,30,ui.surface,"BORDER")
+    local input = place(CreateFrame("EditBox",nil,box),box,8,1,307,30)
+    s.search = input
+    input:SetAutoFocus(false)
+    input:SetFont(STANDARD_TEXT_FONT,14,"")
+    local hint = label(box,9,0,306,32,12,"Item ID or Shift-click a bag item",muted)
+    input:SetScript("OnTextChanged",function()
+        s.waiting = nil
+        hint:SetShown(input:GetText()=="")
+    end)
+    input:SetScript("OnEnterPressed",function() s:FindItem() end)
+    input:SetScript("OnEscapePressed",function() input:ClearFocus() end)
+    input:SetScript("OnHide",function() input:ClearFocus() s.waiting=nil end)
+    input:SetScript("OnReceiveDrag",function()
+        if not GetCursorInfo then return end
+        local kind,id = GetCursorInfo()
+        if kind=="item" and id then
+            input:SetText(tostring(id))
+            if ClearCursor then ClearCursor() end
+        end
+    end)
+    if hooksecurefunc and ChatEdit_InsertLink then
+        hooksecurefunc("ChatEdit_InsertLink",function(link)
+            if input:IsVisible() and input:HasFocus() and type(link)=="string" then
+                local id = link:match("item:(%d+)")
+                if id then input:SetText(id) end
+            end
+        end)
+    end
+    s.edit = action(f,347,368,113,"Edit item",function() s:FindItem() end,true)
+    s.message = note(f,404,"")
+    local function stepBy(n)
+        if #s.ids==0 then return end
+        s.index = (s.index-1+n)%#s.ids+1
+        s:ShowOverride()
+    end
+    s.prev = action(f,16,445,36,"<",function() stepBy(-1) end)
+    s.override = action(f,59,445,358,"",function()
+        if s.ids[s.index] then editor(s,s.ids[s.index]) end
+    end)
+    s.next = action(f,424,445,36,">",function() stepBy(1) end)
+end
+
+function Settings:ShowOverride()
+    local id = self.ids[self.index]
+    local info = id and self.c:Metadata(id)
+    local text = id and (self.index.." / "..#self.ids.."    "..(info and info.name or "Item "..id))
+    ui.fit(self.override.caption,13,text or "No item overrides")
+    self.override:SetEnabled(id~=nil)
+    self.prev:SetEnabled(#self.ids>1)
+    self.next:SetEnabled(#self.ids>1)
+end
+
+local function expenses(s,f)
+    heading(f,12,"SESSION EXPENSES")
+    preference(s,f,54,"expenses","Deduct expenses from profit and GOLD / H")
+    note(f,102,"Enter costs such as potions while a session is running.")
+    note(f,127,"Adding an expense enables deductions. Turning them off")
+    note(f,151,"keeps your entries and shows gross earnings.")
+    heading(f,199,"CURRENT SESSION")
+    s.cost = note(f,241,"")
+    s.manage = action(f,16,282,222,"Manage expenses",function() editor(s) end,true)
+    heading(f,334,"PREVIEW ONLY")
+    s.sampleCost = 5
+    step(s,f,373,"costExample","Sample expense",0,40,1)
+    s.totals = note(f,419,"")
+    note(f,449,"This cost never enters your session or history.")
+end
+
+function Settings:Refresh()
+    local c = self.c
+    local p = c.panel
+    local mode = p.layout.mode
+    self.liveMode,self.liveVisible,self.liveClosed = mode,p.frame:IsShown(),p.closed
+    self.liveState = c.session and c.session.state
+    for name,b in pairs(self.tabs) do
+        self.pages[name]:SetShown(self.tab==name)
+        b:Select(self.tab==name)
+    end
+    for key,b in pairs(self.toggles) do
+        local enabled = not c.pricingLocked and not (key=="askStart" and c.options.autoStart)
+        b:Select(c.options[key]==true)
+        b:SetEnabled(enabled)
+        b:SetAlpha(enabled and 1 or .45)
+    end
+    for name,b in pairs(self.layouts) do b:Select(mode==name) end
+    self.visible:Select(p.frame:IsShown())
+    self.list:Select(not p.closed)
+    self.panelBox:SetShown(mode=="panel")
+    self.small:SetShown(mode=="compact")
+    self.appearanceFill:SetSize(476,mode=="bar" and 278 or 503)
+    self.barBox:SetShown(mode=="bar")
+    local g = (p.layout.geometry or {})[mode] or {}
+    self.opacity:SetText((g.opacity or 100).."%")
+    self.scale:SetText((g.scale or 100).."%")
+    self.rows:SetText(tostring(p.count))
+    if mode=="bar" then
+        local cfg = p.bar.cfg
+        self.stack:Select(cfg.stacked)
+        for i,key in ipairs(cfg.order) do
+            self.segments[i].caption:SetText(ui.barSpec[key][1])
+            self.segments[i]:Select(not cfg.hidden[key])
+        end
+    end
+    if self.tab=="Pricing" then
+        self.status:SetText(addon.MarketStatus())
+        for q,cells in pairs(self.matrix) do
+            local active = {}
+            for _,key in ipairs(addon.QualityRule(c.pricing,q)) do active[key]=true end
+            for key,b in pairs(cells) do
+                b:Select(active[key]==true)
+                b:SetEnabled(not c.pricingLocked)
+            end
+        end
+        self.ids = {}
+        for id in pairs(c.pricing.items) do table.insert(self.ids,id) end
+        table.sort(self.ids)
+        self.index = math.min(self.index or 1,math.max(1,#self.ids))
+        self:ShowOverride()
+        self.message:SetText(c.pricingLocked and "Editing disabled. Unrecognized pricing data."
+            or "Changes reprice active loot and leave history intact.")
+    end
+    local running = c.session and c.session.state=="running"
+    self.manage:SetEnabled(not not running)
+    self.manage:SetAlpha(running and 1 or .45)
+    self.cost:SetText(running and "Recorded costs    "..addon.PanelMoney(c.session.total.costs)
+        or "Start or resume a session to manage expenses.")
+    self:Preview()
+end
+
+function addon.NewSettings(d)
+    local f = frame(d.frame,0,0,1016,636)
+    f:Hide()
+    local s = setmetatable({frame=f,d=d,c=d.controller,toggles={},tabs={},pages={},tab="Tracking"},Settings)
+    label(f,292,64,697,31,13,"Settings apply immediately. Sample loot and costs stay in the preview.",muted)
+    local builders = {Tracking=tracking,Appearance=appearance,Pricing=pricing,Expenses=expenses}
+    for i,name in ipairs({"Tracking","Appearance","Pricing","Expenses"}) do
+        s.tabs[name] = tab(f,158+(i-1)*195,9,184,34,name,function()
+            s.waiting = nil
+            s.search:ClearFocus()
+            s.tab = name
+            s:Refresh()
+        end)
+        s.pages[name] = (name=="Appearance" and frame or card)(f,158,105,476,503)
+        builders[name](s,s.pages[name])
+    end
+    preview(s)
+    -- Slash commands, entry prompts and tracker buttons also work with the dashboard open.
+    f:SetScript("OnUpdate",function()
+        local p,session = s.c.panel,s.c.session
+        if s.liveMode ~= p.layout.mode or s.liveVisible ~= p.frame:IsShown()
+            or s.liveClosed ~= p.closed or s.liveState ~= (session and session.state) then
+            s:Refresh()
+        end
+    end)
+    f:SetScript("OnHide",function()
+        s.waiting = nil
+        s.search:ClearFocus()
+        if s.editor then s.editor:Hide() end
+    end)
+    return s
+end

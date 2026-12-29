@@ -297,6 +297,7 @@ end
 
 function Dashboard:Refresh()
     self.menu:Hide()
+    if self.inSettings then return self.preferences:Refresh() end
     local filtered = next(self.filters) ~= nil
     self.reset:SetEnabled(filtered)
     self.reset:SetAlpha(filtered and 1 or .48)
@@ -322,7 +323,13 @@ end
 function Dashboard:Page(page)
     local sessions,farms = page == "sessions",page == "farms"
     self.inLoot = page == "loot"
-    local overview = not sessions and not farms and not self.inLoot
+    self.inSettings = page == "settings" and addon.NewSettings ~= nil
+    self.settings:Select(self.inSettings)
+    for _,b in pairs(self.controls) do b:SetShown(not self.inSettings) end
+    for _,b in ipairs({self.range,self.status,self.reset,self.backdrop}) do b:SetShown(not self.inSettings) end
+    if self.inSettings and not self.preferences then self.preferences = addon.NewSettings(self) end
+    if self.preferences then self.preferences.frame:SetShown(self.inSettings) end
+    local overview = not sessions and not farms and not self.inLoot and not self.inSettings
     self.lootButton:Select(self.inLoot)
     if self.inLoot and not self.loot then self.loot = addon.NewLoot(self) end
     if self.loot then
@@ -330,7 +337,7 @@ function Dashboard:Page(page)
         self.loot.frame:SetShown(self.inLoot)
     end
     self.inSessions,self.inFarms = sessions,farms
-    self.title:SetText(sessions and "Sessions" or farms and "Farms" or self.inLoot and "Loot" or "Overview")
+    self.title:SetText(sessions and "Sessions" or farms and "Farms" or self.inLoot and "Loot" or self.inSettings and "Settings" or "Overview")
     self.overview:Select(overview)
     self.farmsButton:Select(farms)
     if farms and not self.farms then self.farms = addon.NewFarms(self) end
@@ -479,7 +486,13 @@ function addon.NewDashboard(c)
     f:SetScript("OnDragStart",function() f:StartMoving() end)
     f:SetScript("OnDragStop",function() f:StopMovingOrSizing() end)
     if UISpecialFrames then table.insert(UISpecialFrames,"LootFlowDashboard") end
-    ui.rect(f,0,0,width,height,ink)
+    -- Leave a real window onto the game under the Settings preview.
+    d.backdrop = ui.rect(f,0,0,width,height,ink)
+    d.surround = {
+        ui.rect(f,0,0,158,height,ink), ui.rect(f,996,0,20,height,ink),
+        ui.rect(f,158,608,838,28,ink), ui.rect(f,158,0,838,149,ink),
+        ui.rect(f,158,149,492,459,ink),
+    }
     ui.rect(f,0,0,138,height,ui.surface,"BORDER")
     ui.rect(f,0,0,width,52,ui.bar,"ARTWORK")
     ui.rect(f,0,0,width,2,mint,"OVERLAY")
@@ -499,12 +512,13 @@ function addon.NewDashboard(c)
     d.farmsButton = ui.withIcon(tab(f,10,151,118,36,"Farms",function() d:Page("farms") end),"pin")
     d.lootButton = ui.withIcon(tab(f,10,192,118,36,"Loot",function() d:Page("loot") end),"bag")
     d.settings = ui.withIcon(tab(f,10,233,118,36,"Settings",function()
-        f:Hide()
-        c:Action("settings")
+        if addon.NewSettings then d:Page("settings")
+        else f:Hide() c:Action("settings") end
     end),"settings")
     ui.rect(f,10,488,118,1,line,"BORDER")
     label(f,12,498,112,22,11,"TRACKER",muted)
     d.showTracker = ui.withIcon(ui.action(ui.button(f,10,527,118,34,"Show tracker",function()
+        c.panel.layout.hidden = nil
         c.panel.frame:Show()
         f:Hide()
     end),"primary"),"tracker",mint)

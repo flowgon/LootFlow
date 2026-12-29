@@ -22,7 +22,7 @@ Click **Play** to begin. Kill, loot, skin or gather as usual. Hover **GOLD / H**
 | **Reset** · circular arrow | Immediately requests an instance reset when outside. Re-enter after a confirmed reset to begin the next run automatically. |
 | **Stop** | Ends the session and leaves the result visible. Starting another session replaces the tracker display. Recorded sessions remain in the dashboard. |
 
-**Setup → Session** offers an optional entry reminder and automatic dungeon start. Both start off. Auto-start takes priority over the reminder.
+**Dashboard → Settings → Tracking** offers an optional entry reminder and automatic dungeon start. Both start off. Auto-start takes priority over the reminder.
 
 ## How gold per hour works
 
@@ -33,6 +33,17 @@ LootFlow adds looted coins and the value of acquired items, then divides by acti
 - **Disenchanting** — Select TSM Disenchant alongside Vendor to compare estimates on eligible gear, including rings, necklaces and trinkets.
 - **Personal value** — Assign a per-item amount to personal drops. It replaces that item's financial price. Toggle inclusion in **Setup → Session**.
 - **Expenses** — Enter costs while running. Adding a cost enables deductions. Turning deductions off keeps the entries.
+
+## Dashboard settings
+
+Open **Settings** from the dashboard or type `/lf settings`. Changes apply immediately. The live preview renders a separate Sunken Temple example with sample prices, loot and expenses.
+
+- **Tracking** controls dungeon entry and personal value.
+- **Appearance** controls tracker visibility, layout, scale and opacity. Change the Panel loot list height or choose Bar blocks and labels. Switch between a sample backdrop and the game behind the preview.
+- **Pricing** sets sources by quality. To edit an item before farming, enter its ID, drag it from a bag or focus the field and Shift-click an item where supported. Choose **Edit item**.
+- **Expenses** lets you try a sample cost. Use **Manage expenses** during a running session for real costs.
+
+After **Stop**, choose **Clear** to return to an empty tracker. In Bar, use the cross that replaces Stop. In Compact, the cross replaces Next Run after a session ends. Clearing keeps recorded history and instance entry counts.
 
 ## Tracker controls
 
@@ -49,6 +60,7 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 | `/lootflow help` or `/lf help` | List commands in your chat window. |
 | `/lootflow` or `/lootflow hide` | Show or hide the tracker. |
 | `/lootflow toggle` | Toggle the tracker without pausing the session. |
+| `/lf settings` | Open dashboard settings with a live preview. |
 | `/lootflow setup` | Open pricing and session settings. |
 | `/lootflow dashboard` or `/lf overview` | Open the Overview and browse completed sessions. |
 | `/lf sessions` | Inspect individual sessions, runs, loot and earnings. |

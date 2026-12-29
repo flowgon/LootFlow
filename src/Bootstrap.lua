@@ -53,6 +53,7 @@ events:SetScript("OnEvent", function(self, event, ...)
         if success then c:Resolve(id) end
         local d = c.dashboard
         if success and d and d.inSessions and d.frame:IsShown() then d.sessions:ItemReady(id) end
+        if d and d.inSettings and d.frame:IsShown() then d.preferences:ItemReady(id,success) end
         if success and d and d.inLoot and d.frame:IsShown() then d.loot:ItemReady(id) end
     else
         c:Chat(event, (...), select(11, ...))

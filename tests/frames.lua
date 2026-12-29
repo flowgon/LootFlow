@@ -60,7 +60,9 @@ function Widget:SetFont(face, size, flags)
     if self.kind == "EditBox" then
         assert(type(flags) == "string", "EditBox:SetFont requires flags")
         assert(self.auto == false, "Disable autofocus before configuring the input")
-        assert(not self.parent.parent:IsShown(), "Construct inputs inside a hidden editor")
+        local ancestor = self.parent
+        while ancestor and ancestor:IsShown() do ancestor = ancestor.parent end
+        assert(ancestor, "Construct inputs inside a hidden editor")
     end
     self.size, self.fontPath = size, face
     return true

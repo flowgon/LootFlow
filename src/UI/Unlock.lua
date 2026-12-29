@@ -46,6 +46,8 @@ local function copy(t, seen)
     return out
 end
 
+ui.copyLayout = copy
+
 local function center(p)
     local x, y = p.frame:GetCenter()
     local cx, cy = p.parent:GetCenter()
@@ -96,6 +98,7 @@ function Tools:Finish(save)
     end
     p.layout = db
     self:Select(db.mode)
+    if save then db.hidden = nil end
     if not save and not self.wasShown then p.frame:Hide() end
     self.original, self.history = nil, nil
 end

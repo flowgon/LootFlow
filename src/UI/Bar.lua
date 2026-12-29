@@ -11,6 +11,7 @@ local spec = {
     loot = { "Loot", 62, 58 }, runGold = { "Run gold", 125, 92 },
     kills = { "Kills", 108, 86 }, next = { "Next entry", 96, 80 },
 }
+ui.barSpec = spec
 local Bar = {}
 Bar.__index = Bar
 
@@ -390,7 +391,7 @@ function addon.NewBar(p)
     b.settings = ui.iconButton(f, 0, "settings", "Bar settings", function() b:Toggle(b.editor, f) end)
     b.play = ui.iconButton(f, 0, "play", "Play", function() ui.play(p) end)
     b.play.symbolIcon:SetVertexColor(unpack(mint))
-    b.stop = ui.iconButton(f, 0, "stop", "Stop session", function() p:Send("stop") end)
+    b.stop = ui.iconButton(f, 0, "stop", "Stop session", function() p:StopOrClear() end)
     b.reset = ui.iconButton(f, 0, "reset", "Reset instances", function() p:Send("reset") end)
     b.nextRun = ui.nextRunButton(p, f, 0, 0)
     b.layoutButton = ui.layoutButton(p, f, 0)

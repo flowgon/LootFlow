@@ -68,6 +68,7 @@ end
 function Controller:Start()
     self:DismissPrompt()
     self.stoppedZone = nil
+    self.options.layout.cleared = nil
     self.session = addon.StartSession(GetTime, self.instance)
     self.session.farm = self.options.zone
     self:PickProfile(self.options.zone)
@@ -101,7 +102,7 @@ function Controller:Zone(initial, reload)
             self:PickProfile(name)
             self.session.profileDungeon = true
         end
-        if key and not self.readOnly and
+        if key and not self.readOnly and not (initial and self.options.layout.cleared) and
             (not self.session or (self.session.state == "stopped" and not initial)) then
             if dungeon and self.options.autoStart then
                 self.options.zone = name
@@ -132,6 +133,10 @@ function Controller:EnterWorld(reload)
     local saved = self.recovery
     if not saved then return self:Zone(initial, reload) end
     self.recovery = nil
+    if saved.session.state == "stopped" and self.options.layout.cleared then
+        self.generations, self.lastDungeon = saved.generations, saved.lastDungeon
+        return self:Zone(true, reload)
+    end
     self.session, self.pending = saved.session, saved.pending
     addon.RestoreItemLinks(self.session,LootFlowItemLinksDB)
     self.session.farm = saved.zone
@@ -187,6 +192,15 @@ function Controller:Action(action, item)
             elseif warning then notice(warning) end
             if self.dashboard and self.dashboard.frame:IsShown() then self.dashboard:Refresh() end
         end
+    elseif action == "clear" and s and s.state == "stopped" then
+        -- Preserve the stopped recovery snapshot, including results history could not store.
+        self:Save()
+        self.options.layout.cleared = true
+        self.session, self.stoppedZone, self.pending = nil, nil, {}
+        self.options.zone = location()
+        if self.editor then self.editor.frame:Hide() end
+        if self.panel.bar then self.panel.bar:Close() end
+        self.panel:SetSession(nil)
     elseif action == "nextRun" and s and s.state ~= "stopped" then
         if s:NextRun(self.instance) then
             self.panel.whole = false
@@ -415,6 +429,11 @@ local function loadLayout()
     local db = LootFlowLayoutDB
     if type(db) ~= "table" or db.version ~= 1 then return {} end
     if db.mode ~= nil and db.mode ~= "compact" and db.mode ~= "panel" and db.mode ~= "bar" then return {} end
+    if db.lootRows ~= nil and (type(db.lootRows) ~= "number" or db.lootRows % 1 ~= 0
+        or db.lootRows < 1 or db.lootRows > 12) then return {} end
+    for _, key in ipairs({"collapsed","cleared","hidden"}) do
+        if db[key] ~= nil and type(db[key]) ~= "boolean" then return {} end
+    end
     if addon.ValidGeometry and not addon.ValidGeometry(db) then return {} end
     if db.segments ~= nil and (not addon.ValidBar or not addon.ValidBar(db.segments)) then return {} end
     for _, key in ipairs({ "compact", "panel", "bar" }) do
@@ -443,6 +462,7 @@ local function showHelp()
     line(" sessions", "Browse completed sessions")
     line(" loot", "Browse items from completed sessions")
     line(" farms", "Rank, compare and manage farms")
+    line(" settings", "Open dashboard settings and live preview")
     line(" dashboard", "Open history (also /lootflow overview)")
     line(" unlock", "Move, resize or adjust opacity")
     line(" home", "Restore this layout's default position")
@@ -487,7 +507,9 @@ function addon.Connect()
     c.options.expenses, c.options.personal = c.pricing.expenses, c.pricing.personal
     if c.pricingLocked then notice("Unknown pricing settings. Using vendor defaults without saving changes.") end
     c.options.layout = loadLayout()
+    c.options.rows = c.options.layout.lootRows
     c.panel = addon.NewPanel(UIParent, c.options, function(...) c:Action(...) end)
+    if c.options.layout.hidden then c.panel.frame:Hide() end
     if LootFlowSessionDB ~= nil then
         c.recovery = addon.ReadSession(LootFlowSessionDB)
         if not c.recovery then
@@ -511,12 +533,13 @@ function addon.Connect()
         end
         local tools = c.panel.tools
         if mode == "unlock" then
+            if c.dashboard then c.dashboard.frame:Hide() end
             if c.editor then c.editor.frame:Hide() end
             if addon.Unlock then addon.Unlock(c.panel) else notice("Restart Forever to load Unlock Mode.") end
             return
         end
         if tools and tools.original then tools:Finish(false) end
-        if mode == "dashboard" or mode == "overview" or mode == "sessions" or mode == "loot" or mode == "farms" then
+        if mode == "dashboard" or mode == "overview" or mode == "sessions" or mode == "loot" or mode == "settings" or mode == "farms" then
             if not (c.history and addon.NewDashboard and addon.Overview) then
                 notice("Restart Forever to load the dashboard.")
                 return
@@ -528,11 +551,14 @@ function addon.Connect()
             c:Action("settings")
         elseif mode == "toggle" then
             c.panel.frame:SetShown(not c.panel.frame:IsShown())
+            c.panel.layout.hidden = not c.panel.frame:IsShown()
         elseif mode == "compact" or mode == "panel" or mode == "bar" then
+            c.panel.layout.hidden = nil
             c.panel:SetLayout(mode)
         elseif mode == "home" then
             c.panel:Home()
         else
+            c.panel.layout.hidden = mode == "hide"
             c.panel.frame:SetShown(mode ~= "hide")
         end
     end

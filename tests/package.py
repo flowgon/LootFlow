@@ -8,7 +8,7 @@ from zipfile import ZipFile
 from client import ROOT
 import run
 
-VERSION = "0.1.1"
+VERSION = "0.1.2-dev"
 PACKAGE = ROOT / "dist" / f"LootFlow-{VERSION}-forever.zip"
 EXPECTED = [
     "LootFlow/BRANDING.txt", "LootFlow/Bootstrap.lua", "LootFlow/Client/Controller.lua", "LootFlow/Client/Kills.lua",
@@ -20,7 +20,7 @@ EXPECTED = [
     "LootFlow/Pricing/Providers.lua", "LootFlow/Pricing/Rules.lua",
     "LootFlow/Storage/History.lua", "LootFlow/Storage/Session.lua",
     "LootFlow/UI/Bar.lua", "LootFlow/UI/Dashboard.lua", "LootFlow/UI/Farms.lua", "LootFlow/UI/Loot.lua", "LootFlow/UI/Minimap.lua", "LootFlow/UI/Panel.lua", "LootFlow/UI/PanelModel.lua", "LootFlow/UI/PriceEditor.lua",
-    "LootFlow/UI/Sessions.lua", "LootFlow/UI/Unlock.lua", "LootFlow/UI/Values.lua",
+    "LootFlow/UI/Sessions.lua", "LootFlow/UI/Settings.lua", "LootFlow/UI/Unlock.lua", "LootFlow/UI/Values.lua",
 ]
 
 

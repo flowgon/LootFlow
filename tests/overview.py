@@ -6,6 +6,166 @@ from recovery import plain_data
 
 
 class Overview(ClientFixture, unittest.TestCase):
+    def settings_page(self):
+        self.g.SlashCmdList.LOOTFLOW("settings")
+        return self.ctrl.dashboard.preferences
+
+    def test_preview_uses_isolated_state(self):
+        self.enter()
+        click(self.p.play)
+        self.loot(1)
+        s = self.settings_page()
+        self.assertEqual(s.tracker.fields.zone.text, "Sunken Temple")
+        self.assertEqual(s.tracker.session.total.kills, 145)
+        self.assertEqual(self.ctrl.session.total.kills, 0)
+        click(s.tracker.reset)
+        click(s.tracker.stop)
+        self.assertFalse(len(self.api.actions))
+        self.assertEqual(self.ctrl.session.state, "running")
+        click(s.world)
+        self.assertFalse(s.sceneArt.shown or self.ctrl.dashboard.backdrop.shown)
+        click(s.toggles.autoStart)
+        self.assertFalse(s.toggles.askStart.enabled)
+        self.assertTrue(self.g.LootFlowPricingDB.autoStart)
+        before = plain(s.tracker.fields.total)
+        click(s.toggles.personal)
+        self.assertNotEqual(before, plain(s.tracker.fields.total))
+        click(s.tabs.Expenses)
+        click(s.toggles.expenses)
+        self.assertEqual(self.ctrl.session.total.costs, 0)
+        self.assertEqual(s.tracker.session.total.costs, 50000)
+        click(s.costExampleMore)
+        self.assertEqual(s.tracker.session.total.costs, 60000)
+        self.assertEqual(self.ctrl.session.total.costs, 0)
+        click(s.manage)
+        self.assertTrue(self.ctrl.editor.sessionPage)
+        self.assertEqual(len(self.ctrl.history.db.sessions), 0)
+
+    def test_appearance_changes_and_reload(self):
+        s = self.settings_page()
+        click(s.tabs.Appearance)
+        click(s.rowsMore)
+        click(s.opacityLess)
+        click(s.list)
+        click(s.layouts.compact)
+        self.assertEqual(s.tracker.layout.mode, "compact")
+        click(s.layouts.bar)
+        self.assertEqual(s.well.w, 838)
+        click(s.stack)
+        click(s.segments[1])
+        self.assertFalse(self.p.bar.cfg.stacked or s.tracker.bar.cfg.stacked)
+        self.assertTrue(s.tracker.bar.cfg.hidden.zone)
+        s.tracker.bar.cfg.hidden.zone = None
+        self.assertTrue(self.p.bar.cfg.hidden.zone)
+        click(s.layouts.panel)
+        click(s.visible)
+        self.assertFalse(self.p.frame.shown or s.stage.shown)
+        self.login(layout=plain_data(self.g.LootFlowLayoutDB))
+        self.assertFalse(self.p.frame.shown)
+        self.g.SlashCmdList.LOOTFLOW("panel")
+        self.assertEqual(self.p.count, 8)
+        self.assertTrue(self.p.closed)
+        self.assertEqual(self.p.layout.geometry.panel.opacity, 95)
+
+    def test_advance_pricing_and_matrix(self):
+        s = self.settings_page()
+        click(s.tabs.Pricing)
+        click(s.matrix[1].tsmMin)
+        self.assertTrue(s.matrix[1].tsmMin.check.shown)
+        s.search.SetText(s.search, "not an item")
+        click(s.edit)
+        self.assertIsNone(self.ctrl.editor)
+        s.search.SetText(s.search, "|Hitem:8170:0|h[Rugged Leather]|h")
+        click(s.edit)
+        e = self.ctrl.editor
+        self.assertEqual(e.item, 8170)
+        click(e.offers.auctionator)
+        e.frame.Hide(e.frame)
+        self.assertIn("Rugged Leather", plain(s.override.caption))
+        self.assertIsNone(self.ctrl.session)
+        self.assertEqual(len(self.api.actions), 0)
+
+    def test_bag_link_focus_and_uncached_items(self):
+        self.login(before_login="""
+            function ChatEdit_InsertLink() end
+            function hooksecurefunc(name, callback) bagHook = callback end
+        """)
+        s = self.settings_page()
+        click(s.tabs.Pricing)
+        box = s.search
+        box.IsVisible = lambda widget: True
+        box.HasFocus = lambda widget: False
+        self.g.bagHook("|Hitem:8170:0|h[Rugged Leather]|h")
+        self.assertFalse(box.text)
+        box.HasFocus = lambda widget: True
+        self.g.bagHook("|Hitem:8170:0|h[Rugged Leather]|h")
+        self.assertEqual(box.text, "8170")
+        box.SetText(box, "999")
+        click(s.edit)
+        self.assertEqual(s.waiting, 999)
+        click(s.tabs.Tracking)
+        self.api.emit("GET_ITEM_INFO_RECEIVED", 999, True)
+        self.assertIsNone(self.ctrl.editor)
+
+    def test_settings_follow_tracker_while_open(self):
+        self.enter()
+        s = self.settings_page()
+        click(s.tabs.Expenses)
+        self.assertFalse(s.manage.enabled)
+        click(self.p.play)
+        s.frame.Fire(s.frame, "OnUpdate", 1)
+        self.assertTrue(s.manage.enabled)
+        self.g.SlashCmdList.LOOTFLOW("bar")
+        s.frame.Fire(s.frame, "OnUpdate", 1)
+        self.assertEqual(s.tracker.layout.mode, "bar")
+        click(s.tabs.Appearance)
+        click(s.order)
+        self.assertTrue(self.p.bar.editing)
+        self.assertFalse(self.ctrl.dashboard.frame.shown)
+
+    def test_clear_preserves_history_and_lockouts_across_reload(self):
+        self.enter()
+        click(self.p.play)
+        self.loot(1)
+        self.api.advance(10)
+        self.ctrl.Action(self.ctrl, "clear")
+        self.assertEqual(self.ctrl.session.state, "running")
+        click(self.p.play)
+        self.ctrl.Action(self.ctrl, "clear")
+        self.assertEqual(self.ctrl.session.state, "paused")
+        click(self.p.stop)
+        self.assertEqual(plain(self.p.stop.caption), "Clear")
+        history = plain_data(self.g.LootFlowHistoryDB)
+        entries = plain_data(self.g.LootFlowEntriesDB)
+        click(self.p.stop)
+        self.assertIsNone(self.ctrl.session)
+        self.assertEqual(plain(self.p.fields.time), "00:00")
+        self.assertFalse(self.p.stop.enabled)
+        self.assertEqual(len(self.p.loot), 0)
+        self.assertEqual(history, plain_data(self.g.LootFlowHistoryDB))
+        self.assertEqual(entries, plain_data(self.g.LootFlowEntriesDB))
+        self.login(saved=plain_data(self.g.LootFlowSessionDB), history=history, entries=entries,
+                   layout=plain_data(self.g.LootFlowLayoutDB))
+        self.enter()
+        self.assertIsNone(self.ctrl.session)
+        self.assertEqual(len(self.ctrl.history.db.sessions), 1)
+        click(self.p.play)
+        self.assertEqual(self.ctrl.session.total.coins, 0)
+        self.assertFalse(self.p.layout.cleared)
+
+    def test_clear_from_smaller_layouts(self):
+        self.enter()
+        for mode in ("bar", "compact"):
+            click(self.p.play)
+            self.api.advance(10)
+            self.loot(1)
+            click(self.p.stop)
+            self.g.SlashCmdList.LOOTFLOW(mode)
+            click(self.p.bar.stop if mode == "bar" else self.p.compact.clear)
+            self.assertIsNone(self.ctrl.session)
+            self.g.SlashCmdList.LOOTFLOW("panel")
+        self.assertEqual(len(self.ctrl.history.db.sessions), 2)
+
     def test_sidebar_uses_installed_version(self):
         for api, version in (("C_AddOns.GetAddOnMetadata", "0.1.1-dev"), ("GetAddOnMetadata", "v1.2.3")):
             self.login(before_login=f"""
@@ -143,8 +303,11 @@ class Overview(ClientFixture, unittest.TestCase):
         self.assertEqual(len(d.view.current.rows), 2)
         self.assertEqual(d.view.current.profit, 5500)
         click(d.settings)
-        self.assertTrue(self.ctrl.editor.frame.shown)
-        self.assertFalse(d.frame.shown)
+        self.assertTrue(d.frame.shown and d.preferences.frame.shown)
+        self.assertFalse(d.controls.farm.shown)
+        click(d.overview)
+        self.assertTrue(d.controls.farm.shown)
+        self.assertFalse(d.preferences.frame.shown)
 
     def test_net_losses_and_frozen_item_values(self):
         self.enter()
