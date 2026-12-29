@@ -15,6 +15,32 @@ local function button(f,x,y,w,text,fn,style)
     return ui.action(ui.button(f,x,y,w,30,text,fn),style)
 end
 
+local function selector(b,symbol)
+    local w = b:GetWidth()
+    b.symbol = ui.icon(b,symbol or "down",w-20,8,14,mint)
+    place(b.caption,b,4,0,w-25,30)
+    return b
+end
+
+-- Use the footer so hovering a control never covers another supply.
+local function hint(v,b,text)
+    b:HookScript("OnEnter",function()
+        v.hintOwner = b
+        ui.fit(v.hint,12,text())
+        v.feedback:Hide()
+        v.hint:Show()
+    end)
+    local function clear()
+        if v.hintOwner~=b then return end
+        v.hintOwner = nil
+        v.hint:Hide()
+        v.feedback:Show()
+    end
+    b:HookScript("OnLeave",clear)
+    b:HookScript("OnHide",clear)
+    b:HookScript("OnClick",clear)
+end
+
 local function enable(b,on)
     b:SetEnabled(not not on)
     b:SetAlpha(on and 1 or .42)
@@ -186,13 +212,13 @@ function View:Farm()
     end)
 end
 
-function View:Source(r)
+function View:Source(r,name)
     local names,selected = {},1
     for i,key in ipairs(E.sources) do
         names[i] = addon.PriceLabels[key] or "Fixed cost per item"
         if r.source==key then selected=i end
     end
-    self:Choose("Unit cost source",names,selected,function(i)
+    self:Choose("Unit cost source  ·  "..name,names,selected,function(i)
         local key = E.sources[i]
         if key=="fixed" then
             self:Prompt("Fixed cost per item","money",function()
@@ -294,12 +320,19 @@ local function buildRows(v,parent)
         b.less = button(b,177,7,26,"−",function() change(v,b,-1) end)
         b.qty = label(b,203,7,35,30,13,"",nil,"CENTER")
         b.more = button(b,238,7,26,"+",function() change(v,b,1) end)
-        b.frequency = button(b,272,7,91,"",function()
+        b.frequency = selector(button(b,272,7,91,"",function()
             b.row.perRun=not b.row.perRun
             v:Refresh()
+        end,"filter"),"swap")
+        hint(v,b.frequency,function()
+            return b.row.perRun and "Click to charge once per session instead."
+                or "Click to charge for each run instead."
         end)
         b.scope = label(b,272,7,91,30,13,"",muted,"CENTER")
-        b.source = button(b,370,7,105,"",function() v:Source(b.row) end)
+        b.source = selector(button(b,370,7,105,"",function()
+            v:Source(b.row,b.name:GetText())
+        end,"filter"))
+        hint(v,b.source,function() return "Click to choose a price source or enter a fixed cost." end)
         b.unit = label(b,370,7,105,30,13,"",muted,"CENTER")
         b.cost = label(b,477,7,76,30,14,"",nil,"RIGHT",true)
         b.edit = button(b,177,7,87,"Edit",function() v:Manual(b.row) end)
@@ -337,9 +370,15 @@ function View:Rows()
         ui.closeItem(b.hover)
         if r then
             local info = r.item and self.c:Metadata(r.item)
-            if r.item and not info then self.missing[r.item]=true end
+            -- A name can be available before the item texture or vendor quote.
+            local icon = info and info.icon
+            if r.item and not icon then
+                local instant = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
+                if instant then icon = select(5,instant(r.item)) end
+            end
+            if r.item and (not info or not info.icon) then self.missing[r.item]=true end
             b.hover.item,b.hover.link = r.item,r.item and "item:"..r.item
-            b.icon:SetTexture(info and info.icon or 134400)
+            b.icon:SetTexture(icon or 134400)
             b.icon:SetShown(r.item~=nil)
             ui.fit(b.name,13,info and info.name or r.item and "Item "..r.item or "Manual cost")
             ui.fit(b.note,11,ledger and (r.name or "Entered by hand") or source(r))
@@ -362,7 +401,7 @@ function View:Rows()
                 ui.fit(b.unit,13,money(r.unit))
                 ui.fit(b.cost,14,money(r.amount))
             else
-                b.frequency.caption:SetText(r.perRun and "Each run" or "Session")
+                ui.fit(b.frequency.caption,13,r.perRun and "Each run" or "Session")
                 local unit = self.quotes[r]
                 ui.fit(b.source.caption,13,unit and money(unit) or "No quote")
                 ui.fit(b.cost,14,money(unit and unit*r.qty))
@@ -465,8 +504,10 @@ function View:Refresh(message)
     self.apply.caption:SetText(caption)
     enable(self.apply,self.running and p and #p.items>0)
     local help = ledger and "Apply adds missing charges only. Corrections affect this session only."
-        or "Click a unit cost to change its source. Auto applies at session and run start."
-    if not self.running then help="Choose a unit cost to set its source. Start or resume to apply."
+        or "Click frequency to switch timing or unit cost to choose a price source."
+    if not self.running then
+        help = ledger and "Start or resume a session to record expenses."
+            or "Edit frequency and unit cost here. Start or resume to apply."
     elseif not target then help="Session only. Per-run supplies need a selected run." end
     ui.fit(self.feedback,12,message or help)
 end
@@ -511,7 +552,7 @@ local function library(v,f)
         end)
     end,"destructive")
     label(form,4,42,45,30,12,"Farm",muted)
-    v.farm = button(form,47,42,315,"",function() v:Farm() end)
+    v.farm = selector(button(form,47,42,315,"",function() v:Farm() end))
     v.auto = ui.option(ui.button(form,370,42,230,30,"Charge automatically",function()
         local err = E.Automatic(v.c.expenseDB,v.preset)
         if not err and v.preset.auto and not v.c.pricingLocked then
@@ -547,22 +588,22 @@ local function ledger(v,f)
     v.tools=tools
     label(tools,2,1,245,24,12,"Preset",muted)
     label(tools,261,1,158,24,12,"Run items & manual costs",muted)
-    v.choose = button(tools,1,29,249,"",function()
+    v.choose = selector(button(tools,1,29,249,"",function()
         local list,names,index = v.c.expenseDB.presets,{}
         for i,p in ipairs(list) do
             names[i]=p.name
             if p==v.preset then index=i end
         end
         v:Choose("Choose preset",names,index,function(i) v:SelectPreset(list[i]) end)
-    end)
-    v.scope = button(tools,259,29,159,"",function()
+    end))
+    v.scope = selector(button(tools,259,29,159,"",function()
         local names={"Session only"}
         for i in ipairs(v.session.runs) do names[i+1]=scope(i) end
         v:Choose("Charge to",names,(v.run or 0)+1,function(i)
             v.run=i>1 and i-1 or nil
             v:Refresh()
         end)
-    end)
+    end))
     v.manual = button(tools,429,29,170,"+ Manual cost",function() v:Manual() end)
     ui.rect(tools,0,76,600,1,ui.line)
 end
@@ -591,6 +632,8 @@ function addon.NewExpenseView(settings,f)
     buildRows(v,v.details)
     ui.rect(v.details,0,388,600,1,ui.line)
     v.feedback=label(v.details,0,396,444,34,12,"",muted)
+    v.hint=label(v.details,0,396,444,34,12,"",mint)
+    v.hint:Hide()
     v.apply=button(v.details,452,399,147,"Apply",function() v:Apply() end,"primary")
     dialogs(v,f)
     f:SetScript("OnHide",function() v:Close() end)

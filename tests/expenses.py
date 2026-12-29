@@ -38,6 +38,69 @@ class Expenses(ClientFixture, unittest.TestCase):
         click(v.rows[2].frequency)
         return v
 
+    def test_partial_item_data_refreshes_visible_expense_icons(self):
+        v = self.preset(False)
+        click(self.p.play)
+        v.frame.Fire(v.frame, "OnUpdate", 1)
+        cache = self.ctrl.options["items"]
+        cache[8171].icon = None
+        cache[8172].icon = None
+        self.c.lua.execute("""
+            function C_Item.GetItemInfoInstant(id)
+                if id == 8172 then return id, nil, nil, "", 882 end
+            end
+        """)
+        v.Refresh(v)
+        self.assertEqual(v.rows[1].icon.icon, 134400)
+        self.assertEqual(v.rows[2].icon.icon, 882)
+        self.assertEqual(v.rows[1].name.text, "Supply 1")
+        self.c.lua.execute("""
+            function C_Item.GetItemInfo(id)
+                if id == 8171 then
+                    return "Supply 1", nil, 1, nil, nil, nil, nil, nil, "", 881, 12000
+                end
+            end
+        """)
+        self.api.emit("GET_ITEM_INFO_RECEIVED", 8171, True)
+        self.assertEqual(v.rows[1].icon.icon, 881)
+        self.assertIsNone(v.missing[8171])
+        click(v.apply)
+        self.assertEqual(v.rows[1].icon.icon, 882)
+        self.assertEqual(v.rows[2].icon.icon, 881)
+        self.assertEqual(self.ctrl.session.total.costs, 57500)
+
+    def test_expense_control_hints_and_read_only_ledger_columns(self):
+        v = self.preset(False)
+        row = v.rows[2]
+        for control, symbol, hint in ((row.frequency, "swap", "once per session"),
+                                      (row.source, "down", "fixed cost")):
+            self.assertEqual(control.symbol.symbol, symbol)
+            self.assertLessEqual(control.caption.x + control.caption.w, control.symbol.x)
+            control.Fire(control, "OnEnter")
+            self.assertTrue(v.hint.shown)
+            self.assertIn(hint, v.hint.text)
+            self.assertFalse(v.feedback.shown)
+            control.Fire(control, "OnLeave")
+            self.assertTrue(v.feedback.shown)
+        click(row.frequency)
+        self.assertEqual(row.frequency.caption.text, "Session")
+        row.frequency.Fire(row.frequency, "OnEnter")
+        self.assertIn("each run", v.hint.text)
+        row.frequency.Fire(row.frequency, "OnHide")
+        self.assertFalse(v.hint.shown)
+        click(row.source)
+        self.assertIn("Supply 2", v.menuTitle.text)
+        click(v.buttons[4])
+        self.assertEqual(row.row.source, "vendor")
+        click(v.tabs.Ledger)
+        self.assertIn("Start or resume", v.feedback.text)
+        self.assertNotIn("frequency", v.feedback.text)
+        click(self.p.play)
+        v.frame.Fire(v.frame, "OnUpdate", 1)
+        click(v.apply)
+        self.assertFalse(row.frequency.shown or row.source.shown)
+        self.assertTrue(row.unit.shown and row.scope.shown)
+
     def test_preset_manual_application_correction_and_history(self):
         v = self.preset(False)
         click(self.p.play)

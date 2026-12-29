@@ -258,8 +258,11 @@ end
 
 function Controller:Metadata(id)
     local cached = self.options.items[id]
-    if cached and cached.vendor ~= nil and cached.quality ~= nil then return cached end
     local get = C_Item and C_Item.GetItemInfo or GetItemInfo
+    if cached and cached.vendor ~= nil and cached.quality ~= nil then
+        if not cached.icon and get then cached.icon = select(10,get(id)) end
+        return cached
+    end
     if not get then return end
     local name, _, quality, _, _, _, _, _, equipLoc, icon, vendor, classID, subclassID = get(id)
     if not name then return end
