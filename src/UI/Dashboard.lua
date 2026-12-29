@@ -50,14 +50,16 @@ local function tooltip(b)
 end
 
 local periods = {[0]="6 months", [7]="7 days", [14]="14 days"}
-local defaults = {character="All characters",realm="All realms",farm="All farms"}
+local defaults = {character="All characters",farm="All farms"}
 local function filters(d)
     local f = d.frame
+    local keys, gap = {"period","character","farm"}, 12
+    local fieldWidth = (780-gap*(#keys-1))/#keys
     local menu = CreateFrame("Frame",nil,f)
     local edge = menu:CreateTexture(nil,"BACKGROUND")
     edge:SetAllPoints(menu)
     edge:SetColorTexture(unpack(line))
-    local fillMenu = ui.rect(menu,1,1,184,30,ui.surface,"BORDER")
+    local fillMenu = ui.rect(menu,1,1,fieldWidth-2,30,ui.surface,"BORDER")
     menu:SetFrameStrata("FULLSCREEN_DIALOG")
     menu:EnableMouse(true)
     d.menu, d.filters, d.controls = menu, {}, {}
@@ -84,13 +86,13 @@ local function filters(d)
         else d.filters[menu.key] = b.value or nil end
         d:Refresh()
     end
-    for i=1,9 do choices[i] = tab(menu,2,2+(i-1)*28,182,28,"",selectChoice) end
+    for i=1,9 do choices[i] = tab(menu,2,2+(i-1)*28,fieldWidth-4,28,"",selectChoice) end
     wheel(menu,function(step)
         menu.offset = math.max(0,math.min(#menu.list-9,menu.offset+step))
         fill()
     end)
-    for i,key in ipairs({"period","character","realm","farm"}) do
-        local x = 158+(i-1)*198
+    for i,key in ipairs(keys) do
+        local x = 158+(i-1)*(fieldWidth+gap)
         local function open()
             if menu:IsShown() and menu.key == key then menu:Hide() return end
             menu:Hide()
@@ -101,15 +103,15 @@ local function filters(d)
             end
             menu.key, menu.list, menu.offset = key,list,0
             local h = 4+28*math.min(9,#list)
-            ui.place(menu,f,x,46,186,h)
-            fillMenu:SetSize(184,h-2)
+            ui.place(menu,f,x,46,fieldWidth,h)
+            fillMenu:SetSize(fieldWidth-2,h-2)
             fill()
             d.controls[key]:SetOpen(true)
             menu:Show()
         end
-        local b = ui.action(ui.button(f,x,10,186,32,"",open),"filter")
-        ui.place(b.caption,b,4,0,155,32)
-        b.arrow = ui.icon(b,"down",161,9,14,muted)
+        local b = ui.action(ui.button(f,x,10,fieldWidth,32,"",open),"filter")
+        ui.place(b.caption,b,4,0,fieldWidth-31,32)
+        b.arrow = ui.icon(b,"down",fieldWidth-25,9,14,muted)
         d.controls[key] = b
     end
     menu:Hide()
@@ -263,7 +265,7 @@ local function details(d)
             ui.fit(b.player,12,r.character)
             ui.fit(b.time,12,clock(r.seconds))
             ui.fit(b.value,14,money(row.profit,nil,r.pending>0))
-            b.tip = r.character.."  ·  "..r.realm
+            b.tip = r.character.."  ·  "..date("%b %d, %H:%M",r.ended)
             b.note = r.farm.."   ·   "..money(row.rate).." / h   ·   "..r.kills.." kills"
             b.active:SetShown(row == d.selected)
         end

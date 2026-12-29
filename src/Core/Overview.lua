@@ -44,8 +44,8 @@ function addon.Overview(db, now, filters)
     local days, lookup, previous = calendar(now, db.period)
     local first = date("%Y%m%d", days[1].stamp)
     local view = {days=days, current=bucket(), prior=bucket(), active=0, farms={}, drops={},
-        choices={character={}, realm={}, farm={}}}
-    local groups, seen = {}, {character={}, realm={}, farm={}}
+        choices={character={}, farm={}}}
+    local groups, seen = {}, {character={}, farm={}}
     for i=#db.sessions,1,-1 do
         local r = db.sessions[i]
         local match = true
