@@ -105,7 +105,7 @@ local function button(parent, x, y, w, h, text, click)
     return b
 end
 
-addon.Graphite = { rect = rect, label = label, button = button, bar = bar, surface = surface, muted = muted, mint = mint }
+addon.Graphite = { rect = rect, label = label, button = button, icon = icon, bar = bar, surface = surface, muted = muted, mint = mint }
 
 local function iconButton(parent, x, name, hint, action, y)
     local b = button(parent, x, y or 6, 30, 32, "", function(self)

@@ -366,6 +366,18 @@ local function loadLayout()
     return db
 end
 
+local function shortcutTaken()
+    -- Check both imported commands and aliases waiting for the chat system.
+    if hash_SlashCmdList and hash_SlashCmdList["/LF"] then return true end
+    for key, value in pairs(_G) do
+        if type(key) == "string" and key:match("^SLASH_.+%d+$")
+            and type(value) == "string" and value:lower() == "/lf" then
+            return true
+        end
+    end
+    return false
+end
+
 function addon.Connect()
     local c = setmetatable({
         options = { items = {}, unknownKills = true }, messages = addon.ClientMessages(),
@@ -397,8 +409,17 @@ function addon.Connect()
     end
     c:Zone()
     SLASH_LOOTFLOW1 = "/lootflow"
-    SlashCmdList.LOOTFLOW = function(command)
+    if not shortcutTaken() then SLASH_LOOTFLOW2 = "/lf" end
+    local function dispatch(command)
         local mode = command:lower():match("^%s*(.-)%s*$")
+        if mode == "minimap" then
+            if c.minimap then
+                local hide = c.minimap:IsShown()
+                c.options.layout.minimapHidden = hide
+                c.minimap:SetShown(not hide)
+            end
+            return
+        end
         local tools = c.panel.tools
         if mode == "unlock" then
             if c.editor then c.editor.frame:Hide() end
@@ -406,13 +427,21 @@ function addon.Connect()
             return
         end
         if tools and tools.original then tools:Finish(false) end
-        if mode == "compact" or mode == "panel" or mode == "bar" then
+        if mode == "setup" then
+            c:Action("settings")
+        elseif mode == "toggle" then
+            c.panel.frame:SetShown(not c.panel.frame:IsShown())
+        elseif mode == "compact" or mode == "panel" or mode == "bar" then
             c.panel:SetLayout(mode)
         elseif mode == "home" then
             c.panel:Home()
         else
             c.panel.frame:SetShown(mode ~= "hide")
         end
+    end
+    SlashCmdList.LOOTFLOW = dispatch
+    if addon.NewMinimapButton then
+        c.minimap = addon.NewMinimapButton(c.options.layout, dispatch)
     end
     return c
 end

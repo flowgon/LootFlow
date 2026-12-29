@@ -8,7 +8,7 @@ from zipfile import ZipFile
 from client import ROOT
 import run
 
-VERSION = "0.1.0"
+VERSION = "0.1.1-dev"
 PACKAGE = ROOT / "dist" / f"LootFlow-{VERSION}-forever.zip"
 EXPECTED = [
     "LootFlow/BRANDING.txt", "LootFlow/Bootstrap.lua", "LootFlow/Client/Controller.lua", "LootFlow/Client/Kills.lua",
@@ -19,7 +19,7 @@ EXPECTED = [
     "LootFlow/Media/Graphite.tga", "LootFlow/Media/OFL.txt",
     "LootFlow/Pricing/Providers.lua", "LootFlow/Pricing/Rules.lua",
     "LootFlow/Storage/Session.lua",
-    "LootFlow/UI/Bar.lua", "LootFlow/UI/Panel.lua", "LootFlow/UI/PanelModel.lua", "LootFlow/UI/PriceEditor.lua",
+    "LootFlow/UI/Bar.lua", "LootFlow/UI/Minimap.lua", "LootFlow/UI/Panel.lua", "LootFlow/UI/PanelModel.lua", "LootFlow/UI/PriceEditor.lua",
     "LootFlow/UI/Unlock.lua", "LootFlow/UI/Values.lua",
 ]
 
@@ -90,9 +90,10 @@ class Package(unittest.TestCase):
     def test_release_identity(self):
         builder = runpy.run_path(str(ROOT / "scripts" / "package.py"))
         self.assertEqual(builder["OUTPUT"], PACKAGE)
-        notes = (ROOT / "docs" / "releases" / f"v{VERSION}.md").read_text("utf-8")
-        self.assertIn(f"LootFlow v{VERSION}", notes)
-        self.assertIn(PACKAGE.name, notes)
+        if not VERSION.endswith("-dev"):
+            notes = (ROOT / "docs" / "releases" / f"v{VERSION}.md").read_text("utf-8")
+            self.assertIn(f"LootFlow v{VERSION}", notes)
+            self.assertIn(PACKAGE.name, notes)
         for invalid in ("", "## Version: ../bad", "## Version: 0.1.0\n## Version: 0.1.1"):
             with self.assertRaises(ValueError):
                 builder["manifest_version"](invalid)

@@ -84,9 +84,17 @@ function Widget:SetClampedToScreen(value) self.clamped = value end
 function Widget:EnableMouse(value) self.mouse = value end
 function Widget:EnableMouseWheel(value) self.wheel = value end
 function Widget:RegisterForDrag(key) self.drag = key end
+function Widget:RegisterForClicks(...) self.clicks = {...} end
 function Widget:StartMoving() self.moving = true end
 function Widget:StopMovingOrSizing() self.moving = false end
 function Widget:SetScript(key, fn) self.scripts[key] = fn end
+function Widget:HookScript(key, fn)
+    local previous = self.scripts[key]
+    self.scripts[key] = function(...)
+        if previous then previous(...) end
+        fn(...)
+    end
+end
 function Widget:Fire(key, ...)
     if self.scripts[key] then self.scripts[key](self, ...) end
 end
