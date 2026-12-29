@@ -186,7 +186,9 @@ class Overview(ClientFixture, unittest.TestCase):
     def test_bag_link_focus_and_uncached_items(self):
         self.login(before_login="""
             function ChatEdit_InsertLink() end
-            function hooksecurefunc(name, callback) bagHook = callback end
+            local hooks = {}
+            function hooksecurefunc(name, callback) table.insert(hooks, callback) end
+            function bagHook(link) for _,fn in ipairs(hooks) do fn(link) end end
         """)
         s = self.settings_page()
         click(s.tabs.Pricing)

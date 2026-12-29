@@ -612,9 +612,13 @@ function addon.NewPanel(parent, options, dispatch)
         GameTooltip:AddDoubleLine("Financial / h", money(t.financialRate))
         GameTooltip:AddDoubleLine("Personal", money(t.personal, true))
         GameTooltip:AddDoubleLine("Displayed / h", money(t.displayRate, options.personal and t.personal > 0))
+        if self==summary then GameTooltip:AddLine("Right-click for the expense ledger") end
         GameTooltip:Show()
     end
     summary:SetScript("OnEnter", p.ShowIncome)
+    summary:SetScript("OnMouseUp",function(_,key)
+        if key=="RightButton" then GameTooltip:Hide() p:Send("expenses") end
+    end)
     summary:SetScript("OnLeave", function() GameTooltip:Hide() end)
     p.summary = summary
     p.live = icon(f, "dot", 243, 62, 12, mint)

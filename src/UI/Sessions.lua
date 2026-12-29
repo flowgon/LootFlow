@@ -47,7 +47,7 @@ local function runLine(b,run,i,open)
     ui.fit(b.items,13,run.quantity.." items")
     if not open then return "+   "..text,money(run.gross) end
     return "−   "..text,money(run.gross),"Coin  "..money(run.coins).."      Vendor  "..money(run.vendor)..
-        "      Market  "..money(run.market)
+        "      Market  "..money(run.market)..(run.costs and "    Costs  "..money(run.costs) or "")
 end
 
 function ui.itemDetails(item)

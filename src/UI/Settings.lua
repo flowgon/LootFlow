@@ -135,8 +135,8 @@ local function preference(s,f,y,key,title)
     end)
 end
 
-local function summary(f,title,rows)
-    local box = card(f,492,0,346,503)
+local function summary(f,title,rows,height)
+    local box = card(f,492,0,346,height or 503)
     heading(box,12,title)
     local fields = {}
     for i,name in ipairs(rows) do
@@ -403,6 +403,7 @@ function Settings:FindItem()
 end
 
 function Settings:ItemReady(id,success)
+    if self.tab=="Expenses" then return self.expenseView:ItemReady(id,success) end
     if self.browser and self.browser.group then self.browser:ItemReady(id,success) end
     if self.waiting ~= id then
         if success and self.tab=="Pricing" and self.ids[self.index]==id then self:ShowOverride() end
@@ -534,19 +535,21 @@ function Settings:ShowOverride()
 end
 
 local function expenses(s,f)
+    s.expenseView = addon.NewExpenseView(s,f)
+    f = s.expenseView.options
     heading(f,12,"SESSION EXPENSES")
     preference(s,f,54,"expenses","Deduct expenses from profit and GOLD / H")
-    note(f,102,"Enter costs such as potions while a session is running.")
-    note(f,127,"Adding an expense enables deductions. Turning them off")
-    note(f,151,"keeps your entries and shows gross earnings.")
+    note(f,102,"Right-click GOLD / H on the Panel for the session ledger.")
+    note(f,127,"Manual charges or enabling Auto turn on deductions.")
+    note(f,151,"Turning deductions off keeps entries and shows gross earnings.")
     heading(f,199,"CURRENT SESSION")
     s.cost = note(f,241,"")
     s.manage = action(f,16,282,222,"Manage expenses",function() editor(s) end,true)
-    heading(f,334,"SAMPLE CALCULATION")
+    heading(f,321,"SAMPLE CALCULATION")
     s.sampleCost = 5
-    step(s,f,373,"costExample","Sample expense",0,40,1)
-    s.example = summary(f,"SAMPLE SESSION",{"Gross earnings","Expense deducted","Financial profit","Financial profit / h"})
-    note(f,449,"This cost never enters your session or history.")
+    step(s,f,359,"costExample","Sample expense",0,40,1)
+    s.example = summary(f,"SAMPLE SESSION",{"Gross earnings","Expense deducted","Financial profit","Financial profit / h"},430)
+    note(f,404,"This cost never enters your session or history.")
 end
 
 function Settings:Refresh()
@@ -641,6 +644,7 @@ function Settings:Refresh()
         self.rules[2]:SetText(c.options.personal and "Included" or "Excluded")
         self.rules[3]:SetText(c.options.expenses and "On" or "Off")
     elseif self.tab=="Expenses" then
+        self.expenseView:Refresh()
         local session = sample(c,{items={}},self.sampleCost)
         local t = addon.Totals(session.total,c.options.expenses,false)
         self.costExample:SetText(self.sampleCost.."g")
@@ -651,6 +655,15 @@ function Settings:Refresh()
     end
 end
 
+function Settings:SelectTab(name)
+    self.browser:Close()
+    self.matrixPage:Show()
+    self.waiting = nil
+    self.search:ClearFocus()
+    self.tab = name
+    self:Refresh()
+end
+
 function addon.NewSettings(d)
     local f = frame(d.frame,0,0,1016,636)
     f:Hide()
@@ -659,14 +672,10 @@ function addon.NewSettings(d)
     local builders = {Tracking=tracking,Appearance=appearance,Pricing=pricing,Expenses=expenses}
     for i,name in ipairs({"Tracking","Appearance","Pricing","Expenses"}) do
         s.tabs[name] = tab(f,158+(i-1)*195,9,184,34,name,function()
-            s.browser:Close()
-            s.matrixPage:Show()
-            s.waiting = nil
-            s.search:ClearFocus()
-            s.tab = name
-            s:Refresh()
+            s:SelectTab(name)
         end)
-        s.pages[name] = (name=="Appearance" and frame or card)(f,158,105,name=="Pricing" and 838 or 476,503)
+        local wide = name=="Pricing" or name=="Expenses"
+        s.pages[name] = (name=="Appearance" and frame or card)(f,158,105,wide and 838 or 476,503)
         builders[name](s,s.pages[name])
     end
     -- Slash commands, entry prompts and tracker buttons also work with the dashboard open.
