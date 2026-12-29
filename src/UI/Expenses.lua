@@ -566,6 +566,8 @@ function View:PreviewCharges()
     if #preview.lines>2 then names[3]="+"..(#preview.lines-2).." more" end
     ui.fit(preview.items,12,reason or table.concat(names,"   ·   "))
     ui.fit(preview.total,13,amount and money(amount) or "—")
+    preview.amount = amount
+    self:Totals()
 end
 
 function View:Totals()
@@ -574,6 +576,15 @@ function View:Totals()
     local totals = {t.gross,t.costs,t.financial,t.financialRate}
     for i,value in ipairs(self.stats) do ui.fit(value,18,money(totals[i])) end
     self.netLabel:SetText(c.options.expenses and "NET PROFIT" or "GROSS TOTAL")
+    local pending = self.preview.amount or 0
+    self.projectedCosts:SetShown(pending>0)
+    self.projectedNet:SetShown(pending>0)
+    if pending>0 then
+        -- Manual Apply enables deductions, including any previously recorded costs.
+        local netLabel = c.options.expenses and "After Apply" or "Net after Apply"
+        ui.fit(self.projectedCosts,11,"After Apply  "..money(t.costs+pending))
+        ui.fit(self.projectedNet,11,netLabel.."  "..money(t.net-pending))
+    end
 end
 
 function View:Refresh(message)
@@ -609,7 +620,6 @@ function View:Refresh(message)
     self.tools:SetShown(ledger)
     place(self.list,self.details,0,ledger and 122 or 85,602,257)
     self.newItem:SetShown(not ledger)
-    self:Totals()
     local p = self.preset
     self.first=clamp(self.first,#db.presets,#self.presets)
     for i,b in ipairs(self.presets) do
@@ -743,6 +753,8 @@ local function ledger(v,f)
         local title = label(panel,14,y,165,22,12,name,i==4 and mint or muted,nil,true)
         if i==3 then v.netLabel=title end
         v.stats[i] = label(panel,14,y+23,165,32,18,"",nil,nil,true)
+        if i==2 then v.projectedCosts = label(panel,14,y+55,165,20,11,"",muted) end
+        if i==3 then v.projectedNet = label(panel,14,y+55,165,20,11,"",muted) end
     end
     local tools = box(v.details,0,0,602,119)
     v.tools=tools
