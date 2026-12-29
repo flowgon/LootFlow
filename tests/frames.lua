@@ -60,7 +60,9 @@ function Widget:SetFont(face, size, flags)
     if self.kind == "EditBox" then
         assert(type(flags) == "string", "EditBox:SetFont requires flags")
         assert(self.auto == false, "Disable autofocus before configuring the input")
-        assert(not self.parent.parent:IsShown(), "Construct inputs inside a hidden editor")
+        local ancestor = self.parent
+        while ancestor and ancestor:IsShown() do ancestor = ancestor.parent end
+        assert(self.fontPath or ancestor, "Construct inputs inside a hidden editor")
     end
     self.size, self.fontPath = size, face
     return true
@@ -76,6 +78,7 @@ function Widget:SetWordWrap(value) self.wrap = value end
 function Widget:SetText(text) self.text = text end
 function Widget:GetText() return self.text or "" end
 function Widget:SetAutoFocus(value) self.auto = value end
+function Widget:SetFocus() self.focus = true end
 function Widget:ClearFocus() self.focus = false end
 function Widget:IsTruncated()
     local plain = self.text:gsub("|T.-|t", "XX"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("[\128-\191]", "")

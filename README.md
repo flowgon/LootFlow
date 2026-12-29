@@ -14,7 +14,7 @@ Prefer a manual install? Download the asset ending in **`-forever.zip`** from [G
 
 ## Your first farm
 
-Click **Play** to begin. Kill, loot, skin or gather as usual. Hover **GOLD / H** in Panel mode for a breakdown. Click **Pause** for breaks. Hiding the tracker leaves the session running.
+Click **Start** to begin. Click the mint diamond on any tracker to open the dashboard overview. Kill, loot, skin or gather as usual. Hover **GOLD / H** in Panel mode for a breakdown. Click **Pause** for breaks. Hiding the tracker leaves the session running.
 
 | Control | What happens |
 | --- | --- |
@@ -22,17 +22,31 @@ Click **Play** to begin. Kill, loot, skin or gather as usual. Hover **GOLD / H**
 | **Reset** · circular arrow | Immediately requests an instance reset when outside. Re-enter after a confirmed reset to begin the next run automatically. |
 | **Stop** | Ends the session and leaves the result visible. Starting another session replaces the tracker display. Recorded sessions remain in the dashboard. |
 
-**Setup → Session** offers an optional entry reminder and automatic dungeon start. Both start off. Auto-start takes priority over the reminder.
+**Dashboard → Settings → Tracking** offers an optional entry reminder and automatic dungeon start. Both start off. Auto-start takes priority over the reminder.
 
 ## How gold per hour works
 
 LootFlow adds looted coins and the value of acquired items, then divides by active session time in hours. Time between runs counts. Paused and offline time do not. Selling tracked loot to a vendor adds no extra income.
 
-- **Pricing** — Vendor is the default. Choose several sources per quality to use the highest available quote. Vendor is the fallback. Auction estimates can differ from actual sale proceeds.
+- **Pricing** — Item overrides take priority over category rules, then quality defaults. The highest available quote within the winning rule applies. Vendor is the fallback. Auction estimates can differ from actual sale proceeds.
 - **Item overrides** — Click a loot row to compare unit prices and the recorded price. For example, select TSM Min Buyout for Rugged Leather while leaving other Common items at vendor value. Pricing edits apply to the active session immediately.
 - **Disenchanting** — Select TSM Disenchant alongside Vendor to compare estimates on eligible gear, including rings, necklaces and trinkets.
 - **Personal value** — Assign a per-item amount to personal drops. It replaces that item's financial price. Toggle inclusion in **Setup → Session**.
 - **Expenses** — Enter costs while running. Adding a cost enables deductions. Turning deductions off keeps the entries.
+
+## Dashboard settings
+
+Open **Settings** from the dashboard or type `/lf settings`. Changes apply immediately. The live preview on **Appearance** renders a separate Sunken Temple example with sample prices, loot and expenses.
+
+- **Tracking** controls dungeon entry and personal value.
+- **Appearance** controls tracker visibility, layout, scale and opacity. Change the Panel loot list height or choose Bar blocks and labels. Switch between a sample backdrop and the game behind the preview.
+- **Font** in Appearance changes LootFlow text for this character. Open the list and type to search WoW fonts and fonts registered by loaded addons through LibSharedMedia. Press Enter to select the first visible match or Escape to cancel. Use **Default** to restore Barlow Semi Condensed. If a provider is missing, LootFlow uses Barlow until the font is available again on login or reload.
+- **Pricing → Quality** sets default sources by rarity. To edit an item before farming, enter its ID, drag it from a bag or focus the field and Shift-click an item where supported. Choose **Edit item**.
+- **Pricing → Categories** lets you price Herbs, Ore, Skinning, Cloth, Enchanting and Gear across qualities. Choose the sources you want, for example Vendor and TSM Min Buyout for Herbs. **Reset** returns that row to quality pricing.
+- **Click a category name** to search its items, exclude a default or restore an exclusion. Gear lists known items. **Add item** accepts a known item, ID or bag link. If another category owns the item, confirm the move so only one category sets its price. **Remove** undoes a custom assignment. **Restore defaults** resets membership for the selected category, including moves, and keeps price sources and individual overrides. These changes apply across characters and leave recorded sessions intact.
+- **Expenses** lets you try a sample cost. Use **Manage expenses** during a running session for real costs.
+
+After **Stop**, choose **Clear** to return to an empty tracker. In Bar, use the cross that replaces Stop. In Compact, the cross replaces Next Run after a session ends. Clearing keeps recorded history and instance entry counts.
 
 ## Tracker controls
 
@@ -49,6 +63,7 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 | `/lootflow help` or `/lf help` | List commands in your chat window. |
 | `/lootflow` or `/lootflow hide` | Show or hide the tracker. |
 | `/lootflow toggle` | Toggle the tracker without pausing the session. |
+| `/lf settings` | Open dashboard settings. |
 | `/lootflow setup` | Open pricing and session settings. |
 | `/lootflow dashboard` or `/lf overview` | Open the Overview and browse completed sessions. |
 | `/lf sessions` | Inspect individual sessions, runs, loot and earnings. |

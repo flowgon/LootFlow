@@ -68,6 +68,7 @@ end
 function Controller:Start()
     self:DismissPrompt()
     self.stoppedZone = nil
+    self.options.layout.cleared = nil
     self.session = addon.StartSession(GetTime, self.instance)
     self.session.farm = self.options.zone
     self:PickProfile(self.options.zone)
@@ -101,7 +102,7 @@ function Controller:Zone(initial, reload)
             self:PickProfile(name)
             self.session.profileDungeon = true
         end
-        if key and not self.readOnly and
+        if key and not self.readOnly and not (initial and self.options.layout.cleared) and
             (not self.session or (self.session.state == "stopped" and not initial)) then
             if dungeon and self.options.autoStart then
                 self.options.zone = name
@@ -132,6 +133,10 @@ function Controller:EnterWorld(reload)
     local saved = self.recovery
     if not saved then return self:Zone(initial, reload) end
     self.recovery = nil
+    if saved.session.state == "stopped" and self.options.layout.cleared then
+        self.generations, self.lastDungeon = saved.generations, saved.lastDungeon
+        return self:Zone(true, reload)
+    end
     self.session, self.pending = saved.session, saved.pending
     addon.RestoreItemLinks(self.session,LootFlowItemLinksDB)
     self.session.farm = saved.zone
@@ -160,7 +165,18 @@ function Controller:EnterWorld(reload)
     self.panel:SetSession(self.session)
 end
 
+local function openDashboard(c, mode)
+    if not (c.history and addon.NewDashboard and addon.Overview) then
+        notice("Restart Forever to load the dashboard.")
+        return
+    end
+    if c.editor then c.editor.frame:Hide() end
+    c.dashboard = c.dashboard or addon.NewDashboard(c)
+    c.dashboard:Open(mode)
+end
+
 function Controller:Action(action, item)
+    if action == "dashboard" then return openDashboard(self, "overview") end
     if self.recovery then return end
     local s = self.session
     if action == "play" and (not s or s.state == "stopped") then
@@ -187,6 +203,15 @@ function Controller:Action(action, item)
             elseif warning then notice(warning) end
             if self.dashboard and self.dashboard.frame:IsShown() then self.dashboard:Refresh() end
         end
+    elseif action == "clear" and s and s.state == "stopped" then
+        -- Preserve the stopped recovery snapshot, including results history could not store.
+        self:Save()
+        self.options.layout.cleared = true
+        self.session, self.stoppedZone, self.pending = nil, nil, {}
+        self.options.zone = location()
+        if self.editor then self.editor.frame:Hide() end
+        if self.panel.bar then self.panel.bar:Close() end
+        self.panel:SetSession(nil)
     elseif action == "nextRun" and s and s.state ~= "stopped" then
         if s:NextRun(self.instance) then
             self.panel.whole = false
@@ -213,12 +238,12 @@ function Controller:Metadata(id)
     if cached and cached.vendor ~= nil and cached.quality ~= nil then return cached end
     local get = C_Item and C_Item.GetItemInfo or GetItemInfo
     if not get then return end
-    local name, _, quality, _, _, _, _, _, equipLoc, icon, vendor, classID = get(id)
+    local name, _, quality, _, _, _, _, _, equipLoc, icon, vendor, classID, subclassID = get(id)
     if not name then return end
     local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
     if type(vendor) ~= "number" or vendor < 0 or vendor % 1 ~= 0 then vendor = nil end
     self.options.items[id] = {
-        name = name, icon = icon, vendor = vendor, quality = quality, classID = classID, equipLoc = equipLoc,
+        name = name, icon = icon, vendor = vendor, quality = quality, classID = classID, subclassID = subclassID, equipLoc = equipLoc,
         color = color and { color.r, color.g, color.b },
     }
     return self.options.items[id]
@@ -227,7 +252,7 @@ end
 function Controller:Prices(id, rule)
     local info = self:Metadata(id) or {}
     if not rule or rule[1] == "awaitQuality" then
-        rule = self.pricing.items[id] or addon.QualityRule(self.pricing, info.quality)
+        rule = self.pricing.items[id] or addon.InheritedRule(self,id,info)
     end
     if rule[1] == "awaitQuality" then return rule, {} end
     return rule, addon.PriceQuotes(id, info.vendor, rule, info.classID, info.equipLoc)
@@ -235,25 +260,83 @@ end
 
 function Controller:ChangeRule(quality, item, source, personal)
     if self.pricingLocked then return end
-    local db, s = self.pricing, self.session
-    local base = addon.QualityRule(db, quality)
+    local db = self.pricing
     if item and personal then
         if not addon.ValidMoney(personal) or personal == 0 then return end
         db.items[item] = { personal = personal }
         db.personal, self.options.personal = true, true
     elseif source then
-        local rule = addon.ToggleSource(item and db.items[item] or base, source)
+        local base = item and (db.items[item] or addon.InheritedRule(self,item,self.options.items[item] or {quality=quality}))
+            or addon.QualityRule(db, quality)
+        local rule = addon.ToggleSource(base, source)
         if not rule then return end
         if item then db.items[item] = rule else db.quality[quality] = rule end
     elseif item then
         db.items[item] = nil
     end
+    self:RepriceMatching(item,quality)
+end
+
+function Controller:ChangeCategory(category,source)
+    if self.pricingLocked or self.categoriesLocked then return end
+    local rule = self.categories[category]
+    if source then
+        local nextRule = addon.ToggleSource(rule or {},source)
+        if not nextRule or not addon.ValidCategory(category,nextRule) then return end
+        self.categories[category] = nextRule
+    elseif rule then
+        self.categories[category] = nil
+    else return end
+    self:RepriceMatching(nil,nil,category)
+end
+
+function Controller:CanEditMembership()
+    return not (self.pricingLocked or self.categoriesLocked or self.membershipLocked)
+end
+
+function Controller:SetMembership(id,target,expected)
+    if not self:CanEditMembership() or not addon.ValidItemID(id)
+        or (target~=false and target~=nil and not addon.IsCategory(target)) then return end
+    local info = self:Metadata(id)
+    local original,current = addon.CategoryOrigin(self,id,info)
+    -- Require an explicit, still-current source for moves. Restoring a saved
+    -- exception is safe even if the client no longer recognizes this ID.
+    if expected~=current or (target~=nil and not info and not original) then return end
+    if target==nil or target==original then
+        self.membership[id] = nil
+    elseif target~=current then
+        self.membership[id] = {original=original,category=target}
+    else return end
+    -- If both categories use quality pricing, keep the acquisition quote.
+    local nextGroup = addon.PriceCategory(id,info,self.membership)
+    if self.categories[current] or self.categories[nextGroup] then
+        self:RepriceMatching(nil,nil,nil,{[id]=true})
+    end
+    return true
+end
+
+function Controller:RestoreMembership(name)
+    if not self:CanEditMembership() or not addon.IsCategory(name) then return end
+    local changed = {}
+    for id,edit in pairs(self.membership) do
+        if edit.original==name or edit.category==name then
+            self.membership[id] = nil
+            if self.categories[edit.original] or self.categories[edit.category] then changed[id] = true end
+        end
+    end
+    if next(changed) then self:RepriceMatching(nil,nil,nil,changed) end
+end
+
+function Controller:RepriceMatching(item,quality,category,changed)
+    local s = self.session
     if not s or s.state == "stopped" then return end
     local affected = {}
     for id in pairs(s.total.items) do
         local info = self.options.items[id]
-        if id == item or (not item and info and info.quality == quality
-                and not db.items[id] and not s.overrides[id]) then
+        local group = addon.PriceCategory(id,info,self.membership)
+        local match = (changed and changed[id]) or (category and category == group)
+            or (quality and info and info.quality == quality and not self.categories[group])
+        if id == item or (not item and match and not self.pricing.items[id] and not s.overrides[id]) then
             local rule, quotes = self:Prices(id)
             s:Reprice(id, nil, rule, quotes)
             affected[id] = true
@@ -415,6 +498,11 @@ local function loadLayout()
     local db = LootFlowLayoutDB
     if type(db) ~= "table" or db.version ~= 1 then return {} end
     if db.mode ~= nil and db.mode ~= "compact" and db.mode ~= "panel" and db.mode ~= "bar" then return {} end
+    if db.lootRows ~= nil and (type(db.lootRows) ~= "number" or db.lootRows % 1 ~= 0
+        or db.lootRows < 1 or db.lootRows > 12) then return {} end
+    for _, key in ipairs({"collapsed","cleared","hidden"}) do
+        if db[key] ~= nil and type(db[key]) ~= "boolean" then return {} end
+    end
     if addon.ValidGeometry and not addon.ValidGeometry(db) then return {} end
     if db.segments ~= nil and (not addon.ValidBar or not addon.ValidBar(db.segments)) then return {} end
     for _, key in ipairs({ "compact", "panel", "bar" }) do
@@ -443,6 +531,7 @@ local function showHelp()
     line(" sessions", "Browse completed sessions")
     line(" loot", "Browse items from completed sessions")
     line(" farms", "Rank, compare and manage farms")
+    line(" settings", "Open dashboard settings and live preview")
     line(" dashboard", "Open history (also /lootflow overview)")
     line(" unlock", "Move, resize or adjust opacity")
     line(" home", "Restore this layout's default position")
@@ -468,6 +557,11 @@ function addon.Connect()
         serial = 0, pending = {}, generations = {},
     }, Controller)
     c.pricing, c.pricingLocked = addon.LoadPricing()
+    c.categories, c.categoriesLocked = addon.LoadCategories()
+    c.membership, c.membershipLocked = addon.LoadMembership()
+    if c.membershipLocked then notice("Unknown category membership. Existing data kept.") end
+    if c.pricingLocked then c.categories = {} end
+    if c.categoriesLocked then notice("Unknown category settings. Existing category data kept.") end
     if addon.LoadHistory then
         c.history = addon.LoadHistory()
         if c.history.warning then notice(c.history.warning) end
@@ -487,7 +581,10 @@ function addon.Connect()
     c.options.expenses, c.options.personal = c.pricing.expenses, c.pricing.personal
     if c.pricingLocked then notice("Unknown pricing settings. Using vendor defaults without saving changes.") end
     c.options.layout = loadLayout()
+    c.fontName = addon.Graphite.selectFont(c.options.layout.font)
+    c.options.rows = c.options.layout.lootRows
     c.panel = addon.NewPanel(UIParent, c.options, function(...) c:Action(...) end)
+    if c.options.layout.hidden then c.panel.frame:Hide() end
     if LootFlowSessionDB ~= nil then
         c.recovery = addon.ReadSession(LootFlowSessionDB)
         if not c.recovery then
@@ -511,28 +608,26 @@ function addon.Connect()
         end
         local tools = c.panel.tools
         if mode == "unlock" then
+            if c.dashboard then c.dashboard.frame:Hide() end
             if c.editor then c.editor.frame:Hide() end
             if addon.Unlock then addon.Unlock(c.panel) else notice("Restart Forever to load Unlock Mode.") end
             return
         end
         if tools and tools.original then tools:Finish(false) end
-        if mode == "dashboard" or mode == "overview" or mode == "sessions" or mode == "loot" or mode == "farms" then
-            if not (c.history and addon.NewDashboard and addon.Overview) then
-                notice("Restart Forever to load the dashboard.")
-                return
-            end
-            if c.editor then c.editor.frame:Hide() end
-            c.dashboard = c.dashboard or addon.NewDashboard(c)
-            c.dashboard:Open(mode)
+        if mode == "dashboard" or mode == "overview" or mode == "sessions" or mode == "loot" or mode == "settings" or mode == "farms" then
+            openDashboard(c, mode)
         elseif mode == "setup" then
             c:Action("settings")
         elseif mode == "toggle" then
             c.panel.frame:SetShown(not c.panel.frame:IsShown())
+            c.panel.layout.hidden = not c.panel.frame:IsShown()
         elseif mode == "compact" or mode == "panel" or mode == "bar" then
+            c.panel.layout.hidden = nil
             c.panel:SetLayout(mode)
         elseif mode == "home" then
             c.panel:Home()
         else
+            c.panel.layout.hidden = mode == "hide"
             c.panel.frame:SetShown(mode ~= "hide")
         end
     end

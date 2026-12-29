@@ -7,8 +7,7 @@ local function inputs(parent, x, y)
     local offsets = { 0, 100, 158 }
     for i, unit in ipairs({ "g", "s", "c" }) do
         local w, left = i == 1 and 78 or 36, x + offsets[i]
-        ui.rect(parent, left, y, w, 30, ui.line)
-        ui.rect(parent, left+1, y+1, w-2, 28, ui.bar, "BORDER")
+        ui.framed(parent, left, y, w, 30, ui.line, ui.bar)
         local focus = ui.rect(parent, left, y+28, w, 2, ui.mint, "ARTWORK")
         focus:Hide()
         local box = CreateFrame("EditBox", nil, parent)
@@ -18,7 +17,7 @@ local function inputs(parent, x, y)
         box:SetScript("OnHide", function() box:ClearFocus() end)
         box:SetPoint("TOPLEFT", parent, "TOPLEFT", left + 4, -y)
         box:SetSize(w - 8, 30)
-        box:SetFont(STANDARD_TEXT_FONT, 14, "")
+        ui.inputFont(box)
         box:SetScript("OnEscapePressed", function() box:ClearFocus() end)
         box:SetScript("OnEnterPressed", function() box:ClearFocus() end)
         ui.label(parent, left + w + 4, y, 15, 30, 13, "LEFT", unit, currency[i], true)

@@ -52,10 +52,14 @@ end
 -- Vendor is a fallback, never a competing bid unless selected.
 local accessories = { INVTYPE_NECK = true, INVTYPE_FINGER = true, INVTYPE_TRINKET = true }
 
+function addon.IsGear(classID, equipLoc)
+    return classID == 2 or classID == 4 or accessories[equipLoc] == true
+end
+
 function addon.PriceQuotes(id, vendor, rule, classID, equipLoc)
     local prices, status = { vendor = vendor, fallback = vendor }, {}
     for _, source in ipairs(rule) do
-        if source == "tsmDisenchant" and classID ~= 2 and classID ~= 4 and not accessories[equipLoc] then
+        if source == "tsmDisenchant" and not addon.IsGear(classID,equipLoc) then
             status[source] = classID and "Gear only" or "Class unknown"
         elseif source == "auctionator" or tsmKeys[source] then
             local ok, value, detail = pcall(quote, source, id)

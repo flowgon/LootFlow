@@ -10,20 +10,80 @@ local tiles = { mark=0, settings=1, hide=2, dot=3, down=4, right=5, swap=6, paus
 local Panel = {}
 Panel.__index = Panel
 
+-- Keep logical layout coordinates intact. Round decoration in physical pixels
+-- so opposite edges stay one pixel apart even at fractional tracker scales.
+local strokes = {}
+local function pixelsPerUnit(parent)
+    local height = UIParent:GetHeight()
+    if GetPhysicalScreenSize and height > 0 then
+        local _, physical = GetPhysicalScreenSize()
+        if physical and physical > 0 then
+            return physical / height * parent:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        end
+    end
+    return parent:GetEffectiveScale()
+end
+
+local function anchor(widget, parent, x, y, w, h)
+    widget:ClearAllPoints()
+    widget:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
+    widget:SetSize(w, h)
+end
+
+local function paint(box, r, scale)
+    local function round(n) return math.floor(n * scale + .5) end
+    local min = r.inner and 3 or 1
+    local x,y = round(r.x),round(r.y)
+    local w = r.w == 1 and 1 or math.max(min,round(r.w))
+    local h = r.h == 1 and 1 or math.max(min,round(r.h))
+    anchor(box,r.parent,x/scale,y/scale,w/scale,h/scale)
+    if r.inner then
+        anchor(r.inner,r.parent,(x+1)/scale,(y+1)/scale,(w-2)/scale,(h-2)/scale)
+    end
+    r.scale = scale
+end
+
+local function refreshPixels()
+    for box,r in pairs(strokes) do
+        local scale = pixelsPerUnit(r.parent)
+        if scale ~= r.scale then paint(box,r,scale) end
+    end
+end
+
+local function setScale(frame, scale)
+    if frame:GetScale() == scale then return end
+    frame:SetScale(scale)
+    refreshPixels()
+end
+
 local function place(widget, parent, x, y, w, h)
     if parent.layoutParts then
         parent.layoutParts[widget] = { x, y, w, h }
     end
-    widget:ClearAllPoints()
-    widget:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
-    widget:SetSize(w, h)
+    local r = strokes[widget]
+    if r then
+        r.parent,r.x,r.y,r.w,r.h = parent,x,y,w,h
+        paint(widget,r,pixelsPerUnit(parent))
+    else
+        anchor(widget,parent,x,y,w,h)
+    end
     return widget
 end
 
 local function rect(parent, x, y, w, h, color, layer)
     local box = parent:CreateTexture(nil, layer or "BACKGROUND")
     box:SetColorTexture(unpack(color))
+    if w <= 3 or h <= 3 then strokes[box] = {} end
     return place(box, parent, x, y, w, h)
+end
+
+local function framed(parent,x,y,w,h,border,fill,outerLayer,innerLayer)
+    local box = parent:CreateTexture(nil,outerLayer or "BACKGROUND",nil,-1)
+    local inner = parent:CreateTexture(nil,innerLayer or "BORDER")
+    box:SetColorTexture(unpack(border))
+    inner:SetColorTexture(unpack(fill))
+    strokes[box] = {inner=inner}
+    return place(box,parent,x,y,w,h),inner
 end
 
 -- Record original positions once so repeated width previews never accumulate rounding.
@@ -56,9 +116,10 @@ end
 
 -- Keep the border hollow so translucent backgrounds reveal the world.
 local function outline(f, color)
-    local left, right, bottom = rect(f,0,0,1,1,color), rect(f,0,0,1,1,color), rect(f,0,0,1,1,color)
+    local function side() return rect(f,0,0,1,1,color,"OVERLAY") end
+    local left, right, bottom = side(), side(), side()
     return function(w, h)
-        left:SetSize(1, h)
+        place(left, f, 0, 0, 1, h)
         place(right, f, w-1, 0, 1, h)
         place(bottom, f, 1, h-1, w-2, 1)
     end
@@ -90,15 +151,54 @@ local function icon(parent, name, x, y, size, color)
     return place(t, parent, x, y, size, size)
 end
 
+-- Only store a selection key. Shared fonts belong to the addon providing them.
+local fonts, activeFace = {}, nil
+local function sharedFonts()
+    if not LibStub then return end
+    local lib = LibStub:GetLibrary("LibSharedMedia-3.0",true)
+    if lib then return lib:HashTable("font") end
+end
+
+local function fontChoices()
+    local list = {{name="Barlow Semi Condensed (default)"}}
+    local function add(key,name,path)
+        if type(path)=="string" and path~="" then
+            list[#list+1] = {key=key,name=name,path=path}
+        end
+    end
+    add("game","WoW default",STANDARD_TEXT_FONT)
+    add("damage","WoW damage",DAMAGE_TEXT_FONT)
+    add("names","WoW unit names",UNIT_NAME_FONT)
+    local ok,shared = pcall(sharedFonts)
+    if ok and type(shared)=="table" then
+        local names = {}
+        for name in pairs(shared) do
+            if type(name)=="string" and name~="" then names[#names+1] = name end
+        end
+        table.sort(names,function(a,b) return a:lower()<b:lower() end)
+        for _,name in ipairs(names) do add("shared:"..name,name,shared[name]) end
+    end
+    return list
+end
+
+local function applyFace(font,size)
+    if activeFace and not font.fixedFace then
+        local ok,success = pcall(font.SetFont,font,activeFace,size,"")
+        if ok and success then return end
+    end
+    if not font:SetFont(font.face,size,"") then font:SetFont(STANDARD_TEXT_FONT,size,"") end
+end
+
 local function typography(font, size)
     -- One step for body text and labels, preserving the headline and clock.
     if size <= 16 then size = size + 1 end
-    if not font:SetFont(font.face, size, "") then font:SetFont(STANDARD_TEXT_FONT, size, "") end
+    applyFace(font,size)
 end
 
 local function label(parent, x, y, w, h, size, align, text, color, bold)
     local font = parent:CreateFontString(nil, "OVERLAY")
     font.face = bold and strong or regular
+    fonts[font] = size
     typography(font, size)
     font:SetTextColor(unpack(color or white))
     font:SetJustifyH(align or "LEFT")
@@ -138,6 +238,18 @@ local function iconButton(parent, x, name, hint, action, y)
     return b
 end
 
+-- The Brilliant mark is the same shortcut in all three tracker layouts.
+function addon.Graphite.dashboardButton(p, f, x, y, size)
+    local b = iconButton(f, x, "mark", "Open dashboard", function()
+        if p.layoutMenu then p.layoutMenu:Hide() end
+        if p.bar then p.bar:Close() end
+        p:Send("dashboard")
+    end, y)
+    place(b.symbolIcon, b, (30-size)/2, (32-size)/2, size, size)
+    b.symbolIcon:SetVertexColor(unpack(mint))
+    return b
+end
+
 local function newLayoutMenu(p)
     local ui = addon.Graphite
     local menu = CreateFrame("Frame", "LootFlowLayoutMenu", p.parent)
@@ -147,8 +259,7 @@ local function newLayoutMenu(p)
     menu:SetClampedToScreen(true)
     menu:EnableMouse(true)
     if UISpecialFrames then table.insert(UISpecialFrames, "LootFlowLayoutMenu") end
-    rect(menu, 0, 0, 174, 148, ui.line)
-    rect(menu, 1, 1, 172, 146, surface, "BORDER")
+    framed(menu, 0, 0, 174, 148, ui.line, surface)
     menu.choices = {}
     for i, mode in ipairs({ "panel", "compact", "bar" }) do
         local row = button(menu, 5, 5 + (i-1)*34, 164, 33, mode:gsub("^.", string.upper), function()
@@ -221,8 +332,7 @@ function addon.NewEntryPrompt(accept)
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 150)
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
-    rect(f, 0, 0, 368, 158, edge)
-    rect(f, 1, 1, 366, 156, surface, "BORDER")
+    framed(f, 0, 0, 368, 158, edge, surface)
     rect(f, 1, 1, 366, 38, bar, "ARTWORK")
     f.mark = icon(f, "mark", 13, 10, 19, mint)
     label(f, 39, 5, 68, 28, 13, "LEFT", "LootFlow", mint, true)
@@ -257,8 +367,12 @@ local function showItem(row)
     local right = row:GetCenter() * row:GetEffectiveScale() < UIParent:GetWidth() * UIParent:GetEffectiveScale() / 2
     GameTooltip:SetOwner(row, right and "ANCHOR_RIGHT" or "ANCHOR_LEFT")
     GameTooltip:SetHyperlink(row.link)
-    GameTooltip:AddDoubleLine("LootFlow  x" .. row.count, row.amount, .51, .88, .78, 1, 1, 1)
-    if not row.history then GameTooltip:AddLine("Click to edit pricing", .73, .78, .85) end
+    if row.categoryItem then
+        GameTooltip:AddDoubleLine("LootFlow  ·  Item ID", tostring(row.item), .51, .88, .78, 1, 1, 1)
+    else
+        GameTooltip:AddDoubleLine("LootFlow  x" .. row.count, row.amount, .51, .88, .78, 1, 1, 1)
+        if not row.history then GameTooltip:AddLine("Click to edit pricing", .73, .78, .85) end
+    end
     GameTooltip:Show()
 end
 
@@ -341,11 +455,12 @@ local function compactPanel(parent, p)
     c.body = rect(f, 1, 35, 264, 63, surface, "BORDER")
     rect(f, 147, 46, 1, 41, edge, "ARTWORK")
     c.footer = rect(f, 1, 99, 264, 36, bar, "BORDER")
-    icon(f, "mark", 10, 9, 18, mint)
+    c.dashboardButton = addon.Graphite.dashboardButton(p, f, 3, 2, 18)
+    c.clear = iconButton(f, 138, "close", "Clear finished result", function() p:Send("clear") end, 2)
     c.nextRun = nextRunButton(p, f, 138, 2)
     c.zone = label(f, 33, 5, 102, 25, 14, "LEFT", "", white, true)
     c.profile = button(f,33,5,102,25,"",function() p:Send("profile") end)
-    c.play = iconButton(f, 169, "play", "Play", function() play(p) end, 2)
+    c.play = iconButton(f, 169, "play", "Start", function() play(p) end, 2)
     c.play.symbolIcon:SetVertexColor(unpack(mint))
     c.reset = iconButton(f, 200, "reset", "Reset instances", function() p:Send("reset") end, 2)
     c.layoutButton = addon.Graphite.layoutButton(p, f, 231, 2)
@@ -382,7 +497,7 @@ function Panel:ApplyGeometry()
     local mode, f = self.layout.mode, self.frame
     local g = (self.layout.geometry or {})[mode] or {}
     local alpha = (g.opacity or 100) / 100
-    f:SetScale(.88 * (g.scale or 100) / 100)
+    setScale(f, .88 * (g.scale or 100) / 100)
     if mode == "bar" then
         self.bar.body:SetAlpha(alpha)
         self.bar:Arrange()
@@ -442,7 +557,7 @@ function addon.NewPanel(parent, options, dispatch)
     p.frame, p.full = f, f
     p.compact = compactPanel(parent, p)
     p.outline = outline(f, { .28, .285, .31 })
-    p.body = rect(f, 1, 145, width - 2, 1, surface, "BORDER")
+    p.body = rect(f, 1, 145, width - 2, 146, surface, "BORDER")
     f.layoutParts = {}
     local header = rect(f, 1, 1, 318, 42, bar, "ARTWORK")
     rect(f, 0, 0, width, 2, mint, "OVERLAY")
@@ -452,15 +567,16 @@ function addon.NewPanel(parent, options, dispatch)
     local function field(key, x, y, w, size, align, color)
         p.fields[key] = label(f, x, y, w, size + 8, size, align, "", color, not color)
     end
-    p.mark = icon(f, "mark", 12, 12, 21, mint)
+    p.dashboardButton = addon.Graphite.dashboardButton(p, f, 7, 6, 21)
+    p.mark = p.dashboardButton.symbolIcon
     field("zone", 39, 10, 177, 16)
     p.profile = button(f,39,10,177,24,"",function() p:Send("profile") end)
     p.layoutButton = addon.Graphite.layoutButton(p, f, 220)
     p.settings = iconButton(f, 251, "settings", "Setup", function() p:Send("settings") end)
-    p.hide = iconButton(f, 282, "hide", "Hide panel  ·  /lootflow to reopen", function() f:Hide() end)
+    p.hide = iconButton(f, 282, "hide", "Hide panel  ·  /lootflow to reopen", function() p.layout.hidden = true f:Hide() end)
     p.rateTitle = label(f, 14, 53, 190, 18, 12, "LEFT", "GOLD / H", mint, true)
     field("rate", 14, 69, 198, 32)
-    field("label", 14, 112, 64, 13, "LEFT", muted)
+    field("label", 14, 112, 60, 13, "LEFT", muted)
     field("total", 80, 110, 135, 16)
     local summary = place(CreateFrame("Frame", nil, f), f, 8, 48, 208, 93)
     summary:EnableMouse(true)
@@ -505,6 +621,7 @@ function addon.NewPanel(parent, options, dispatch)
     p.nextRun = nextRunButton(p, f, 75, 156)
     p.toggle = button(f, 5, 257, 72, 30, "", function()
         p.closed = not p.closed
+        p.layout.collapsed = p.closed
         p:Refresh()
     end)
     p.chevron = icon(p.toggle, "down", 7, 8, 14)
@@ -534,18 +651,23 @@ function addon.NewPanel(parent, options, dispatch)
     p.play = button(p.footer, 13, 9, 109, 31, "", function() play(p) end)
     rect(p.play, 0, 0, 109, 31, { .165, .21, .215 })
     p.play.caption:SetTextColor(unpack(mint))
-    p.stop = button(p.footer, 129, 9, 86, 31, "Stop", function() p:Send("stop") end)
+    p.stop = button(p.footer, 129, 9, 86, 31, "Stop", function() p:StopOrClear() end)
     p.reset = button(p.footer, 219, 9, 86, 31, "Reset", function() p:Send("reset") end)
     p.actionIcon = icon(p.play, "play", 20, 8, 15, mint)
-    icon(p.stop, "stop", 16, 8, 15)
+    p.stopIcon = icon(p.stop, "stop", 16, 8, 15)
     icon(p.reset, "reset", 13, 8, 15)
     place(p.play.caption, p.play, 38, 0, 53, 31)
-    place(p.stop.caption, p.stop, 33, 0, 34, 31)
+    place(p.stop.caption, p.stop, 33, 0, 46, 31)
     place(p.reset.caption, p.reset, 31, 0, 39, 31)
     responsive(p.footer, width)
+    p.closed = p.layout.collapsed
     p:SetRows(options.rows or 7)
     p:SetLayout(p.layout.mode or "panel")
     return p
+end
+
+function Panel:StopOrClear()
+    if self.session then self:Send(self.session.state == "stopped" and "clear" or "stop") end
 end
 
 function Panel:Send(action, item)
@@ -580,7 +702,7 @@ end
 local function refreshCompact(c, data)
     local running = data.state == "running"
     tile(c.play.symbolIcon, running and "pause" or "play")
-    c.play.hint = running and "Pause" or data.state == "paused" and "Resume" or "Play"
+    c.play.hint = data.actionLabel
     fit(c.zone, 14, data.zone)
     fit(c.rate, 26, data.rate)
     fit(c.run, 11, data.run:gsub("RUN", "Run"))
@@ -602,6 +724,16 @@ function Panel:Refresh()
     self.profile:SetShown(self.options.canSwitch == true)
     self.compact.profile:SetShown(self.options.canSwitch == true)
     local data = addon.PanelSummary(self.session, self.options)
+    data.actionLabel = data.state == "running" and "Pause" or data.state == "paused" and "Resume" or "Start"
+    local finished = data.state == "stopped"
+    local stop = self.layout.mode == "bar" and self.bar.stop or self.stop
+    stop:SetEnabled(data.state ~= "idle")
+    stop:SetAlpha(data.state == "idle" and .35 or 1)
+    stop.hint = finished and "Clear finished result" or "Stop session"
+    tile(stop.symbolIcon or self.stopIcon, finished and "close" or "stop")
+    self.stop.caption:SetText(finished and "Clear" or "Stop")
+    self.compact.clear:SetShown(finished)
+    self.compact.nextRun:SetShown(not finished)
     local advance = self.layout.mode == "bar" and self.bar.nextRun
         or self.layout.mode == "compact" and self.compact.nextRun or self.nextRun
     local active = data.state == "running" or data.state == "paused"
@@ -620,11 +752,11 @@ function Panel:Refresh()
     data.status = data.state == "running" and "SESSION" or string.upper(data.state)
     self.live:SetShown(data.state == "running")
     tile(self.actionIcon, data.state == "running" and "pause" or "play")
-    local sizes = { zone = 16, rate = 32, time = 24, total = 16, runGold = 15 }
+    local sizes = { zone = 16, label = 13, rate = 32, time = 24, total = 16, runGold = 15 }
     for key, font in pairs(self.fields) do
         if sizes[key] then fit(font, sizes[key], data[key]) else font:SetText(data[key]) end
     end
-    self.play.caption:SetText(data.state == "running" and "Pause" or data.state == "paused" and "Resume" or "Play")
+    fit(self.play.caption, 13, data.actionLabel)
     local scope = addon.PanelLoot(self, self.session)
     self.coin:SetText(self.scope and ("Coin  " .. addon.PanelMoney(self.scope.coins)) or "")
     self.switch.caption:SetText(scope)
@@ -687,7 +819,50 @@ function addon.DrawLoot(self)
 end
 
 local ui = addon.Graphite
+ui.fontChoices = fontChoices
+
+function ui.inputFont(box)
+    box.face = regular
+    fonts[box] = 14
+    box.editFont = true
+    applyFace(box,14)
+end
+
+local probe
+function ui.selectFont(key)
+    local chosen
+    if type(key)=="string" then
+        for _,entry in ipairs(fontChoices()) do
+            if entry.key == key then chosen = entry break end
+        end
+    end
+    if chosen then
+        if not probe then
+            probe = UIParent:CreateFontString(nil,"BACKGROUND")
+            probe:Hide()
+        end
+        local ok,success = pcall(probe.SetFont,probe,chosen.path,14,"")
+        if not ok or not success then chosen = nil end
+    end
+    local path = chosen and chosen.path
+    if activeFace ~= path then
+        activeFace = path
+        for font,size in pairs(fonts) do
+            if font.editFont then
+                applyFace(font,size)
+            elseif font.lastSize then
+                font.lastText = nil
+                fit(font,font.lastSize,font:GetText() or "")
+            else
+                typography(font,size)
+            end
+        end
+    end
+    return chosen and chosen.name
+end
+
 ui.outline = outline
+ui.framed, ui.refreshPixels, ui.setScale = framed, refreshPixels, setScale
 ui.trackerFrame, ui.place, ui.fit = trackerFrame, place, fit
 ui.iconButton, ui.icon, ui.tile = iconButton, icon, tile
 ui.play, ui.makeRow, ui.rowHeight = play, makeRow, rowHeight
@@ -708,8 +883,7 @@ local styles = {
 function ui.action(b, kind)
     local w, h = b:GetWidth(), b:GetHeight()
     local style = styles[kind or "secondary"]
-    b.border = rect(b,0,0,w,h,style.edge)
-    rect(b,1,1,w-2,h-2,style.fill,"BORDER")
+    b.border = framed(b,0,0,w,h,style.edge,style.fill)
     b.caption:SetTextColor(unpack(style.text))
     b.hoverFill:SetColorTexture(1,1,1,.045)
     local function paint()
@@ -734,6 +908,7 @@ function ui.withIcon(b, symbol, color)
     b.symbol = icon(b,symbol,10,(h-16)/2,16,color)
     place(b.caption,b,33,0,w-37,h)
     b.caption:SetJustifyH("LEFT")
+    fit(b.caption,13,b.caption:GetText() or "")
     return b
 end
 
@@ -756,10 +931,7 @@ function ui.option(b, centered)
     rect(b, 1, 1, w-2, h-2, idle)
     b.fill = rect(b, 1, 1, w-2, h-2, selected, "BORDER")
     local border = { .33, .36, .39 }
-    for _, offset in ipairs({0, 15}) do
-        rect(b, x+offset, y, 1, 16, border, "ARTWORK")
-        rect(b, x, y+offset, 16, 1, border, "ARTWORK")
-    end
+    b.boxEdge,b.boxFill = framed(b,x,y,16,16,border,idle,"ARTWORK","ARTWORK")
     b.check = icon(b, "check", x, y, 16, mint)
     if not centered then
         place(b.caption, b, 33, 0, w-36, h)
@@ -767,6 +939,7 @@ function ui.option(b, centered)
     end
     function b:Select(active)
         self.fill:SetShown(active)
+        self.boxFill:SetColorTexture(unpack(active and selected or idle))
         self.check:SetShown(active)
         self.caption:SetTextColor(unpack(active and mint or muted))
     end

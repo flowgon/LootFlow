@@ -16,6 +16,7 @@ events:SetScript("OnEvent", function(self, event, ...)
         addon.RegisterKills(self, addon.controller)
         local unavailable = {}
         for _, key in ipairs({
+            "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED",
             "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "ZONE_CHANGED_NEW_AREA", "CHAT_MSG_SYSTEM",
             "CHAT_MSG_LOOT", "CHAT_MSG_MONEY", "GET_ITEM_INFO_RECEIVED",
             "UNIT_SPELLCAST_SUCCEEDED", "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED",
@@ -30,7 +31,9 @@ events:SetScript("OnEvent", function(self, event, ...)
         return
     end
     local c = addon.controller
-    if event == "UNIT_DIED" then
+    if event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
+        addon.Graphite.refreshPixels()
+    elseif event == "UNIT_DIED" then
         addon.UnitDied(c, ...)
     elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
         addon.CombatEvent(c)
@@ -53,6 +56,7 @@ events:SetScript("OnEvent", function(self, event, ...)
         if success then c:Resolve(id) end
         local d = c.dashboard
         if success and d and d.inSessions and d.frame:IsShown() then d.sessions:ItemReady(id) end
+        if d and d.inSettings and d.frame:IsShown() then d.preferences:ItemReady(id,success) end
         if success and d and d.inLoot and d.frame:IsShown() then d.loot:ItemReady(id) end
     else
         c:Chat(event, (...), select(11, ...))
