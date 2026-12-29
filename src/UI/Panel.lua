@@ -367,8 +367,12 @@ local function showItem(row)
     local right = row:GetCenter() * row:GetEffectiveScale() < UIParent:GetWidth() * UIParent:GetEffectiveScale() / 2
     GameTooltip:SetOwner(row, right and "ANCHOR_RIGHT" or "ANCHOR_LEFT")
     GameTooltip:SetHyperlink(row.link)
-    GameTooltip:AddDoubleLine("LootFlow  x" .. row.count, row.amount, .51, .88, .78, 1, 1, 1)
-    if not row.history then GameTooltip:AddLine("Click to edit pricing", .73, .78, .85) end
+    if row.categoryItem then
+        GameTooltip:AddDoubleLine("LootFlow  ·  Item ID", tostring(row.item), .51, .88, .78, 1, 1, 1)
+    else
+        GameTooltip:AddDoubleLine("LootFlow  x" .. row.count, row.amount, .51, .88, .78, 1, 1, 1)
+        if not row.history then GameTooltip:AddLine("Click to edit pricing", .73, .78, .85) end
+    end
     GameTooltip:Show()
 end
 

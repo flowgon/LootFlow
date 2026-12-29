@@ -170,6 +170,211 @@ class Pricing(ClientFixture, unittest.TestCase):
         self.assertTrue(s.categoryGrid.shown)
         return s
 
+    def browser(self, group="Herbs"):
+        s = self.category_page()
+        click(s.categoryNames[group])
+        self.assertFalse(s.matrixPage.shown)
+        b = s.browser
+        self.assertTrue(b.frame.shown)
+        for _ in range(24):
+            b.frame.Fire(b.frame, "OnUpdate", 0.1)
+        return b
+
+    def search_members(self, b, text):
+        b.search.SetText(b.search, text)
+        b.search.Fire(b.search, "OnTextChanged")
+
+    def test_move_cancel_confirm_and_restore_across_categories(self):
+        self.login(categories={"Herbs":["tsmMarket"], "Skinning":["tsmMin"]})
+        self.providers()
+        click(self.p.play)
+        self.loot(1)
+        c = self.ctrl
+        total = c.session.total
+        b = self.browser()
+        herbs = int(b.groups.Herbs.count.text)
+        skin = int(b.groups.Skinning.count.text)
+        click(b.add)
+        self.search_members(b, "RUGGED")
+        self.assertEqual(b.rows[1].item, 8170)
+        click(b.rows[1].action)
+        self.assertIn("Skinning", b.dialog.line1.text)
+        self.assertIn("Herbs", b.dialog.title.text)
+        click(b.dialog.cancel)
+        self.assertEqual((total.market, len(list(c.membership))), (2000, 0))
+        click(b.rows[1])
+        click(b.dialog.confirm)
+        self.assertEqual((total.market, c.session.batches[1].observedPrice), (4400, 2000))
+        self.assertEqual(int(b.groups.Herbs.count.text), herbs + 1)
+        self.assertEqual(int(b.groups.Skinning.count.text), skin - 1)
+        click(b.filters.Custom)
+        self.assertEqual((len(b.list), b.rows[1].item), (1, 8170))
+        click(self.p.rows[1])
+        self.assertEqual(c.editor.inherit.caption.text, "Using Herbs rule")
+        c.editor.frame.Hide(c.editor.frame)
+        click(b.groups.Skinning)
+        click(b.filters.Excluded)
+        click(b.rows[1].action)
+        self.assertIn("Herbs", b.dialog.line1.text)
+        click(b.dialog.confirm)
+        self.assertIsNone(c.membership[8170])
+        self.assertEqual(total.market, 2000)
+        click(b.back)
+        self.assertTrue(c.dashboard.preferences.matrixPage.shown)
+        self.assertFalse(b.frame.shown)
+
+    def test_exclude_reload_and_restore_reprice_only_inherited_items(self):
+        self.login(categories={"Skinning":["tsmMin"]})
+        self.providers()
+        click(self.p.play)
+        self.loot(1)
+        b = self.browser("Skinning")
+        self.search_members(b, "8170")
+        click(b.rows[1].action)
+        self.assertEqual(self.ctrl.session.total.vendor, 2500)
+        self.assertFalse(self.g.LootFlowMembershipDB[8170].category)
+        self.api.emit("PLAYER_LOGOUT")
+        self.login(plain_data(self.g.LootFlowSessionDB), categories={"Skinning":["tsmMin"]},
+                   before_login='LootFlowMembershipDB={[8170]={original="Skinning",category=false}}')
+        self.api.emit("PLAYER_ENTERING_WORLD",False,True)
+        self.providers()
+        self.loot(2)
+        c = self.ctrl
+        self.assertEqual(c.session.total.vendor, 5000)
+        b = self.browser("Skinning")
+        click(b.filters.Excluded)
+        click(b.rows[1].action)
+        self.assertEqual(c.session.total.market, 4000)
+        c.ChangeRule(c,1,8170,None,12345)
+        c.SetMembership(c,8170,"Herbs","Skinning")
+        self.assertEqual(c.session.total.personal, 24690)
+        c.RestoreMembership(c,"Herbs")
+        self.assertEqual(c.session.total.personal, 24690)
+        self.assertEqual(c.pricing["items"][8170].personal, 12345)
+
+    def test_membership_lookup_late_metadata_and_restore_scope(self):
+        self.c.lua.execute("""
+            local get = C_Item.GetItemInfo
+            function C_Item.GetItemInfo(id)
+                if newDrop and id==999 then return "New Bloom",nil,1,nil,nil,nil,nil,nil,nil,125,24,7,0 end
+                return get(id)
+            end
+        """)
+        b = self.browser()
+        click(b.add)
+        self.search_members(b, "|Hitem:999:0|h[New Bloom]|h")
+        click(b.add)
+        self.assertEqual(b.waiting, 999)
+        self.search_members(b, "998")
+        self.g.newDrop = True
+        self.api.emit("GET_ITEM_INFO_RECEIVED", 999, True)
+        self.assertFalse(b.prompt.shown)
+        self.g.newDrop = False
+        self.search_members(b, "999")
+        click(b.add)
+        self.g.newDrop = True
+        self.api.emit("GET_ITEM_INFO_RECEIVED", 999, True)
+        self.assertIn("New Bloom", b.dialog.item.text)
+        click(b.dialog.confirm)
+        click(b.filters.Custom)
+        self.assertEqual(b.rows[1].name.text, "New Bloom")
+        click(b.rows[1].action)
+        self.assertEqual(len(b.list), 0)
+        c = self.ctrl
+        c.SetMembership(c,999,"Herbs",False)
+        c.SetMembership(c,8170,"Ore","Skinning")
+        c.SetMembership(c,13463,False,"Herbs")
+        c.ChangeCategory(c,"Herbs","vendor")
+        b.Refresh(b)
+        click(b.restore)
+        click(b.dialog.cancel)
+        self.assertEqual(c.membership[999].category, "Herbs")
+        click(b.restore)
+        click(b.dialog.confirm)
+        self.assertIsNone(c.membership[13463])
+        self.assertIsNone(c.membership[999])
+        self.assertEqual(c.membership[8170].category, "Ore")
+        self.assertEqual(c.categories.Herbs[1], "vendor")
+
+    def test_category_known_gear_tooltip_scrolling_and_stopped_session(self):
+        self.c.lua.execute("""
+            local get = C_Item.GetItemInfo
+            function C_Item.GetItemInfo(id)
+                if id==507 then return "New ring",nil,1,nil,nil,nil,nil,nil,"INVTYPE_FINGER",125,24 end
+                return get(id)
+            end
+        """)
+        click(self.p.play)
+        self.api.emit("CHAT_MSG_LOOT", "You receive loot: |Hitem:507|h[New ring]|h.")
+        self.api.advance(10)
+        click(self.p.stop)
+        b = self.browser("Gear")
+        self.assertEqual(b.rows[1].item, 507)
+        click(b.rows[1].action)
+        self.assertEqual(self.ctrl.session.total.vendor, 24)
+        self.assertEqual(self.g.LootFlowHistoryDB.sessions[1].drops[1].price, 24)
+        click(b.groups.Herbs)
+        row = b.rows[1]
+        row.Fire(row, "OnEnter")
+        link = self.g.GameTooltip.link
+        row.Fire(row, "OnMouseWheel", -1)
+        self.assertNotEqual(link,self.g.GameTooltip.link)
+        self.assertEqual(self.g.GameTooltip.link, f"item:{row.item}")
+        click(b.done)
+        self.assertFalse(self.g.GameTooltip.visible)
+
+    def test_membership_data_guards_and_pending_cancel(self):
+        self.login(before_login='LootFlowMembershipDB={[8170]={original="Skinning",category="Unknown"}}')
+        b = self.browser("Skinning")
+        self.assertFalse(b.add.enabled)
+        self.assertFalse(b.rows[1].action.enabled)
+        self.ctrl.SetMembership(self.ctrl,8170,"Herbs","Skinning")
+        self.assertEqual(self.g.LootFlowMembershipDB[8170].category, "Unknown")
+        self.login()
+        b = self.browser()
+        self.ctrl.SetMembership(self.ctrl,8170,"Herbs","Gear")
+        self.assertIsNone(self.g.LootFlowMembershipDB[8170])
+        click(b.add)
+        self.search_members(b, "999")
+        click(b.add)
+        click(self.ctrl.dashboard.preferences.tabs.Appearance)
+        self.api.emit("GET_ITEM_INFO_RECEIVED",999,True)
+        self.assertIsNone(b.waiting)
+        self.assertIsNone(b.pending)
+        self.assertFalse(b.search.focus)
+
+    def test_membership_keeps_quality_quotes_and_updates_only_relevant_sources(self):
+        self.providers()
+        c = self.ctrl
+        c.ChangeRule(c,1,None,"tsmMarket")
+        click(self.p.play)
+        self.loot(1)
+        self.g.market = 5000
+        c.SetMembership(c,8170,"Herbs","Skinning")
+        self.assertEqual(c.session.total.market, 4400)
+        c.ChangeCategory(c,"Skinning","vendor")
+        self.assertEqual(c.session.total.market, 4400)
+        c.ChangeCategory(c,"Herbs","tsmMin")
+        self.assertEqual(c.session.total.market, 2000)
+        c.RestoreMembership(c,"Herbs")
+        self.assertEqual(c.session.total.vendor, 2500)
+
+    def test_membership_add_by_bag_and_already_recognized_items(self):
+        self.c.lua.execute("""
+            function GetCursorInfo() return "item",8170 end
+            function ClearCursor() cursorCleared=true end
+        """)
+        b = self.browser("Skinning")
+        click(b.add)
+        b.search.Fire(b.search,"OnReceiveDrag")
+        self.assertTrue(self.g.cursorCleared)
+        click(b.add)
+        self.assertIn("Already in Skinning",b.message.text)
+        self.assertEqual(len(b.list),1)
+        self.assertEqual(b.rows[1].item,8170)
+        self.assertFalse(b.prompt.shown)
+        self.assertIsNone(self.ctrl.membership[8170])
+
     def test_category_grid_reprices_across_runs_and_resets_to_quality(self):
         self.providers()
         self.enter()

@@ -87,7 +87,7 @@ function Editor:Refresh()
     end
     local origin = category and (category.." rule") or "quality defaults"
     ui.fit(self.inherit.caption,13,(db.items[id] and "Use " or "Using ")..origin)
-    local group = addon.PriceCategory(id,info)
+    local group = addon.PriceCategory(id,info,c.membership)
     if group then self.help:SetText(group.."   /   Unit prices   /   The winning source is highlighted.") end
     self.inherit:SetEnabled(db.items[id] ~= nil)
     self.inherit:SetAlpha(db.items[id] and 1 or .6)

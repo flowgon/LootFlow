@@ -403,6 +403,7 @@ function Settings:FindItem()
 end
 
 function Settings:ItemReady(id,success)
+    if self.browser and self.browser.group then self.browser:ItemReady(id,success) end
     if self.waiting ~= id then
         if success and self.tab=="Pricing" and self.ids[self.index]==id then self:ShowOverride() end
         return
@@ -422,7 +423,7 @@ local descriptions = {
 }
 
 local function sourceGrid(s,f,categories)
-    local grid = frame(f,0,95,838,228)
+    local grid = frame(f,0,49,838,228)
     local names = {"Poor","Common","Uncommon","Rare","Epic","Legendary"}
     local column = (f:GetWidth()-(categories and 264 or 158))/#addon.PriceSources
     label(grid,16,0,120,26,13,categories and "Category" or "Quality",muted)
@@ -434,9 +435,18 @@ local function sourceGrid(s,f,categories)
         local q,y = i-1,29+(i-1)*33
         local cells = {}
         if categories then
-            local title = ui.button(grid,16,y,120,29,name,function() end)
+            local title = ui.button(grid,16,y,120,29,name,function()
+                s.search:ClearFocus()
+                s.waiting = nil
+                s.matrixPage:Hide()
+                s.browser:Open(name)
+            end)
+            s.categoryNames[name] = title
+            ui.place(title.caption,title,0,0,100,29)
+            ui.fit(title.caption,13,name)
             title.caption:SetJustifyH("LEFT")
-            title.tip,title.note = name,descriptions[name]
+            ui.icon(title,"right",102,8,13,mint)
+            title.tip,title.note = "Browse "..name,descriptions[name]
             ui.dashboard.tooltip(title)
             s.categoryCells[name] = cells
             s.resets[name] = ui.action(ui.button(grid,720,y,102,29,"",function()
@@ -466,15 +476,25 @@ local function sourceGrid(s,f,categories)
 end
 
 local function pricing(s,f)
-    s.qualityTab = tab(f,15,10,124,32,"Quality",function() s.byCategory=false s:Refresh() end)
-    s.categoryTab = tab(f,143,10,124,32,"Categories",function() s.byCategory=true s:Refresh() end)
-    s.status = label(f,278,10,544,32,12,"",mint,"RIGHT")
-    s.ruleHelp = note(f,55,"")
+    local function matrix(categories)
+        s.browser:Close()
+        s.matrixPage:Show()
+        s.byCategory = categories
+        s:Refresh()
+    end
+    s.qualityTab = tab(f,15,10,124,32,"Quality",function() matrix(false) end)
+    s.categoryTab = tab(f,143,10,124,32,"Categories",function() matrix(true) end)
+    s.status = label(f,412,10,410,32,12,"",mint,"RIGHT")
+    s.browser = addon.NewCategoryBrowser(s.c,f,function() matrix(true) end)
+    f = frame(f,0,46,838,457)
+    s.matrixPage = f
+    s.ruleHelp = note(f,9,"")
+    s.categoryNames = {}
     s.matrix,s.categoryCells,s.resets = {},{},{}
     s.qualityGrid = sourceGrid(s,f,false)
     s.categoryGrid = sourceGrid(s,f,true)
-    heading(f,330,"ITEM OVERRIDES")
-    local box = frame(f,16,368,323,32)
+    heading(f,284,"ITEM OVERRIDES")
+    local box = frame(f,16,322,323,32)
     ui.framed(box,0,0,323,32,ui.line,ui.surface)
     local input = place(CreateFrame("EditBox",nil,box),box,8,1,307,30)
     s.search = input
@@ -488,34 +508,19 @@ local function pricing(s,f)
     input:SetScript("OnEnterPressed",function() s:FindItem() end)
     input:SetScript("OnEscapePressed",function() input:ClearFocus() end)
     input:SetScript("OnHide",function() input:ClearFocus() s.waiting=nil end)
-    input:SetScript("OnReceiveDrag",function()
-        if not GetCursorInfo then return end
-        local kind,id = GetCursorInfo()
-        if kind=="item" and id then
-            input:SetText(tostring(id))
-            if ClearCursor then ClearCursor() end
-        end
-    end)
-    if hooksecurefunc and ChatEdit_InsertLink then
-        hooksecurefunc("ChatEdit_InsertLink",function(link)
-            if input:IsVisible() and input:HasFocus() and type(link)=="string" then
-                local id = link:match("item:(%d+)")
-                if id then input:SetText(id) end
-            end
-        end)
-    end
-    s.edit = action(f,347,368,113,"Edit item",function() s:FindItem() end,true)
-    s.message = note(f,425,"")
+    ui.bindItemInput(input)
+    s.edit = action(f,347,322,113,"Edit item",function() s:FindItem() end,true)
+    s.message = note(f,379,"")
     local function stepBy(n)
         if #s.ids==0 then return end
         s.index = (s.index-1+n)%#s.ids+1
         s:ShowOverride()
     end
-    s.prev = action(f,478,368,36,"<",function() stepBy(-1) end)
-    s.override = action(f,521,368,258,"",function()
+    s.prev = action(f,478,322,36,"<",function() stepBy(-1) end)
+    s.override = action(f,521,322,258,"",function()
         if s.ids[s.index] then editor(s,s.ids[s.index]) end
     end)
-    s.next = action(f,786,368,36,">",function() stepBy(1) end)
+    s.next = action(f,786,322,36,">",function() stepBy(1) end)
 end
 
 function Settings:ShowOverride()
@@ -589,7 +594,7 @@ function Settings:Refresh()
         self.qualityGrid:SetShown(not categories)
         self.categoryGrid:SetShown(categories)
         local locked = c.pricingLocked or (categories and c.categoriesLocked)
-        self.ruleHelp:SetText(categories and "Select sources to replace quality pricing. Reset restores it. Item overrides always win."
+        self.ruleHelp:SetText(categories and "Click a category to manage items. Reset restores quality pricing. Item overrides always win."
             or "Highest selected quote wins. Vendor is the fallback. Category and item rules take priority.")
         for row,cells in pairs(categories and self.categoryCells or self.matrix) do
             local active,rule = {}
@@ -654,6 +659,8 @@ function addon.NewSettings(d)
     local builders = {Tracking=tracking,Appearance=appearance,Pricing=pricing,Expenses=expenses}
     for i,name in ipairs({"Tracking","Appearance","Pricing","Expenses"}) do
         s.tabs[name] = tab(f,158+(i-1)*195,9,184,34,name,function()
+            s.browser:Close()
+            s.matrixPage:Show()
             s.waiting = nil
             s.search:ClearFocus()
             s.tab = name
@@ -671,6 +678,8 @@ function addon.NewSettings(d)
         end
     end)
     f:SetScript("OnHide",function()
+        s.browser:Close()
+        s.matrixPage:Show()
         s.waiting = nil
         s.search:ClearFocus()
         if s.editor then s.editor:Hide() end

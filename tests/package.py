@@ -19,7 +19,7 @@ EXPECTED = [
     "LootFlow/Media/Brilliant.tga", "LootFlow/Media/Dashboard.tga", "LootFlow/Media/Graphite.tga", "LootFlow/Media/OFL.txt",
     "LootFlow/Pricing/Providers.lua", "LootFlow/Pricing/Rules.lua",
     "LootFlow/Storage/History.lua", "LootFlow/Storage/Session.lua",
-    "LootFlow/UI/Bar.lua", "LootFlow/UI/Dashboard.lua", "LootFlow/UI/Farms.lua", "LootFlow/UI/Loot.lua", "LootFlow/UI/Minimap.lua", "LootFlow/UI/Panel.lua", "LootFlow/UI/PanelModel.lua", "LootFlow/UI/PriceEditor.lua",
+    "LootFlow/UI/Bar.lua", "LootFlow/UI/CategoryBrowser.lua", "LootFlow/UI/Dashboard.lua", "LootFlow/UI/Farms.lua", "LootFlow/UI/Loot.lua", "LootFlow/UI/Minimap.lua", "LootFlow/UI/Panel.lua", "LootFlow/UI/PanelModel.lua", "LootFlow/UI/PriceEditor.lua",
     "LootFlow/UI/Sessions.lua", "LootFlow/UI/Settings.lua", "LootFlow/UI/Unlock.lua", "LootFlow/UI/Values.lua",
 ]
 
@@ -83,7 +83,7 @@ class Package(unittest.TestCase):
             self.assertIn("## Interface: 16001", toc)
             self.assertIn("## Title: LootFlow", toc)
             self.assertIn("## SavedVariablesPerCharacter: LootFlowSessionDB, LootFlowEntriesDB, LootFlowLayoutDB, LootFlowItemLinksDB", toc)
-            self.assertIn("## SavedVariables: LootFlowPricingDB, LootFlowHistoryDB, LootFlowCategoryDB", toc)
+            self.assertIn("## SavedVariables: LootFlowPricingDB, LootFlowHistoryDB, LootFlowCategoryDB, LootFlowMembershipDB", toc)
             self.assertIn("## OptionalDeps: Auctionator, TradeSkillMaster", toc)
             loaded = ["LootFlow/" + line.strip() for line in toc if line.strip() and not line.startswith("#")]
             self.assertCountEqual(loaded, [path for path in EXPECTED if path.endswith(".lua")])

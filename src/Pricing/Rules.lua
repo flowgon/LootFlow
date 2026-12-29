@@ -76,12 +76,74 @@ register("Enchanting", {
     11174,11175,11176,11177,11178,14343,14344,16202,16203,16204,20725,
 })
 
-function addon.PriceCategory(id, info)
+function addon.DefaultCategory(id, info)
     if materials[id] then return materials[id] end
     if not info then return end
     if addon.IsGear(info.classID,info.equipLoc) then return "Gear" end
     if info.classID == 7 and info.subclassID == 9 then return "Herbs" end
     if info.classID == 7 and info.subclassID == 12 then return "Enchanting" end
+end
+
+local recognized = {}
+for _,name in ipairs(addon.PriceCategories) do recognized[name] = true end
+
+function addon.ValidItemID(id)
+    return type(id)=="number" and id>=1 and id<=2147483647 and id%1==0
+end
+
+-- A single entry per ID makes two simultaneous assignments impossible.
+-- false means uncategorized. Remember the original group for uncached gear.
+function addon.LoadMembership()
+    if LootFlowMembershipDB == nil then LootFlowMembershipDB = {} end
+    local db = LootFlowMembershipDB
+    if type(db)~="table" then return {},true end
+    for id,edit in pairs(db) do
+        if not addon.ValidItemID(id) or type(edit)~="table"
+            or (edit.original~=false and not recognized[edit.original])
+            or (edit.category~=false and not recognized[edit.category])
+            or edit.category==edit.original then return {},true end
+        for key in pairs(edit) do
+            if key~="original" and key~="category" then return {},true end
+        end
+    end
+    return db,false
+end
+
+function addon.PriceCategory(id,info,changes)
+    local edit = changes and changes[id]
+    if edit then return edit.category or nil end
+    return addon.DefaultCategory(id,info)
+end
+
+function addon.CategoryItems(c)
+    local ids = {}
+    local function include(id,name)
+        if addon.ValidItemID(id) then ids[id] = name or ids[id] or true end
+    end
+    for id in pairs(materials) do include(id) end
+    for id in pairs(c.membership) do include(id) end
+    for id in pairs(c.pricing.items) do include(id) end
+    for id,info in pairs(c.options.items) do include(id,info.name) end
+    if c.session then
+        for id in pairs(c.session.total.items) do include(id) end
+    end
+    if c.history then
+        for _,session in ipairs(c.history.db.sessions) do
+            for _,drop in ipairs(session.drops) do include(drop.item,drop.name) end
+        end
+    end
+    return ids
+end
+
+function addon.CategoryOrigin(c,id,info)
+    local edit = c.membership[id]
+    if edit then return edit.original,edit.category end
+    local base = addon.DefaultCategory(id,info) or false
+    return base,base
+end
+
+function addon.IsCategory(name)
+    return recognized[name]==true
 end
 
 function addon.ValidCategory(key,rule)
@@ -107,7 +169,7 @@ function addon.LoadCategories()
 end
 
 function addon.InheritedRule(c,id,info)
-    local category = addon.PriceCategory(id,info)
+    local category = addon.PriceCategory(id,info,c.membership)
     local rule = c.categories and c.categories[category]
     if rule then return rule,category end
     return addon.QualityRule(c.pricing,info and info.quality)

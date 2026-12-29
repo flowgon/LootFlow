@@ -290,14 +290,51 @@ function Controller:ChangeCategory(category,source)
     self:RepriceMatching(nil,nil,category)
 end
 
-function Controller:RepriceMatching(item,quality,category)
+function Controller:CanEditMembership()
+    return not (self.pricingLocked or self.categoriesLocked or self.membershipLocked)
+end
+
+function Controller:SetMembership(id,target,expected)
+    if not self:CanEditMembership() or not addon.ValidItemID(id)
+        or (target~=false and target~=nil and not addon.IsCategory(target)) then return end
+    local info = self:Metadata(id)
+    local original,current = addon.CategoryOrigin(self,id,info)
+    -- Require an explicit, still-current source for moves. Restoring a saved
+    -- exception is safe even if the client no longer recognizes this ID.
+    if expected~=current or (target~=nil and not info and not original) then return end
+    if target==nil or target==original then
+        self.membership[id] = nil
+    elseif target~=current then
+        self.membership[id] = {original=original,category=target}
+    else return end
+    -- If both categories use quality pricing, keep the acquisition quote.
+    local nextGroup = addon.PriceCategory(id,info,self.membership)
+    if self.categories[current] or self.categories[nextGroup] then
+        self:RepriceMatching(nil,nil,nil,{[id]=true})
+    end
+    return true
+end
+
+function Controller:RestoreMembership(name)
+    if not self:CanEditMembership() or not addon.IsCategory(name) then return end
+    local changed = {}
+    for id,edit in pairs(self.membership) do
+        if edit.original==name or edit.category==name then
+            self.membership[id] = nil
+            if self.categories[edit.original] or self.categories[edit.category] then changed[id] = true end
+        end
+    end
+    if next(changed) then self:RepriceMatching(nil,nil,nil,changed) end
+end
+
+function Controller:RepriceMatching(item,quality,category,changed)
     local s = self.session
     if not s or s.state == "stopped" then return end
     local affected = {}
     for id in pairs(s.total.items) do
         local info = self.options.items[id]
-        local group = addon.PriceCategory(id,info)
-        local match = (category and category == group)
+        local group = addon.PriceCategory(id,info,self.membership)
+        local match = (changed and changed[id]) or (category and category == group)
             or (quality and info and info.quality == quality and not self.categories[group])
         if id == item or (not item and match and not self.pricing.items[id] and not s.overrides[id]) then
             local rule, quotes = self:Prices(id)
@@ -521,6 +558,8 @@ function addon.Connect()
     }, Controller)
     c.pricing, c.pricingLocked = addon.LoadPricing()
     c.categories, c.categoriesLocked = addon.LoadCategories()
+    c.membership, c.membershipLocked = addon.LoadMembership()
+    if c.membershipLocked then notice("Unknown category membership. Existing data kept.") end
     if c.pricingLocked then c.categories = {} end
     if c.categoriesLocked then notice("Unknown category settings. Existing category data kept.") end
     if addon.LoadHistory then
