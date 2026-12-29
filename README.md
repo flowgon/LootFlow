@@ -78,11 +78,13 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 
 Drag either panel header to move it. On Bar, drag the left grip to move or the right grip to resize. In Unlock Mode, use the lower-right grip for width, Snap for 10-unit steps and Nudge for one-unit adjustments.
 
-## What to expect in v0.1.2
+## What to expect in v0.1.3
 
 Designed for solo farming. Normal logout and reload save one recovery slot per character. Each character has its own tracker layout and font. Pricing preferences, category membership and history are shared across the account.
 
-Upgrading from v0.1.1 keeps your recorded sessions and pricing preferences. Categories follow quality pricing until you choose sources. Before downgrading, close all clients and back up your LootFlow saved variables. Older versions do not save category rules or membership changes.
+Upgrading from v0.1.2 keeps your sessions, pricing rules and tracker layouts. This update fixes the farm menus in Compare, overlapping totals on narrow Panels and gaps along tracker borders.
+
+Before downgrading, close all clients and back up your LootFlow saved variables. Versions before v0.1.2 do not save category rules or membership changes.
 
 ### Dashboard and history
 
@@ -114,7 +116,7 @@ History pauses with a warning at 2,000 sessions or 50,000 combined loot batches,
 
 Hourly slots follow the current or most recent dungeon. Daily slots cover this character's observed entries over 24 hours. Earlier entries and missed resets can affect counts. Nearby deaths can contribute to kills. Some group or localized loot messages may be missed, and disenchant output detection is approximate.
 
-[Release notes](docs/releases/v0.1.2.md) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
+[Release notes](docs/releases/v0.1.3.md) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
 
 ## Build and test
 
