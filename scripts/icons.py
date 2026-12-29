@@ -78,6 +78,13 @@ def sheet():
          stroke((4,4),(4,10),(10,10))],
         [stroke((12,2),(20,12),(12,22),(4,12),(12,2),width=2.6)],
         [stroke((4,12),(10,18),(21,6),width=3.1)],
+        # Dashboard controls: close, unlocked padlock and tracker window.
+        [stroke((5,5),(19,19),width=2.2), stroke((5,19),(19,5),width=2.2)],
+        [stroke((4,10),(19,10),(19,21),(4,21),(4,10)), stroke((7,10),(7,7)),
+         lambda x,y: y <= 7 and 4 < math.hypot(x-12,y-7) < 6,
+         stroke((12,14),(12,17),width=2.4)],
+        [stroke((2,4),(22,4),(22,20),(2,20),(2,4)), stroke((2,9),(22,9)),
+         stroke((9,9),(9,20))],
     ]
     mark = brilliant()
     pixels = bytearray(struct.pack("<BBB9xHHBB", 0, 0, 2, 128, 128, 32, 8))

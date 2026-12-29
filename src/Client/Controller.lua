@@ -48,6 +48,7 @@ function Controller:Start()
     self:DismissPrompt()
     self.stoppedZone = nil
     self.session = addon.StartSession(GetTime, self.instance)
+    self.session.farm = self.options.zone
     self.pending = {}
     self.panel:SetSession(self.session)
     if self.editor and self.editor.sessionPage then self.editor:OpenSession() end
@@ -103,6 +104,7 @@ function Controller:EnterWorld(reload)
     if not saved then return self:Zone(initial, reload) end
     self.recovery = nil
     self.session, self.pending = saved.session, saved.pending
+    self.session.farm = saved.zone
     if self.session.state == "stopped" then self.stoppedZone = saved.zone end
     self.generations, self.lastDungeon = saved.generations, saved.lastDungeon
     -- A new login may reuse line IDs. Only carry them through a UI reload.
@@ -131,9 +133,15 @@ function Controller:Action(action, item)
         s:Pause()
     elseif action == "resume" and s then
         s:Resume()
-    elseif action == "stop" and s then
+    elseif action == "stop" and s and s.state ~= "stopped" then
         self.stoppedZone = self.options.zone
         s:Stop()
+        if self.history then
+            local ok, warning = pcall(addon.RecordHistory, self)
+            if not ok then notice("Unable to record history. Your session is still available.")
+            elseif warning then notice(warning) end
+            if self.dashboard and self.dashboard.frame:IsShown() then self.dashboard:Refresh() end
+        end
     elseif action == "nextRun" and s and s.state ~= "stopped" then
         if s:NextRun(self.instance) then
             self.panel.whole = false
@@ -379,6 +387,7 @@ local function showHelp()
     line(" compact", "Show the compact tracker")
     line(" bar", "Show the horizontal bar")
     line(" setup", "Open pricing and session settings")
+    line(" dashboard", "Open history (also /lootflow overview)")
     line(" unlock", "Move, resize or adjust opacity")
     line(" home", "Restore this layout's default position")
     line(" minimap", "Show or hide the minimap button")
@@ -403,6 +412,10 @@ function addon.Connect()
         serial = 0, pending = {}, generations = {},
     }, Controller)
     c.pricing, c.pricingLocked = addon.LoadPricing()
+    if addon.LoadHistory then
+        c.history = addon.LoadHistory()
+        if c.history.warning then notice(c.history.warning) end
+    end
     c.options.autoStart = c.pricing.autoStart
     c.options.askStart = c.pricing.askStart
     if LootFlowEntriesDB == nil then LootFlowEntriesDB = { version = 1, entries = {} } end
@@ -447,7 +460,15 @@ function addon.Connect()
             return
         end
         if tools and tools.original then tools:Finish(false) end
-        if mode == "setup" then
+        if mode == "dashboard" or mode == "overview" then
+            if not (c.history and addon.NewDashboard and addon.Overview) then
+                notice("Restart Forever to load the dashboard.")
+                return
+            end
+            if c.editor then c.editor.frame:Hide() end
+            c.dashboard = c.dashboard or addon.NewDashboard(c)
+            c.dashboard:Open()
+        elseif mode == "setup" then
             c:Action("settings")
         elseif mode == "toggle" then
             c.panel.frame:SetShown(not c.panel.frame:IsShown())

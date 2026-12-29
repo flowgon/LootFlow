@@ -36,7 +36,7 @@ LootFlow adds looted coins and the value of acquired items, then divides by acti
 
 ## Tracker controls
 
-Starting with 0.1.1, left-click the mint diamond on the minimap to show or hide the tracker. Right-click for Setup. Drag the button around the minimap to move it. Each character remembers the position and visibility.
+In the development build, left-click the mint diamond on the minimap to show or hide the tracker. Right-click to open the dashboard. Drag the button around the minimap to move it. Each character remembers the position and visibility.
 
 The same update adds `/lf` as a shortcut for any command below. If another addon already uses `/lf` at login, use `/lootflow`.
 
@@ -48,6 +48,7 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 | `/lootflow` or `/lootflow hide` | Show or hide the tracker. |
 | `/lootflow toggle` | Toggle the tracker without pausing the session. |
 | `/lootflow setup` | Open pricing and session settings. |
+| `/lootflow dashboard` or `/lf overview` | Open the Overview and browse completed sessions. |
 | `/lootflow minimap` | Hide or restore the minimap button. |
 | `/lootflow panel` | Browse scrollable loot sorted by combined value, with item tooltips and pricing controls. |
 | `/lootflow compact` | Keep both timers, income and entry counts in a small window. |
@@ -59,7 +60,15 @@ Drag either panel header to move it. On Bar, drag the left grip to move or the r
 
 ## What to expect in v0.1.0
 
-Designed for solo farming. Normal logout and reload save one session per character. Pricing preferences are shared across the account. The dashboard and historical comparisons are planned for later.
+Designed for solo farming. Normal logout and reload save one recovery slot per character. Pricing preferences and history are shared across the account.
+
+### Overview in the development build
+
+Stop a session with loot, coins, kills or expenses to record it. History starts with this build. The first dungeon determines the farm, falling back to the starting zone for outdoor sessions. A session counts on the local day it ended. Recorded profit uses the expense setting at stop and excludes personal value. Unpriced drops contribute zero and are flagged. Combined GOLD / H divides recorded profit by total active hours.
+
+The calendar covers this month and the preceding five months. Switch to 7 or 14 days for daily bars. LootFlow remembers the period. Comparisons use the preceding equal number of days. Select a day to see its sessions, scroll the list and click a session for its earnings. Highlights link to records, individual drops by unit value and farms by GOLD / H.
+
+History pauses with a warning at 2,000 sessions or 50,000 combined loot batches, runs and expense entries. Existing results stay intact. Back up saved variables before returning to an older build without history support.
 
 Hourly slots follow the current or most recent dungeon. Daily slots cover this character's observed entries over 24 hours. Earlier entries and missed resets can affect counts. Nearby deaths can contribute to kills. Some group or localized loot messages may be missed, and disenchant output detection is approximate.
 

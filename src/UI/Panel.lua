@@ -5,7 +5,8 @@ local edge, surface, bar = { .21, .22, .245 }, { .098, .102, .114 }, { .141, .14
 local mint = { 148/255, 222/255, 208/255 }
 local media = "Interface\\AddOns\\LootFlow\\Media\\"
 local regular, strong = media .. "BarlowSemiCondensed-Medium.ttf", media .. "BarlowSemiCondensed-SemiBold.ttf"
-local tiles = { mark=0, settings=1, hide=2, dot=3, down=4, right=5, swap=6, pause=7, play=8, stop=9, reset=10, check=12 }
+local tiles = { mark=0, settings=1, hide=2, dot=3, down=4, right=5, swap=6, pause=7, play=8,
+    stop=9, reset=10, check=12, close=13, unlock=14, tracker=15 }
 local Panel = {}
 Panel.__index = Panel
 
@@ -622,10 +623,42 @@ local idle = { .145, .153, .17 }
 local line = { .24, .25, .28 }
 ui.line = line
 
-function ui.action(b, primary)
+local styles = {
+    secondary = { fill=idle, edge={.31,.33,.36}, text=white },
+    primary = { fill=selected, edge={.26,.48,.44}, text=mint },
+    filter = { fill={.10,.105,.12}, edge={.30,.32,.35}, text=white },
+    destructive = { fill={.235,.15,.16}, edge={.48,.29,.29}, text={1,.66,.61} },
+}
+
+function ui.action(b, kind)
     local w, h = b:GetWidth(), b:GetHeight()
-    rect(b, 1, 1, w-2, h-2, primary and selected or idle)
-    if primary then b.caption:SetTextColor(unpack(mint)) end
+    local style = styles[kind or "secondary"]
+    b.border = rect(b,0,0,w,h,style.edge)
+    rect(b,1,1,w-2,h-2,style.fill,"BORDER")
+    b.caption:SetTextColor(unpack(style.text))
+    b.hoverFill:SetColorTexture(1,1,1,.045)
+    local function paint()
+        local edge = style.edge
+        if b.open then edge = mint
+        elseif b.over then edge = kind == "destructive" and style.text or {.40,.67,.62} end
+        b.border:SetColorTexture(unpack(edge))
+        if b.arrow then b.arrow:SetVertexColor(unpack(b.open and mint or muted)) end
+    end
+    function b:SetOpen(open)
+        self.open = open
+        paint()
+    end
+    b:HookScript("OnEnter", function() b.over = true paint() end)
+    b:HookScript("OnLeave", function() b.over = false paint() end)
+    b:HookScript("OnHide", function() b.over = false paint() end)
+    return b
+end
+
+function ui.withIcon(b, symbol, color)
+    local w,h = b:GetWidth(),b:GetHeight()
+    b.symbol = icon(b,symbol,10,(h-16)/2,16,color)
+    place(b.caption,b,33,0,w-37,h)
+    b.caption:SetJustifyH("LEFT")
     return b
 end
 

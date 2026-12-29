@@ -344,7 +344,7 @@ local function createTools(p)
     ui.action(self.undo)
     ui.action(self.reset)
     self.save = button(box,12,291,129,36,"Save",function() self:Finish(true) end)
-    ui.action(self.save,true)
+    ui.action(self.save,"primary")
     self.cancel = button(box,147,291,129,36,"Cancel",function() self:Finish(false) end)
     ui.action(self.cancel)
     return self

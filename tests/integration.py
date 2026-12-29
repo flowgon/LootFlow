@@ -13,7 +13,7 @@ class ClientFixture:
         self.login()
 
     def login(self, saved=None, offline=0, price=2500, pricing=None, entries=None, combat=False,
-              unavailable=None, restricted=False, layout=None, before_login=""):
+              unavailable=None, restricted=False, layout=None, before_login="", history=None):
         self.c = Client(self.source)
         self.api = self.c.api
         self.g = self.c.lua.globals()
@@ -56,6 +56,8 @@ class ClientFixture:
             self.g.LootFlowLayoutDB = self.c.lua.table_from(layout, recursive=True)
         if saved is not None:
             self.g.LootFlowSessionDB = self.c.lua.table_from(saved, recursive=True)
+        if history is not None:
+            self.g.LootFlowHistoryDB = self.c.lua.table_from(history, recursive=True)
         if pricing is not None:
             self.g.LootFlowPricingDB = self.c.lua.table_from(pricing, recursive=True)
         self.api.advance(offline)
@@ -112,7 +114,7 @@ class Integration(ClientFixture, unittest.TestCase):
         commands["/lf"](" HELP ")
         first = list(self.g.lines.values())
         self.assertIn("/lootflow", first[0])
-        for suffix in ("", "hide", "toggle", "panel", "compact", "bar", "setup",
+        for suffix in ("", "hide", "toggle", "panel", "compact", "bar", "setup", "dashboard",
                        "unlock", "home", "minimap", "help"):
             self.assertTrue(any(("/lf " + suffix).strip() + "|r" in line for line in first))
         self.c.lua.execute("lines = {}")
@@ -158,7 +160,7 @@ class Integration(ClientFixture, unittest.TestCase):
         self.assertFalse(self.g.GameTooltip.visible)
         self.assertFalse(self.p.frame.shown)
         b.Fire(b, "OnClick", "RightButton")
-        self.assertTrue(self.ctrl.editor.frame.shown)
+        self.assertTrue(self.ctrl.dashboard.frame.shown)
         self.assertFalse(self.p.frame.shown)
         b.Fire(b, "OnClick", "LeftButton")
         self.assertTrue(self.p.frame.shown)
