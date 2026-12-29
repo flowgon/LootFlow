@@ -22,9 +22,13 @@ local function validate(db)
     if db.profiles ~= nil then
         list(db.profiles,500)
         for _,p in ipairs(db.profiles) do
-            assert(type(p.place) == "string" and #p.place > 0 and #p.place <= 512)
-            assert(type(p.name) == "string" and #p.name > 0 and #p.name <= 160 and not p.name:find("[|%c]"))
-            assert(p.default == nil or type(p.default) == "boolean")
+            if p.deleted then
+                assert(p.deleted == true and not p.place and not p.name)
+            else
+                assert(type(p.place) == "string" and #p.place > 0 and #p.place <= 512)
+                assert(type(p.name) == "string" and #p.name > 0 and #p.name <= 160 and not p.name:find("[|%c]"))
+                assert(p.default == nil or type(p.default) == "boolean")
+            end
         end
     end
     local details = 0

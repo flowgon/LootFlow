@@ -6,6 +6,56 @@ from recovery import plain_data
 
 
 class Farms(ClientFixture, unittest.TestCase):
+    def test_sort_scroll_and_compare_picker(self):
+        for i in range(10):
+            self.enter("Farm "+str(i))
+            click(self.p.play)
+            self.finish(10+i, 100+i)
+        s = self.open()
+        click(s.headers.seconds)
+        self.assertEqual(s.list[1].seconds, 19)
+        click(s.headers.seconds)
+        self.assertEqual(s.list[1].seconds, 10)
+        s.rank.Fire(s.rank,"OnMouseWheel",-1)
+        self.assertEqual(s.rows[1].index, 2)
+        click(s.tabs.Compare)
+        f = s.pair[1]
+        click(f.choose)
+        self.assertTrue(s.dropdown.shown)
+        choice = s.dropdown.choices[3]
+        choice.Fire(choice,"OnMouseWheel",-1)
+        click(choice)
+        self.assertFalse(s.dropdown.shown)
+        self.assertEqual(s.first, 4)
+        self.assertEqual(f.rate.color[2], 0.97)
+        self.assertEqual(s.pair[2].rate.color[2], self.c.addon.Graphite.mint[2])
+        click(f.choose)
+        click(s.dropdown.choices[1])
+        self.assertNotEqual(s.first,s.second)
+
+    def test_remove_unused_only_and_preserve_ids(self):
+        self.enter()
+        s = self.open()
+        click(s.tabs["Manage farms"])
+        m = s.manage
+        self.create(m,"Unused")
+        self.create(m,"Route")
+        click(m.rows[2].delete)
+        click(m.keep)
+        self.assertEqual(m.rows[2].id,1)
+        click(m.rows[3].use)
+        click(self.p.play)
+        click(m.rows[3].delete)
+        self.assertFalse(m.confirm.shown)
+        self.finish()
+        self.assertFalse(m.rows[3].delete.shown)
+        click(m.rows[2].delete)
+        click(m.remove)
+        self.assertEqual(m.rows[2].id,2)
+        self.assertFalse(m.rows[3].shown)
+        self.login(history=plain_data(self.g.LootFlowHistoryDB))
+        self.assertIn("Route",self.open().list[1].name)
+
     def open(self):
         self.g.SlashCmdList.LOOTFLOW("farms")
         return self.ctrl.dashboard.farms

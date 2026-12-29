@@ -82,6 +82,10 @@ Hover a row in **Loot** for the game tooltip. New drops keep their item referenc
 
 **Manage farms** lists the current location and locations in history or saved profiles. Each location has an automatic farm. Add custom profiles to separate activities at the same location. Set a default for future sessions or click the location on the active tracker to cycle profiles for that session. Renaming a custom farm updates its label across history. Only farms with completed results appear in rankings.
 
+For example, while in Felwood, open `/lf farms` and choose **Manage farms → Felwood → + New farm**. Enter **Herbalism** and click **Create farm**. Start a session there and click the tracker location to cycle to Herbalism, or set it as the default before starting. Profiles are location-specific. You can delete an unused custom profile after confirmation. Deleting a default restores the automatic farm.
+
+Click a numeric column heading to sort Rankings and click again to reverse the order. In Compare, click a farm name to choose from the list. Mint highlights the higher result on each comparable earnings row.
+
 History pauses with a warning at 2,000 sessions or 50,000 combined loot batches, runs and expense entries. Existing results stay intact. Back up saved variables before returning to an older build without history support.
 
 Hourly slots follow the current or most recent dungeon. Daily slots cover this character's observed entries over 24 hours. Earlier entries and missed resets can affect counts. Nearby deaths can contribute to kills. Some group or localized loot messages may be missed, and disenchant output detection is approximate.

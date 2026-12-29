@@ -18,6 +18,36 @@ local function signed(n)
     return (n>0 and "+" or "")..money(n)
 end
 
+local function scrollbar(f,x,y,h)
+    local track = ui.rect(f,x,y,3,h,ui.line,"BORDER")
+    local thumb = ui.rect(f,x,y,3,h,mint,"ARTWORK")
+    return function(offset,n,visible)
+        track:SetShown(n>visible)
+        thumb:SetShown(n>visible)
+        if n>visible then
+            local size = math.max(16,h*visible/n)
+            ui.place(thumb,f,x,y+(h-size)*offset/(n-visible),3,size)
+        end
+    end
+end
+
+function Farms:Sort(key)
+    local first,second = self.list[self.first],self.list[self.second]
+    if key then self.ascending,self.sort = self.sort == key and not self.ascending,key end
+    addon.SortFarms(self.list,self.sort,self.ascending)
+    for i,g in ipairs(self.list) do
+        if g == first then self.first = i elseif g == second then self.second = i end
+    end
+    for field,b in pairs(self.headers) do
+        local active = field == self.sort
+        b.caption:SetTextColor(unpack(active and mint or muted))
+        b.arrow:SetShown(active)
+        b.arrow:SetRotation(self.ascending and math.pi or 0)
+    end
+    self.offset = 0
+    if key then self:Rank() end
+end
+
 local function impact(field,g)
     local parts = {}
     for _,item in ipairs(g.changes) do
@@ -32,6 +62,7 @@ end
 function Farms:Rank()
     local n = #self.list
     self.offset = clamp(self.offset,n,#self.rows)
+    self.scroll(self.offset,n,#self.rows)
     for i,b in ipairs(self.rows) do
         local index = i+self.offset
         local g = self.list[index]
@@ -46,7 +77,7 @@ function Farms:Rank()
             ui.fit(b.rate,15,money(g.rate))
             ui.fit(b.today,15,money(g.today)..(g.partial and " *" or ""))
             b.delta:SetTextColor(unpack(g.delta < 0 and loss or g.delta > 0 and mint or muted))
-            ui.fit(b.delta,14,g.rate and g.profit > 0 and string.format("%+.1f%%",100*g.delta/g.profit) or "—")
+            ui.fit(b.delta,14,g.change and string.format("%+.1f%%",g.change) or "—")
         end
     end
     self.count:SetText(n == 0 and "" or (self.offset+1).."–"..math.min(n,self.offset+#self.rows).." / "..n)
@@ -56,6 +87,7 @@ function Farms:Rank()
     if g then
         ui.fit(self.detail.name,16,g.name)
         ui.fit(self.detail.change,14,"Net change   "..signed(g.delta))
+        self.detail.change:SetTextColor(unpack(g.delta < 0 and loss or mint))
         impact(self.detail.items,g)
     end
 end
@@ -63,9 +95,15 @@ end
 local function makeRank(s)
     local f = card(s.frame,0,45,838,330)
     s.rank = f
-    for _,h in ipairs({{"Farm",42,280},{"Time",329,103},{"Recorded / h",448,125},
-        {"Today / h",588,125},{"Change",728,93}}) do
-        label(f,h[2],4,h[3],28,12,h[1],muted,h[1]=="Farm" and "LEFT" or "RIGHT",true)
+    s.headers,s.sort,s.ascending = {},"rate",false
+    s.scroll = scrollbar(f,832,36,286)
+    label(f,42,4,270,28,12,"Farm",muted,nil,true)
+    for _,h in ipairs({{"Time",329,103,"seconds"},{"Recorded / h",448,125,"rate"},
+        {"Today / h",588,125,"today"},{"Change",728,93,"change"}}) do
+        local b = ui.button(f,h[2],4,h[3],28,h[1],function() s:Sort(h[4]) end)
+        b.caption:SetJustifyH("RIGHT")
+        b.arrow = ui.icon(b,"down",2,7,14,mint)
+        s.headers[h[4]] = b
     end
     s.empty = label(f,15,125,808,60,15,"No farms in this selection. Try another period or clear filters.",muted,"CENTER")
     local function scroll(step)
@@ -99,30 +137,91 @@ local function makeRank(s)
     h.compare = action(h,698,9,123,"Compare  ›",function() s:Show("Compare") end,"primary")
 end
 
+local function winner(field,a,b)
+    field:SetTextColor(unpack(a and b and a>b and mint or white))
+end
+
+local function metrics(g)
+    return {g.today,g.profit,g.profit+g.delta,-g.costs,g.runs>0 and g.profit/g.runs or nil}
+end
+
 function Farms:Compare()
+    self.dropdown:Hide()
     local ok = #self.list >= 2
     self.compareEmpty:SetShown(not ok)
     for i,f in ipairs(self.pair) do
         f:SetShown(ok)
         if ok then
             local g = self.list[i == 1 and self.first or self.second]
+            local other = self.list[i == 1 and self.second or self.first]
             ui.fit(f.name,17,g.name)
             ui.fit(f.meta,13,g.kind.."   ·   "..g.count..(g.count == 1 and " session" or " sessions")..
                 "   ·   "..addon.PanelClock(g.seconds))
             ui.fit(f.rate,25,money(g.rate))
-            local values = {money(g.today)..(g.partial and " *" or ""),money(g.profit),
-                money(g.profit+g.delta),money(-g.costs),g.runs>0 and money(g.profit/g.runs) or "—"}
-            for j,text in ipairs(values) do
+            winner(f.rate,g.rate,other.rate)
+            local values,against = metrics(g),metrics(other)
+            for j=1,5 do
                 f.values[j]:SetShown(j ~= 5 or g.runs>0)
                 f.titles[j]:SetShown(j ~= 5 or g.runs>0)
-                ui.fit(f.values[j],15,text)
+                ui.fit(f.values[j],15,money(values[j])..(j==1 and g.partial and " *" or ""))
+                winner(f.values[j],j~=4 and values[j],against[j])
             end
             impact(f.items,g)
         end
     end
 end
 
+local function picker(s)
+    local layer = ui.place(CreateFrame("Button",nil,s.frame),s.frame,-158,-105,1016,636)
+    layer:SetFrameStrata("FULLSCREEN_DIALOG")
+    layer:SetScript("OnClick",function() layer:Hide() end)
+    layer:Hide()
+    s.dropdown = layer
+    local menu = card(layer,0,0,315,1)
+    local scroll = scrollbar(menu,309,3,240)
+    local choices = {}
+    local function fill()
+        local n = #s.list
+        layer.offset = clamp(layer.offset,n,8)
+        scroll(layer.offset,n,8)
+        for i,b in ipairs(choices) do
+            b.index = i+layer.offset
+            local g = s.list[b.index]
+            b:SetShown(g ~= nil)
+            if g then
+                ui.fit(b.caption,13,g.name)
+                b:Select(s[layer.key] == b.index)
+            end
+        end
+    end
+    local function move(step)
+        layer.offset = layer.offset+step
+        fill()
+    end
+    for i=1,8 do
+        local b = tab(menu,3,3+(i-1)*30,304,30,"",function(owner)
+            local key = layer.key
+            local other = key=="first" and "second" or "first"
+            if owner.index == s[other] then s[other] = s[key] end
+            s[key] = owner.index
+            s:Compare()
+        end)
+        wheel(b,move)
+        choices[i] = b
+    end
+    layer.choices = choices
+    return function(key,button)
+        layer.key,layer.offset = key,s[key]-1
+        menu:ClearAllPoints()
+        menu:SetPoint("TOPLEFT",button,"BOTTOMLEFT",0,-3)
+        menu:SetSize(315,6+30*math.min(#s.list,8))
+        fill()
+        layer:Show()
+    end
+end
+
 local function makeCompare(s)
+    local open = picker(s)
     s.compareEmpty = label(s.frame,0,185,838,54,15,"Include at least two farms to compare. Try clearing filters.",muted,"CENTER")
     for i,key in ipairs({"first","second"}) do
         local f = card(s.frame,(i-1)*425,45,413,428)
@@ -138,7 +237,9 @@ local function makeCompare(s)
         end
         f.prev = action(f,13,12,32,"<",function() step(-1) end)
         f.next = action(f,368,12,32,">",function() step(1) end)
-        f.name = label(f,49,10,315,34,17,"",white,"CENTER",true)
+        f.choose = ui.action(ui.button(f,49,12,315,30,"",function(owner) open(key,owner) end),"filter")
+        f.choose.arrow = ui.icon(f.choose,"down",292,8,14,muted)
+        f.name = label(f.choose,8,0,278,30,17,"",white,"CENTER",true)
         f.meta = label(f,14,48,385,24,13,"",muted,"CENTER")
         ui.rect(f,15,81,383,73,ui.surface)
         label(f,21,86,371,22,12,"RECORDED GOLD / H",mint,"CENTER",true)
@@ -158,6 +259,8 @@ end
 function Farms:Edit(id)
     local m,db = self.manage,self.d.db
     m.input:ClearFocus()
+    m.pending = nil
+    m.confirm:Hide()
     m.editing = id
     m.editor:SetShown(id ~= nil)
     m.hint:SetText("Changing the default leaves current and completed sessions alone.")
@@ -166,6 +269,11 @@ function Farms:Edit(id)
         m.save.caption:SetText(id == 0 and "Create farm" or "Save name")
         if m.input.SetFocus then m.input:SetFocus() end
     end
+end
+
+local function activeProfile(d)
+    local s = d.controller.session
+    if d.db == d.controller.history.db and s and s.state ~= "stopped" then return s.profile end
 end
 
 function Farms:Manage()
@@ -188,6 +296,7 @@ function Farms:Manage()
         for i,name in ipairs(places) do if name == current then m.offset = i-1 end end
     end
     m.offset = clamp(m.offset,#places,#m.locations)
+    m.scroll(m.offset,#places,#m.locations)
     m.page:SetText((m.offset+1).."–"..math.min(#places,m.offset+#m.locations).." / "..#places)
     for i,b in ipairs(m.locations) do
         b.place = places[i+m.offset]
@@ -200,6 +309,7 @@ function Farms:Manage()
     ui.fit(m.title,18,m.place)
     local ids,default = addon.FarmChoices(db,m.place)
     m.start = clamp(m.start,#ids,#m.rows)
+    m.profiles(m.start,#ids,#m.rows)
     m.info:SetText("All characters   ·   Profiles "..(m.start+1).."–"..math.min(#ids,m.start+#m.rows).." / "..#ids..
         "   ·   Independent of filters")
     for i,b in ipairs(m.rows) do
@@ -212,6 +322,7 @@ function Farms:Manage()
             ui.fit(b.name,15,custom and db.profiles[id].name or m.place)
             b.meta:SetText((custom and "Custom" or "Automatic").."    ·    "..n..(n==1 and " session" or " sessions"))
             b.rename:SetShown(custom)
+            b.delete:SetShown(custom and n == 0 and activeProfile(self.d) ~= id)
             b.use:SetShown(id ~= default)
             b.default:SetShown(id == default)
         end
@@ -225,6 +336,8 @@ local function makeManage(s)
     local m = card(root,264,0,574,468)
     m.root,m.offset,m.start,m.locations,m.rows = root,0,0,{},{}
     s.manage = m
+    m.scroll = scrollbar(nav,245,47,407)
+    m.profiles = scrollbar(m,565,73,209)
     label(nav,16,8,110,34,16,"Locations",white,nil,true)
     m.page = label(nav,124,8,112,34,12,"",muted,"RIGHT")
     local function scroll(step)
@@ -252,17 +365,39 @@ local function makeManage(s)
     for i=1,4 do
         local b = card(m,14,73+(i-1)*53,546,50)
         ui.rect(b,0,0,546,50,ui.surface,"BORDER")
-        b.name = label(b,11,3,287,24,15,"",white,nil,true)
-        b.meta = label(b,11,26,287,20,12,"",muted)
-        b.default = label(b,302,9,119,30,13,"Default",mint,"CENTER")
-        b.use = action(b,302,9,119,"Set default",function()
+        b.name = label(b,11,3,222,24,15,"",white,nil,true)
+        b.meta = label(b,11,26,222,20,12,"",muted)
+        b.default = label(b,242,9,108,30,13,"Default",mint,"CENTER")
+        b.use = action(b,242,9,108,"Set default",function()
+            s:Edit()
             addon.SetDefaultFarm(s.d.db,m.place,b.id)
             s:Manage()
         end)
-        b.rename = action(b,432,9,103,"Rename",function() s:Edit(b.id) end)
+        b.rename = action(b,360,9,87,"Rename",function() s:Edit(b.id) end)
+        b.delete = action(b,457,9,78,"Delete",function()
+            s:Edit()
+            if not addon.UnusedFarm(s.d.db,b.id,activeProfile(s.d)) then return end
+            m.pending = b.id
+            local p = s.d.db.profiles[b.id]
+            ui.fit(m.question,14,"Delete "..p.name.."?")
+            if p.default then m.hint:SetText("The automatic farm will become the default.") end
+            m.confirm:Show()
+        end,"destructive")
         wheel(b,more)
         m.rows[i] = b
     end
+    local confirm = ui.place(CreateFrame("Frame",nil,m),m,14,296,546,34)
+    m.confirm = confirm
+    m.question = label(confirm,4,0,303,32,14,"",white)
+    m.remove = action(confirm,311,1,118,"Confirm delete",function()
+        if m.pending and m.db == s.d.db and s.d.inFarms and s.d.frame:IsShown() then
+            addon.DeleteFarm(s.d.db,m.pending,activeProfile(s.d))
+            s:Edit()
+            s:Manage()
+            s.d.controller.panel:Refresh()
+        end
+    end,"destructive")
+    m.keep = action(confirm,440,1,106,"Cancel",function() s:Edit() end)
     local e = ui.place(CreateFrame("Frame",nil,m),m,14,296,546,34)
     m.editor = e
     m:Hide()
@@ -300,6 +435,7 @@ local function makeManage(s)
 end
 
 function Farms:Show(page)
+    self.dropdown:Hide()
     self.page = page
     self:Edit()
     local manage = page == "Manage farms"
@@ -333,6 +469,8 @@ function Farms:Refresh()
     end
     self.list = addon.FarmReport(d.view.current.rows,d.controller,self.kind)
     self.first,self.second,self.offset = 1,2,0
+    self:Sort()
+    self.first,self.second = 1,2
     self:Show(self.page)
 end
 

@@ -24,6 +24,22 @@ function addon.SetDefaultFarm(db,place,id)
     for i=2,#ids do db.profiles[ids[i]].default = ids[i] == id end
 end
 
+function addon.UnusedFarm(db,id,active)
+    local p = db.profiles and db.profiles[id]
+    if not p or p.deleted or id == active then return false end
+    for _,r in ipairs(db.sessions) do
+        if r.profile == id then return false end
+    end
+    return true
+end
+
+function addon.DeleteFarm(db,id,active)
+    if not addon.UnusedFarm(db,id,active) then return false end
+    -- Other characters may have saved an ID. Never reuse a removed slot.
+    db.profiles[id] = {deleted=true}
+    return true
+end
+
 function addon.SaveFarm(db,place,id,text)
     local name = text:match("^%s*(.-)%s*$")
     if name == "" or name:find("[|%c]") or name:find("·") or #name:gsub("[\128-\191]","") > 40 then
@@ -96,9 +112,19 @@ function addon.FarmReport(rows,provider,kind)
             return math.abs(a.delta) > math.abs(b.delta)
         end)
     end
-    table.sort(list,function(a,b)
-        if a.rate == b.rate then return a.key < b.key end
-        return (a.rate or -math.huge) > (b.rate or -math.huge)
-    end)
+    for _,g in ipairs(list) do
+        if g.rate and g.profit > 0 then g.change = 100*g.delta/g.profit end
+    end
     return list
+end
+
+function addon.SortFarms(list,key,ascending)
+    table.sort(list,function(a,b)
+        local x,y = a[key],b[key]
+        if x == y then return a.key < b.key end
+        if x == nil then return false end
+        if y == nil then return true end
+        if ascending then return x < y end
+        return x > y
+    end)
 end
