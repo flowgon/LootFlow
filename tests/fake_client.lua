@@ -2,7 +2,6 @@ local frames, seconds = {}, 0
 local api = { actions = {} }
 date, time = os.date, os.time
 function UnitName() return "Vale" end
-function GetRealmName() return "Test Realm" end
 
 function GetTime()
     return seconds

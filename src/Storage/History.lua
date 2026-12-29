@@ -35,8 +35,6 @@ local function validate(db)
     for i, r in ipairs(db.sessions) do
         assert(r.id == i and number(r.ended) and r.ended >= 946684800 and r.ended < 4102444800)
         if r.profile then assert(db.profiles[r.profile].place == r.farm) end
-        -- Forever can return an empty realm. Keep those older records as saved.
-        assert(type(r.realm) == "string" and #r.realm <= 512)
         for _, name in ipairs({"farm", "character"}) do
             assert(type(r[name]) == "string" and #r[name] > 0 and #r[name] <= 512)
         end
@@ -106,10 +104,10 @@ function addon.RecordHistory(c)
         local info = c.options.items[d.item]
         d.name = info and info.name
     end
-    local realm = GetRealmName()
     local r = {
         id=#rows+1, ended=GetServerTime and GetServerTime() or time(),
-        character=UnitName("player") or "Unknown", realm=realm and realm ~= "" and realm or "Unknown",
+        character=UnitName("player") or "Unknown",
+        realm="Unknown", -- Older v1 readers require a nonempty string. Forever ignores it.
         farm=farm, zone=data.zone, seconds=data.total.elapsed, coins=t.coins, kills=t.kills,
         vendor=t.vendor, market=t.market, personal=t.personal, pending=t.pending,
         costs=t.costs, deduct=c.options.expenses == true, expenses=data.costs,
