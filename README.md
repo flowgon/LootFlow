@@ -49,9 +49,11 @@ Open **Settings** from the dashboard or type `/lf settings`. Changes apply immed
 ### Consumables and expenses
 
 1. In **Settings → Expenses → Preset library**, choose **New preset** and name your supplies. Presets are shared across your account.
-2. Enter an item ID or Shift-click a bag item, then choose **Add item**. Adjust the quantity and click the swap arrows to switch between **Session** and **Each run**. Open the **Unit cost** dropdown for TSM Min Buyout, TSM Market, Auctionator, Vendor or a fixed cost. Missing quotes block the charge. Choose another source or set the unit cost yourself.
+2. Enter an item ID or Shift-click a bag item, then choose **Add item**. Adjust the quantity and click the swap arrows to switch between **Session** and **Each run**. Open **Unit cost** to compare TSM Min Buyout, Auctionator, TSM Market and Vendor prices or enter a fixed cost. **No quote** blocks the charge until a price is available or you choose another source.
 3. Use **Apply** while running. Session items are charged once and run items go to the current run. To apply to an earlier run, choose it in **Session ledger**. **Session only** skips run items. Applying the same preset again only adds missing charges.
 4. Optionally assign the preset to a farm and turn on **Charge automatically**. One preset can run automatically per farm. Starting a session books session supplies and the first run's supplies if inside. New runs book only their own supplies. Pauses, profile switches and empty timer restarts never backfill charges.
+
+Search farms by name or location. Long farm, preset and run lists support search, the mouse wheel and a draggable scrollbar. **Unassigned** and **Session only** stay at the top of their lists.
 
 Right-click **GOLD / H** on the Panel or open **Setup → Session → Expense ledger** from the tracker. Correct quantities, remove entries or add a manual cost to a run or the session. Recorded unit costs stay fixed when prices or presets change. These are planned costs. LootFlow does not detect consumption.
 

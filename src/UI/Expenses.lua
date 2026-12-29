@@ -76,6 +76,9 @@ function View:Close()
     self.modal:Hide()
     self.name:ClearFocus()
     self.item:ClearFocus()
+    self.search:ClearFocus()
+    self.scroll:SetScript("OnUpdate",nil)
+    self.priceRow,self.choices,self.matches = nil,nil,nil
     self.waiting,self.confirm,self.pick = nil,nil,nil
 end
 
@@ -87,18 +90,63 @@ function View:ShowPage(page)
     self:Refresh()
 end
 
-function View:Choices()
-    self.start = clamp(self.start,#self.choices,#self.buttons)
+local rowHeight = 35
+
+function View:Pick(index)
+    local choose = self.pick
+    if not choose or not index then return end
+    self:Close()
+    choose(index)
+end
+
+function View:Choices(offset)
+    local n,limit = #self.matches,self.limit
+    self.start = clamp(offset,n,limit)
     for i,b in ipairs(self.buttons) do
-        local k = i+self.start
-        b:SetShown(self.choices[k]~=nil)
-        if self.choices[k] then
-            b:Select(k==self.selected)
+        local k = i<=self.pinned and 1 or self.matches[i-self.pinned+self.start]
+        b.index = k
+        b:SetShown(k~=nil)
+        if k then
+            local active = k==self.selected
+            b:Select(active)
+            b.check:SetShown(active)
             ui.fit(b.caption,13,self.choices[k])
+            if self.priceRow then
+                local key = E.sources[k]
+                local cost = E.Quote(self.c,{item=self.priceRow.item,source=key,fixed=self.priceRow.fixed})
+                local text = cost and money(cost) or "No quote"
+                if key=="fixed" then text = (cost and text or "Set cost").."  ›" end
+                b.price:SetTextColor(unpack(active and mint or muted))
+                ui.fit(b.price,13,text)
+            end
         end
     end
-    enable(self.prev,self.start>0)
-    enable(self.next,self.start+#self.buttons<#self.choices)
+    self.noMatches:SetShown(n==0 and self.searchable)
+    self.scroll:SetShown(n>limit)
+    self.range:SetShown(n>limit)
+    if n>limit then
+        local height = limit*rowHeight-1
+        local thumb = math.max(18,height*limit/n)
+        self.travel = height-thumb
+        place(self.thumb,self.scroll,5,self.travel*self.start/(n-limit),3,thumb)
+        self.range:SetText((self.start+1).."–"..(self.start+limit).." / "..n)
+    end
+end
+
+function View:FilterChoices()
+    local query = self.search:GetText():lower():match("^%s*(.-)%s*$")
+    self.searchHint:SetShown(self.search:GetText()=="")
+    self.clearSearch:SetShown(self.search:GetText()~="")
+    self.matches = {}
+    -- Keep original indexes when filtering so a click always targets the
+    -- displayed farm, preset or run. The first fixed row stays out of search.
+    for k=1+self.pinned,#self.choices do
+        if self.choices[k]:lower():find(query,1,true) then
+            self.matches[#self.matches+1] = k
+        end
+    end
+    local center = (self.selected or 1)-self.pinned-math.ceil(self.limit/2)
+    self:Choices(query=="" and center or 0)
 end
 
 function View:Prompt(title,kind,fn,value)
@@ -117,12 +165,108 @@ function View:Prompt(title,kind,fn,value)
     elseif kind=="name" then self.name:SetText(value or "") self.name:SetFocus() end
 end
 
-function View:Choose(title,choices,selected,fn)
+function View:Choose(kind,title,choices,selected,fn,priceRow)
     self:Prompt(title,"menu")
-    self.pick,self.choices,self.selected = fn,choices,selected
-    self.start = (selected or 1)-1
+    self.search:SetText("")
+    self.pick,self.choices,self.selected,self.priceRow = fn,choices,selected,priceRow
+    self.pinned = (kind=="farms" or kind=="runs") and 1 or 0
+    self.searchable = (kind=="farms" and #choices>1) or #choices>#self.buttons
+    local rows = math.min(#choices,#self.buttons)
+    self.limit = rows-self.pinned
+    local top = self.searchable and 85 or 45
+    local bottom = top+rows*rowHeight
+    local h = bottom+58
+    local m = self.menu
+    place(m,self.modal,313,math.floor((636-h)/2),390,h)
+    place(self.menuBorder,m,0,0,390,h)
+    place(self.menuLine,m,13,bottom+4,364,1)
+    place(self.cancelMenu,m,276,bottom+15,101,30)
+    place(self.range,m,17,bottom+15,220,30)
+    self.searchBox:SetShown(self.searchable)
+    self.searchHint:SetText("Search "..kind)
+    if self.searchable then self.search:SetFocus() end
     ui.fit(self.menuTitle,15,title)
-    self:Choices()
+    for i,b in ipairs(self.buttons) do
+        place(b,m,12,top+(i-1)*rowHeight,355,34)
+        place(b.caption,b,29,0,priceRow and 192 or 318,34)
+        b.price:SetShown(priceRow~=nil)
+    end
+    local first = top+self.pinned*rowHeight
+    place(self.scroll,m,367,first,13,math.max(1,self.limit*rowHeight-1))
+    place(self.rail,self.scroll,5,0,3,self.scroll:GetHeight())
+    place(self.noMatches,m,12,first,355,34)
+    self:FilterChoices()
+end
+
+local function choiceMenu(v,mask)
+    local m = box(mask,313,125,390,386)
+    m:EnableMouse(true)
+    v.menu,v.buttons = m,{}
+    v.menuBorder = ui.framed(m,0,0,390,386,ui.line,ui.surface)
+    ui.rect(m,0,0,390,2,mint,"OVERLAY")
+    v.menuTitle = label(m,16,10,360,29,15,"",mint,nil,true)
+    local field = box(m,13,43,364,32)
+    v.searchBox = field
+    ui.framed(field,0,0,364,32,mint,ui.bar)
+    ui.icon(field,"search",8,8,16,mint)
+    local search = place(CreateFrame("EditBox",nil,field),field,31,0,298,32)
+    v.search = search
+    search:SetAutoFocus(false)
+    ui.inputFont(search)
+    v.searchHint = label(field,31,0,298,32,13,"",muted)
+    v.clearSearch = ui.button(field,332,1,30,30,"",function()
+        search:SetText("")
+        search:SetFocus()
+    end)
+    ui.icon(v.clearSearch,"close",8,8,14,muted)
+    search:SetScript("OnTextChanged",function() if v.choices then v:FilterChoices() end end)
+    search:SetScript("OnEscapePressed",function() v:Close() end)
+    search:SetScript("OnEnterPressed",function()
+        if v.matches and search:GetText():find("%S") then v:Pick(v.matches[v.start+1]) end
+    end)
+    local function scroll(step)
+        if v.matches and #v.matches>v.limit then v:Choices(v.start+step) end
+    end
+    wheel(m,scroll)
+    wheel(search,scroll)
+    for i=1,8 do
+        local b = tab(m,12,45,355,34,"",function(owner) v:Pick(owner.index) end)
+        b.caption:SetJustifyH("LEFT")
+        b.check = ui.icon(b,"check",7,10,14,mint)
+        b.price = label(b,225,0,119,34,13,"",muted,"RIGHT")
+        wheel(b,scroll)
+        v.buttons[i] = b
+    end
+    v.noMatches = label(m,12,0,355,34,13,"No matches",muted,"CENTER")
+    v.menuLine = ui.rect(m,13,0,364,1,ui.line)
+    v.range = label(m,17,0,220,30,12,"",muted)
+    v.cancelMenu = button(m,276,0,101,"Cancel",function() v:Close() end)
+
+    local track = box(m,367,0,13,1)
+    v.scroll = track
+    track:EnableMouse(true)
+    wheel(track,scroll)
+    v.rail = ui.rect(track,5,0,3,1,ui.line)
+    v.thumb = ui.rect(track,5,0,3,18,mint,"ARTWORK")
+    local grab
+    local function mouseY()
+        return track:GetTop()-select(2,GetCursorPosition())/track:GetEffectiveScale()
+    end
+    local function drag()
+        local offset = (mouseY()-grab)/v.travel
+        v:Choices(math.floor(offset*(#v.matches-v.limit)+.5))
+    end
+    track:SetScript("OnMouseDown",function(_,key)
+        if key~="LeftButton" then return end
+        local within = mouseY()-v.travel*v.start/(#v.matches-v.limit)
+        local height = v.thumb:GetHeight()
+        grab = within>=0 and within<=height and within or height/2
+        drag()
+        track:SetScript("OnUpdate",drag)
+    end)
+    local function stop() track:SetScript("OnUpdate",nil) end
+    track:SetScript("OnMouseUp",stop)
+    track:SetScript("OnHide",stop)
 end
 
 local function dialogs(v,f)
@@ -153,23 +297,7 @@ local function dialogs(v,f)
     v.save = button(d,284,139,117,"Save",confirm,"primary")
     v.name:SetScript("OnEnterPressed",confirm)
     v.name:SetScript("OnEscapePressed",function() v:Close() end)
-    local m = box(mask,313,125,390,386,ui.surface)
-    m:EnableMouse(true)
-    v.menu,v.buttons = m,{}
-    ui.rect(m,0,0,390,2,mint,"BORDER")
-    v.menuTitle = label(m,16,10,360,29,15,"",mint,nil,true)
-    for i=1,8 do
-        v.buttons[i] = tab(m,12,43+35*(i-1),366,34,"",function()
-            local choose = v.pick
-            v:Close()
-            if choose then choose(v.start+i) end
-        end)
-    end
-    local function scroll(delta) v.start=v.start+delta v:Choices() end
-    v.prev = button(m,13,340,65,"<",function() scroll(-8) end)
-    v.next = button(m,84,340,65,">",function() scroll(8) end)
-    button(m,276,340,102,"Cancel",function() v:Close() end)
-    wheel(m,scroll)
+    choiceMenu(v,mask)
     mask:Hide()
 end
 
@@ -203,7 +331,7 @@ function View:Farm()
         names[i+1] = a.title
         if p.place==a.place and p.profile==a.profile then selected=i+1 end
     end
-    self:Choose("Assign to farm",names,selected,function(i)
+    self:Choose("farms","Assign to farm",names,selected,function(i)
         local a = farms[i-1] or {}
         if p.place~=a.place or p.profile~=a.profile then
             p.place,p.profile,p.auto = a.place,a.profile,nil
@@ -218,7 +346,7 @@ function View:Source(r,name)
         names[i] = addon.PriceLabels[key] or "Fixed cost per item"
         if r.source==key then selected=i end
     end
-    self:Choose("Unit cost source  ·  "..name,names,selected,function(i)
+    self:Choose("prices","Unit cost source  ·  "..name,names,selected,function(i)
         local key = E.sources[i]
         if key=="fixed" then
             self:Prompt("Fixed cost per item","money",function()
@@ -227,7 +355,7 @@ function View:Source(r,name)
                 r.fixed,r.source = n,key
             end,r.fixed)
         else r.source=key self:Refresh() end
-    end)
+    end,r)
 end
 
 function View:Add()
@@ -252,6 +380,7 @@ function View:ItemReady(id,success)
         self.waiting=nil
         if success then self:Add() else ui.fit(self.feedback,12,"Item not found.") end
     elseif success and self.missing and self.missing[id] then self:Refresh() end
+    if success and self.priceRow and self.priceRow.item==id then self:Choices(0) end
 end
 
 function View:Manual(row)
@@ -499,7 +628,7 @@ function View:Refresh(message)
         ui.fit(self.zone,14,s and (s.profilePlace or s.farm) or "No session")
     end
     self:Rows()
-    local target = ledger and self.run or run
+    local target = self.run
     local caption = target and "Apply · Run "..target or "Apply · Session"
     self.apply.caption:SetText(caption)
     enable(self.apply,self.running and p and #p.items>0)
@@ -594,12 +723,12 @@ local function ledger(v,f)
             names[i]=p.name
             if p==v.preset then index=i end
         end
-        v:Choose("Choose preset",names,index,function(i) v:SelectPreset(list[i]) end)
+        v:Choose("presets","Choose preset",names,index,function(i) v:SelectPreset(list[i]) end)
     end))
     v.scope = selector(button(tools,259,29,159,"",function()
         local names={"Session only"}
         for i in ipairs(v.session.runs) do names[i+1]=scope(i) end
-        v:Choose("Charge to",names,(v.run or 0)+1,function(i)
+        v:Choose("runs","Charge to",names,(v.run or 0)+1,function(i)
             v.run=i>1 and i-1 or nil
             v:Refresh()
         end)
