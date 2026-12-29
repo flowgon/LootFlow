@@ -128,7 +128,7 @@ function View:Choices(offset)
         local height = limit*rowHeight-1
         local thumb = math.max(18,height*limit/n)
         self.travel = height-thumb
-        place(self.thumb,self.scroll,5,self.travel*self.start/(n-limit),3,thumb)
+        place(self.scroll.thumb,self.scroll,5,self.travel*self.start/(n-limit),3,thumb)
         self.range:SetText((self.start+1).."–"..(self.start+limit).." / "..n)
     end
 end
@@ -193,7 +193,7 @@ function View:Choose(kind,title,choices,selected,fn,priceRow)
     end
     local first = top+self.pinned*rowHeight
     place(self.scroll,m,367,first,13,math.max(1,self.limit*rowHeight-1))
-    place(self.rail,self.scroll,5,0,3,self.scroll:GetHeight())
+    place(self.scroll.rail,self.scroll,5,0,3,self.scroll:GetHeight())
     place(self.noMatches,m,12,first,355,34)
     self:FilterChoices()
 end
@@ -246,8 +246,8 @@ local function choiceMenu(v,mask)
     v.scroll = track
     track:EnableMouse(true)
     wheel(track,scroll)
-    v.rail = ui.rect(track,5,0,3,1,ui.line)
-    v.thumb = ui.rect(track,5,0,3,18,mint,"ARTWORK")
+    track.rail = ui.rect(track,5,0,3,1,ui.line)
+    track.thumb = ui.rect(track,5,0,3,18,mint,"ARTWORK")
     local grab
     local function mouseY()
         return track:GetTop()-select(2,GetCursorPosition())/track:GetEffectiveScale()
@@ -259,7 +259,7 @@ local function choiceMenu(v,mask)
     track:SetScript("OnMouseDown",function(_,key)
         if key~="LeftButton" then return end
         local within = mouseY()-v.travel*v.start/(#v.matches-v.limit)
-        local height = v.thumb:GetHeight()
+        local height = track.thumb:GetHeight()
         grab = within>=0 and within<=height and within or height/2
         drag()
         track:SetScript("OnUpdate",drag)
@@ -379,7 +379,10 @@ function View:ItemReady(id,success)
     if self.waiting==id then
         self.waiting=nil
         if success then self:Add() else ui.fit(self.feedback,12,"Item not found.") end
-    elseif success and self.missing and self.missing[id] then self:Refresh() end
+    elseif success and self.missing and self.missing[id] then self:Refresh()
+    elseif success and self.page=="Ledger" and self.pendingItems and self.pendingItems[id] then
+        self:PreviewCharges()
+    end
     if success and self.priceRow and self.priceRow.item==id then self:Choices(0) end
 end
 
@@ -396,7 +399,8 @@ end
 
 function View:Apply()
     local n,reason = E.Apply(self.c,self.session,self.preset,self.run)
-    if n and n>0 then self:ShowPage("Ledger") end
+    if n and n>0 then self:ShowPage("Ledger")
+    elseif self.page=="Ledger" then self:PreviewCharges() end
     ui.fit(self.feedback,12,reason or ("Added "..money(n).." to this session."))
 end
 
@@ -428,7 +432,7 @@ local function buildRows(v,parent)
     local f = box(parent,0,85,602,257)
     v.list=f
     wheel(f,scroll)
-    label(f,11,0,164,25,12,"Item",muted)
+    v.itemTitle = label(f,11,0,164,25,12,"Item",muted)
     label(f,177,0,87,25,12,"Quantity",muted,"CENTER")
     v.freqTitle = label(f,269,0,89,25,12,"Frequency",muted,"CENTER")
     label(f,365,0,113,25,12,"Unit cost",muted,"CENTER")
@@ -473,8 +477,8 @@ local function buildRows(v,parent)
         end,"destructive")
         v.rows[i] = b
     end
-    v.track = ui.rect(f,598,26,3,228,ui.line)
-    v.thumb = ui.rect(f,598,26,3,228,mint,"ARTWORK")
+    f.rail = ui.rect(f,598,26,3,228,ui.line)
+    f.thumb = ui.rect(f,598,26,3,228,mint,"ARTWORK")
 end
 
 function View:Rows()
@@ -482,12 +486,13 @@ function View:Rows()
     local entries = ledger and E.Rows(self.session) or self.preset and self.preset.items or {}
     local n,size = #entries,#self.rows
     self.offset=clamp(self.offset,n,size)
-    self.track:SetShown(n>size)
-    self.thumb:SetShown(n>size)
+    self.list.rail:SetShown(n>size)
+    self.list.thumb:SetShown(n>size)
     if n>size then
         local h = math.max(12,228*size/n)
-        place(self.thumb,self.list,598,26+(228-h)*self.offset/(n-size),3,h)
+        place(self.list.thumb,self.list,598,26+(228-h)*self.offset/(n-size),3,h)
     end
+    self.itemTitle:SetText(ledger and "Recorded charges" or "Item")
     self.freqTitle:SetText(ledger and "Charged to" or "Frequency")
     self.empty:SetShown(n==0)
     self.empty:SetText(ledger and "No costs recorded yet." or "Add an item below to set its cost and frequency.")
@@ -539,6 +544,30 @@ function View:Rows()
     end
 end
 
+function View:PreviewCharges()
+    local p,preview = self.preset,self.preview
+    self.pendingItems,preview.lines = {},{}
+    local amount,reason,entries,missing
+    if not p then reason = "Create a preset in the library."
+    elseif #p.items==0 then reason = "This preset has no items."
+    elseif not self.running then reason = "Start or resume a session to add charges."
+    else
+        amount,reason,entries,missing = E.Plan(self.c,self.session,p,self.run)
+    end
+    if missing then self.pendingItems[missing]=true end
+    local names = {}
+    for i,e in ipairs(entries or {}) do
+        local info = self.c:Metadata(e.item)
+        if not info or not info.name then self.pendingItems[e.item]=true end
+        local name = e.qty.."× "..(info and info.name or "Item "..e.item)
+        preview.lines[i] = {name=name.."  ·  "..scope(e.run),cost=money(e.value)}
+        if i<=2 then names[i]=name end
+    end
+    if #preview.lines>2 then names[3]="+"..(#preview.lines-2).." more" end
+    ui.fit(preview.items,12,reason or table.concat(names,"   ·   "))
+    ui.fit(preview.total,13,amount and money(amount) or "—")
+end
+
 function View:Totals()
     local c,s = self.c,self.session
     local t = s and addon.Totals(s.total,c.options.expenses,false) or {}
@@ -578,6 +607,7 @@ function View:Refresh(message)
     self.noSelection:SetShown(not ledger and not self.preset)
     self.form:SetShown(not ledger)
     self.tools:SetShown(ledger)
+    place(self.list,self.details,0,ledger and 122 or 85,602,257)
     self.newItem:SetShown(not ledger)
     self:Totals()
     local p = self.preset
@@ -626,13 +656,14 @@ function View:Refresh(message)
         enable(self.scope,s and #s.runs>0)
         enable(self.manual,self.running)
         ui.fit(self.zone,14,s and (s.profilePlace or s.farm) or "No session")
+        self:PreviewCharges()
     end
     self:Rows()
     local target = self.run
     local caption = target and "Apply · Run "..target or "Apply · Session"
     self.apply.caption:SetText(caption)
     enable(self.apply,self.running and p and #p.items>0)
-    local help = ledger and "Apply adds missing charges only. Corrections affect this session only."
+    local help = ledger and "Hover over To add for details. Apply checks prices again."
         or "Click frequency to switch timing or unit cost to choose a price source."
     if not self.running then
         help = ledger and "Start or resume a session to record expenses."
@@ -713,9 +744,9 @@ local function ledger(v,f)
         if i==3 then v.netLabel=title end
         v.stats[i] = label(panel,14,y+23,165,32,18,"",nil,nil,true)
     end
-    local tools = box(v.details,0,0,602,83)
+    local tools = box(v.details,0,0,602,119)
     v.tools=tools
-    label(tools,2,1,245,24,12,"Preset",muted)
+    label(tools,2,1,245,24,12,"Preset to apply",muted)
     label(tools,261,1,158,24,12,"Run items & manual costs",muted)
     v.choose = selector(button(tools,1,29,249,"",function()
         local list,names,index = v.c.expenseDB.presets,{}
@@ -734,7 +765,22 @@ local function ledger(v,f)
         end)
     end))
     v.manual = button(tools,429,29,170,"+ Manual cost",function() v:Manual() end)
-    ui.rect(tools,0,76,600,1,ui.line)
+    local preview = box(tools,1,70,599,40,ui.surface)
+    v.preview=preview
+    ui.rect(preview,0,0,2,40,mint,"BORDER")
+    label(preview,11,0,59,40,12,"TO ADD",mint,nil,true)
+    preview.items = label(preview,73,0,408,40,12,"")
+    preview.total = label(preview,485,0,103,40,13,"",mint,"RIGHT",true)
+    preview:EnableMouse(true)
+    preview:SetScript("OnEnter",function(b)
+        if #b.lines==0 then return end
+        GameTooltip:SetOwner(b,"ANCHOR_LEFT")
+        GameTooltip:SetText("To add  ·  "..v.preset.name)
+        for _,line in ipairs(b.lines) do GameTooltip:AddDoubleLine(line.name,line.cost) end
+        GameTooltip:Show()
+    end)
+    preview:SetScript("OnLeave",ui.closeItem)
+    preview:SetScript("OnHide",ui.closeItem)
 end
 
 function addon.NewExpenseView(settings,f)

@@ -664,6 +664,19 @@ function Settings:SelectTab(name)
     self:Refresh()
 end
 
+local function headerTab(f,x,name,fn)
+    local b = ui.action(ui.button(f,x,9,184,34,name,fn),"filter")
+    local tint = rect(b,1,1,182,32,{mint[1],mint[2],mint[3],.15},"ARTWORK")
+    b.underline = rect(b,0,32,184,2,mint,"OVERLAY")
+    function b:Select(active)
+        self:SetOpen(active)
+        tint:SetShown(active)
+        self.underline:SetShown(active)
+        self.caption:SetTextColor(unpack(active and mint or muted))
+    end
+    return b
+end
+
 function addon.NewSettings(d)
     local f = frame(d.frame,0,0,1016,636)
     f:Hide()
@@ -671,7 +684,7 @@ function addon.NewSettings(d)
     label(f,292,64,697,31,13,"Settings apply immediately. Sample loot and costs stay separate from your session.",muted)
     local builders = {Tracking=tracking,Appearance=appearance,Pricing=pricing,Expenses=expenses}
     for i,name in ipairs({"Tracking","Appearance","Pricing","Expenses"}) do
-        s.tabs[name] = tab(f,158+(i-1)*195,9,184,34,name,function()
+        s.tabs[name] = headerTab(f,158+(i-1)*195,name,function()
             s:SelectTab(name)
         end)
         local wide = name=="Pricing" or name=="Expenses"

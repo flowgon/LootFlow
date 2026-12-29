@@ -163,9 +163,9 @@ local function update(c,enable)
     c.panel:Refresh()
 end
 
--- Stage all eligible lines before writing any. Reapplying fills missing lines
--- only. Previously booked costs retain their price, quantity and run.
-function E.Apply(c,s,p,run,automatic)
+-- The ledger previews the same missing lines that Apply will price again
+-- before committing. Selecting a preset never changes booked charges.
+function E.Plan(c,s,p,run,automatic)
     if not writable(c,s) or not p then return nil,"Start or resume a session first." end
     if run and not s.runs[run] then return nil,"Select an existing run." end
     local charged,any,entries,amount = {},{},{},0
@@ -183,16 +183,22 @@ function E.Apply(c,s,p,run,automatic)
             local unit = E.Quote(c,r)
             if not unit then
                 local info = c:Metadata(r.item)
-                return nil,"No quote for "..(info and info.name or "item "..r.item)..". Nothing added."
+                return nil,"No quote for "..(info and info.name or "item "..r.item)..". Nothing added.",nil,r.item
             end
             local id = table.concat({"supply",p.id,r.item,scope or 0,r.source,unit,p.name},":")
             local value = unit*r.qty
             amount = amount+value
-            entries[#entries+1] = {id=id,value=value,run=scope}
+            entries[#entries+1] = {id=id,value=value,run=scope,item=r.item,qty=r.qty}
         end
     end
     if #entries==0 then return 0,"No new charges for this scope." end
     if not addon.ValidMoney(s.total.costs+amount) then return nil,"Expense limit reached." end
+    return amount,nil,entries
+end
+
+function E.Apply(c,s,p,run,automatic)
+    local amount,reason,entries = E.Plan(c,s,p,run,automatic)
+    if not entries then return amount,reason end
     for _,e in ipairs(entries) do s:SetExpense(e.id,e.value,e.run) end
     update(c,not automatic)
     return amount

@@ -10,6 +10,22 @@ class Overview(ClientFixture, unittest.TestCase):
         self.g.SlashCmdList.LOOTFLOW("settings")
         return self.ctrl.dashboard.preferences
 
+    def test_settings_header_tabs_keep_borders_and_show_selection(self):
+        s = self.settings_page()
+        for name in ("Tracking", "Appearance", "Pricing", "Expenses"):
+            click(s.tabs[name])
+            for key, tab in s.tabs.items():
+                active = key == name
+                self.assertEqual(s.pages[key].shown, active)
+                self.assertEqual(tab.underline.shown, active)
+                self.assertTrue(tab.border.shown)
+                edge = list(tab.border.color.values())
+                tab.Fire(tab, "OnEnter")
+                if not active:
+                    self.assertNotEqual(list(tab.border.color.values()), edge)
+                tab.Fire(tab, "OnLeave")
+                self.assertEqual(list(tab.border.color.values()), edge)
+
     def test_preview_uses_isolated_state(self):
         self.enter()
         click(self.p.play)
