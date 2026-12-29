@@ -36,6 +36,10 @@ local function paint(box, r, scale)
     local x,y = round(r.x),round(r.y)
     local w = r.w == 1 and 1 or math.max(min,round(r.w))
     local h = r.h == 1 and 1 or math.max(min,round(r.h))
+    -- Adjacent translucent fills must share an edge even at fractional scales.
+    if r.band then h = round(r.y + r.h) - y end
+    if r.right then x = x - 1 end
+    if r.bottom then y = y - 1 end
     anchor(box,r.parent,x/scale,y/scale,w/scale,h/scale)
     if r.inner then
         anchor(r.inner,r.parent,(x+1)/scale,(y+1)/scale,(w-2)/scale,(h-2)/scale)
@@ -87,13 +91,14 @@ local function framed(parent,x,y,w,h,border,fill,outerLayer,innerLayer)
 end
 
 -- Record original positions once so repeated width previews never accumulate rounding.
-local function responsive(frame, base)
+local function responsive(frame, base, total)
     local parts = frame.layoutParts
     frame.layoutParts = nil
     frame.reflow = function(delta)
         for widget, pos in pairs(parts) do
             local x, y, w, h = unpack(pos)
-            if w >= base - 4 then
+            -- The amount starts after a fixed label and ends before the moving divider.
+            if widget == total or w >= base - 4 then
                 w = w + delta
             elseif base == 266 then
                 if x >= 138 then x = x + delta
@@ -114,14 +119,22 @@ local function responsive(frame, base)
     end
 end
 
--- Keep the border hollow so translucent backgrounds reveal the world.
+-- Fill the full width under the one-pixel overlay, with no logical-unit inset.
+local function band(f, y, w, h, color)
+    local box = f:CreateTexture(nil, "BORDER")
+    box:SetColorTexture(unpack(color))
+    strokes[box] = {band=true}
+    return place(box, f, 0, y, w, h)
+end
+
 local function outline(f, color)
     local function side() return rect(f,0,0,1,1,color,"OVERLAY") end
     local left, right, bottom = side(), side(), side()
+    strokes[right].right, strokes[bottom].bottom = true, true
     return function(w, h)
         place(left, f, 0, 0, 1, h)
-        place(right, f, w-1, 0, 1, h)
-        place(bottom, f, 1, h-1, w-2, 1)
+        place(right, f, w, 0, 1, h)
+        place(bottom, f, 0, h, w, 1)
     end
 end
 
@@ -450,11 +463,13 @@ local function compactPanel(parent, p)
     f:SetSize(266, 136)
     c.outline = outline(f, edge)
     f.layoutParts = {}
-    c.header = rect(f, 1, 1, 264, 33, bar, "BORDER")
+    c.header = band(f, 0, 266, 34, bar)
     rect(f, 0, 0, 266, 2, mint, "OVERLAY")
-    c.body = rect(f, 1, 35, 264, 63, surface, "BORDER")
+    c.body = band(f, 34, 266, 64, surface)
+    rect(f, 0, 34, 266, 1, edge, "ARTWORK")
     rect(f, 147, 46, 1, 41, edge, "ARTWORK")
-    c.footer = rect(f, 1, 99, 264, 36, bar, "BORDER")
+    c.footer = band(f, 98, 266, 38, bar)
+    rect(f, 0, 98, 266, 1, edge, "ARTWORK")
     c.dashboardButton = addon.Graphite.dashboardButton(p, f, 3, 2, 18)
     c.clear = iconButton(f, 138, "close", "Clear finished result", function() p:Send("clear") end, 2)
     c.nextRun = nextRunButton(p, f, 138, 2)
@@ -557,12 +572,13 @@ function addon.NewPanel(parent, options, dispatch)
     p.frame, p.full = f, f
     p.compact = compactPanel(parent, p)
     p.outline = outline(f, { .28, .285, .31 })
-    p.body = rect(f, 1, 145, width - 2, 146, surface, "BORDER")
+    p.body = band(f, 145, width, 146, surface)
+    p.footerFill = band(f, 291, width, 50, bar)
     f.layoutParts = {}
-    local header = rect(f, 1, 1, 318, 42, bar, "ARTWORK")
+    local header = band(f, 0, width, 43, bar)
     rect(f, 0, 0, width, 2, mint, "OVERLAY")
-    local metrics = rect(f, 1, 44, 318, 101, { .12, .14, .15 }, "ARTWORK")
-    for _, y in ipairs({ 43, 145, 199, 253 }) do rect(f, 1, y, 318, 1, edge, "ARTWORK") end
+    local metrics = band(f, 43, width, 102, { .12, .14, .15 })
+    for _, y in ipairs({ 43, 145, 199, 253 }) do rect(f, 0, y, width, 1, edge, "ARTWORK") end
     rect(f, 219, 60, 1, 70, edge, "ARTWORK")
     local function field(key, x, y, w, size, align, color)
         p.fields[key] = label(f, x, y, w, size + 8, size, align, "", color, not color)
@@ -644,9 +660,9 @@ function addon.NewPanel(parent, options, dispatch)
     p.empty = label(p.list, 14, 0, 292, 29, 12, "LEFT", "No loot yet", muted)
     p.thumb = rect(p.list, 313, 0, 3, 10, mint)
     p.footer = CreateFrame("Frame", nil, f)
-    responsive(f, width)
+    responsive(f, width, p.fields.total)
     p.footer.layoutParts = {}
-    p.backgrounds = { header, metrics, p.body, rect(p.footer, 0, 0, 318, 49, bar) }
+    p.backgrounds = { header, metrics, p.body, p.footerFill }
     rect(p.footer, 0, 0, 318, 1, edge, "BORDER")
     p.play = button(p.footer, 13, 9, 109, 31, "", function() play(p) end)
     rect(p.play, 0, 0, 109, 31, { .165, .21, .215 })
@@ -768,7 +784,8 @@ function Panel:Refresh()
         local w = self.width or width
         self.frame:SetSize(w, 341 + height)
         self.outline(w, 341 + height)
-        self.body:SetSize(w - 2, 146 + height)
+        place(self.body, self.frame, 0, 145, w, 146 + height)
+        place(self.footerFill, self.frame, 0, 291 + height, w, 50)
         for i, row in ipairs(self.rows) do
             local y = (i-1)*rowHeight
             place(row, self.list, 0, y, w-8, rowHeight)
@@ -861,7 +878,7 @@ function ui.selectFont(key)
     return chosen and chosen.name
 end
 
-ui.outline = outline
+ui.outline, ui.band = outline, band
 ui.framed, ui.refreshPixels, ui.setScale = framed, refreshPixels, setScale
 ui.trackerFrame, ui.place, ui.fit = trackerFrame, place, fit
 ui.iconButton, ui.icon, ui.tile = iconButton, icon, tile
