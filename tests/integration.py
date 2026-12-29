@@ -84,6 +84,30 @@ class Integration(ClientFixture, unittest.TestCase):
         function GetCursorPosition() return 540, 270 end
     """
 
+    def test_chat_routes_both_registered_spellings(self):
+        # Resolve numbered slash globals instead of invoking LOOTFLOW directly.
+        commands = {}
+        for key, handler in self.g.SlashCmdList.items():
+            index = 1
+            while alias := self.g[f"SLASH_{key}{index}"]:
+                commands[alias.lower()] = handler
+                index += 1
+        for mode in ("compact", "bar", "panel"):
+            commands["/lootflow"](f" {mode} ")
+            self.assertEqual(self.p.layout.mode, mode)
+            frame = self.p.frame
+            self.assertTrue(frame.shown)
+            commands["/lf"](mode.upper())
+            self.assertTrue(frame.shown)
+            commands["/lf"]("toggle")
+            self.assertFalse(frame.shown)
+            commands["/lootflow"]("toggle")
+            self.assertTrue(frame.shown)
+        commands["/lf"]("hide")
+        self.assertFalse(self.p.frame.shown)
+        commands["/lootflow"]("")
+        self.assertTrue(self.p.frame.shown)
+
     def test_shortcut_respects_existing_commands(self):
         self.assertEqual(self.g.SLASH_LOOTFLOW2, "/lf")
         for existing in ('SLASH_OTHER1 = "/Lf"', 'hash_SlashCmdList = {["/LF"]=true}'):

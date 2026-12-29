@@ -40,6 +40,8 @@ Starting with 0.1.1, left-click the mint diamond on the minimap to show or hide 
 
 The same update adds `/lf` as a shortcut for any command below. If another addon already uses `/lf` at login, use `/lootflow`.
 
+Layout commands always show the selected layout. For example, typing `/lf compact` twice leaves Compact visible. Use `/lf toggle` to hide it and bring it back.
+
 | Command | Use it to |
 | --- | --- |
 | `/lootflow` or `/lootflow hide` | Show or hide the tracker. |
