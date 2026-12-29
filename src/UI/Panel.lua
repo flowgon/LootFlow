@@ -78,7 +78,7 @@ local function rect(parent, x, y, w, h, color, layer)
 end
 
 local function framed(parent,x,y,w,h,border,fill,outerLayer,innerLayer)
-    local box = parent:CreateTexture(nil,outerLayer or "BACKGROUND")
+    local box = parent:CreateTexture(nil,outerLayer or "BACKGROUND",nil,-1)
     local inner = parent:CreateTexture(nil,innerLayer or "BORDER")
     box:SetColorTexture(unpack(border))
     inner:SetColorTexture(unpack(fill))
@@ -151,15 +151,54 @@ local function icon(parent, name, x, y, size, color)
     return place(t, parent, x, y, size, size)
 end
 
+-- Only store a selection key. Shared fonts belong to the addon providing them.
+local fonts, activeFace = {}, nil
+local function sharedFonts()
+    if not LibStub then return end
+    local lib = LibStub:GetLibrary("LibSharedMedia-3.0",true)
+    if lib then return lib:HashTable("font") end
+end
+
+local function fontChoices()
+    local list = {{name="Barlow Semi Condensed (default)"}}
+    local function add(key,name,path)
+        if type(path)=="string" and path~="" then
+            list[#list+1] = {key=key,name=name,path=path}
+        end
+    end
+    add("game","WoW default",STANDARD_TEXT_FONT)
+    add("damage","WoW damage",DAMAGE_TEXT_FONT)
+    add("names","WoW unit names",UNIT_NAME_FONT)
+    local ok,shared = pcall(sharedFonts)
+    if ok and type(shared)=="table" then
+        local names = {}
+        for name in pairs(shared) do
+            if type(name)=="string" and name~="" then names[#names+1] = name end
+        end
+        table.sort(names,function(a,b) return a:lower()<b:lower() end)
+        for _,name in ipairs(names) do add("shared:"..name,name,shared[name]) end
+    end
+    return list
+end
+
+local function applyFace(font,size)
+    if activeFace and not font.fixedFace then
+        local ok,success = pcall(font.SetFont,font,activeFace,size,"")
+        if ok and success then return end
+    end
+    if not font:SetFont(font.face,size,"") then font:SetFont(STANDARD_TEXT_FONT,size,"") end
+end
+
 local function typography(font, size)
     -- One step for body text and labels, preserving the headline and clock.
     if size <= 16 then size = size + 1 end
-    if not font:SetFont(font.face, size, "") then font:SetFont(STANDARD_TEXT_FONT, size, "") end
+    applyFace(font,size)
 end
 
 local function label(parent, x, y, w, h, size, align, text, color, bold)
     local font = parent:CreateFontString(nil, "OVERLAY")
     font.face = bold and strong or regular
+    fonts[font] = size
     typography(font, size)
     font:SetTextColor(unpack(color or white))
     font:SetJustifyH(align or "LEFT")
@@ -762,6 +801,48 @@ function addon.DrawLoot(self)
 end
 
 local ui = addon.Graphite
+ui.fontChoices = fontChoices
+
+function ui.inputFont(box)
+    box.face = STANDARD_TEXT_FONT
+    fonts[box] = 14
+    box.editFont = true
+    applyFace(box,14)
+end
+
+local probe
+function ui.selectFont(key)
+    local chosen
+    if type(key)=="string" then
+        for _,entry in ipairs(fontChoices()) do
+            if entry.key == key then chosen = entry break end
+        end
+    end
+    if chosen then
+        if not probe then
+            probe = UIParent:CreateFontString(nil,"BACKGROUND")
+            probe:Hide()
+        end
+        local ok,success = pcall(probe.SetFont,probe,chosen.path,14,"")
+        if not ok or not success then chosen = nil end
+    end
+    local path = chosen and chosen.path
+    if activeFace ~= path then
+        activeFace = path
+        for font,size in pairs(fonts) do
+            if font.editFont then
+                applyFace(font,size)
+            elseif font.lastSize then
+                font.lastText = nil
+                fit(font,font.lastSize,font:GetText() or "")
+            else
+                typography(font,size)
+            end
+        end
+    end
+    return chosen and chosen.name
+end
+
 ui.outline = outline
 ui.framed, ui.refreshPixels, ui.setScale = framed, refreshPixels, setScale
 ui.trackerFrame, ui.place, ui.fit = trackerFrame, place, fit
@@ -831,7 +912,7 @@ function ui.option(b, centered)
     rect(b, 1, 1, w-2, h-2, idle)
     b.fill = rect(b, 1, 1, w-2, h-2, selected, "BORDER")
     local border = { .33, .36, .39 }
-    b.boxEdge,b.boxFill = framed(b,x,y,16,16,border,idle,"ARTWORK","OVERLAY")
+    b.boxEdge,b.boxFill = framed(b,x,y,16,16,border,idle,"ARTWORK","ARTWORK")
     b.check = icon(b, "check", x, y, 16, mint)
     if not centered then
         place(b.caption, b, 33, 0, w-36, h)

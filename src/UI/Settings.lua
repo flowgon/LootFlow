@@ -186,10 +186,85 @@ local function step(s,f,y,key,title,min,max,delta)
     s[key.."More"] = action(f,418,y,42,"+",function() adjust(delta) end)
 end
 
+local function fontPicker(s,f)
+    local p = s.c.panel
+    local menu = place(CreateFrame("Button",nil,f),f,-158,-105,1016,636)
+    menu:SetFrameStrata("FULLSCREEN_DIALOG")
+    menu:SetScript("OnClick",function() menu:Hide() end)
+    menu:Hide()
+    local box = frame(menu,240,149,288,260)
+    ui.framed(box,0,0,288,260,ui.line,ui.surface)
+    box:EnableMouse(true)
+    local rows,limit = {},7
+    local prev,nextPage
+    local range = label(box,56,222,176,32,12,"",muted,"CENTER")
+    local function fill(offset)
+        local count = #menu.list
+        menu.offset = math.max(0,math.min(count-limit,offset))
+        for i,b in ipairs(rows) do
+            local item = menu.list[i+menu.offset]
+            b:SetShown(item~=nil)
+            if item then
+                ui.fit(b.caption,13,item.name)
+                b:Select(item.key==p.layout.font)
+            end
+        end
+        prev:SetEnabled(menu.offset>0)
+        nextPage:SetEnabled(menu.offset+limit<count)
+        range:SetText((menu.offset+1).."–"..math.min(menu.offset+limit,count).." / "..count)
+    end
+    local function choose(key)
+        menu:Hide()
+        s.c.fontName = ui.selectFont(key)
+        p.layout.font = s.c.fontName and key or nil
+        p:Refresh()
+        s:Refresh()
+        if key and not s.c.fontName then ui.fit(s.fontButton.caption,13,"Unavailable · using Barlow") end
+    end
+    -- Keep the recovery controls legible even with a symbol font selected.
+    local function safe(text)
+        text.fixedFace = true
+        ui.fit(text,13,text:GetText())
+    end
+    for i=1,limit do
+        local b = tab(box,5,5+(i-1)*30,278,30,"",function()
+            choose(menu.list[i+menu.offset].key)
+        end)
+        safe(b.caption)
+        rows[i] = b
+    end
+    prev = action(box,6,222,44,"<",function() fill(menu.offset-limit) end)
+    nextPage = action(box,238,222,44,">",function() fill(menu.offset+limit) end)
+    safe(prev.caption)
+    safe(nextPage.caption)
+    safe(range)
+    ui.dashboard.wheel(box,function(n) fill(menu.offset+n) end)
+    safe(label(f,16,8,64,32,14,"Font"))
+    local function open()
+        menu.list = ui.fontChoices()
+        local index = 1
+        for i,item in ipairs(menu.list) do
+            if item.key==p.layout.font then index=i break end
+        end
+        fill(index-1)
+        menu:Show()
+        s.fontButton:SetOpen(true)
+    end
+    local b = ui.action(ui.button(f,82,8,288,32,"",open),"filter")
+    b.arrow = ui.icon(b,"down",263,9,14,muted)
+    place(b.caption,b,8,0,248,32)
+    safe(b.caption)
+    s.fontButton,s.fontMenu,s.fontRows = b,menu,rows
+    s.resetFont = action(f,378,8,82,"Default",function() choose(nil) end)
+    safe(s.resetFont.caption)
+    menu:SetScript("OnHide",function() b:SetOpen(false) end)
+    f:SetScript("OnHide",function() menu:Hide() end)
+end
+
 local function appearance(s,f)
     local p = s.c.panel
     s.appearanceFill = rect(f,0,0,476,503,ui.bar)
-    heading(f,10,"TRACKER LAYOUT")
+    fontPicker(s,f)
     s.layouts = {}
     for i,mode in ipairs({"panel","compact","bar"}) do
         s.layouts[mode] = tab(f,15+(i-1)*150,47,146,34,mode:gsub("^.",string.upper),function()
@@ -327,7 +402,7 @@ local function pricing(s,f)
     local input = place(CreateFrame("EditBox",nil,box),box,8,1,307,30)
     s.search = input
     input:SetAutoFocus(false)
-    input:SetFont(STANDARD_TEXT_FONT,14,"")
+    ui.inputFont(input)
     local hint = label(box,9,0,306,32,12,"Item ID or Shift-click a bag item",muted)
     input:SetScript("OnTextChanged",function()
         s.waiting = nil
@@ -409,6 +484,8 @@ function Settings:Refresh()
         b:SetAlpha(enabled and 1 or .45)
     end
     for name,b in pairs(self.layouts) do b:Select(mode==name) end
+    local fontName = self.c.fontName or (p.layout.font and "Unavailable · using Barlow" or "Barlow Semi Condensed")
+    ui.fit(self.fontButton.caption,13,fontName)
     self.visible:Select(p.frame:IsShown())
     self.list:Select(not p.closed)
     self.panelBox:SetShown(mode=="panel")

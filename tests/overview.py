@@ -48,6 +48,48 @@ class Overview(ClientFixture, unittest.TestCase):
         self.assertTrue(self.ctrl.editor.sessionPage)
         self.assertEqual(len(self.ctrl.history.db.sessions), 0)
 
+    def test_shared_font_across_views_and_reload(self):
+        provider = """
+            LibStub = {}
+            function LibStub:GetLibrary(name, silent)
+                assert(name=="LibSharedMedia-3.0" and silent)
+                return {HashTable=function(_,kind)
+                    assert(kind=="font")
+                    local fonts = {Expressway="express.ttf"}
+                    for i=1,10 do fonts["Other "..i]="other.ttf" end
+                    return fonts
+                end}
+            end
+        """
+        self.login(before_login=provider)
+        s = self.settings_page()
+        click(s.tabs.Appearance)
+        click(s.fontButton)
+        box = s.fontRows[1].parent
+        box.Fire(box, "OnMouseWheel", -1)
+        self.assertEqual(plain(s.fontRows[2].caption), "Expressway")
+        box.Fire(box, "OnMouseWheel", 1)
+        self.assertEqual(plain(s.fontRows[3].caption), "Expressway")
+        click(s.fontRows[3])
+        self.assertFalse(s.fontMenu.shown)
+        for text in (self.p.fields.rate, s.tracker.fields.zone, s.tabs.Appearance.caption, s.search):
+            self.assertEqual(text.fontPath, "express.ttf")
+        click(s.fontButton)
+        self.assertTrue(s.resetFont.caption.fontPath.endswith("Medium.ttf"))
+        click(s.fontRows[1])
+        self.assertEqual(self.p.fields.zone.fontPath, "express.ttf")
+        layout = plain_data(self.g.LootFlowLayoutDB)
+        self.login(layout=layout)
+        self.assertTrue(self.p.fields.rate.fontPath.endswith("SemiBold.ttf"))
+        self.assertEqual(self.g.LootFlowLayoutDB.font, "shared:Expressway")
+        self.login(layout=layout, before_login=provider)
+        self.assertEqual(self.p.fields.zone.fontPath, "express.ttf")
+        s = self.settings_page()
+        click(s.tabs.Appearance)
+        click(s.resetFont)
+        self.assertIsNone(self.g.LootFlowLayoutDB.font)
+        self.assertTrue(self.p.fields.rate.fontPath.endswith("SemiBold.ttf"))
+
     def test_appearance_changes_and_reload(self):
         s = self.settings_page()
         click(s.tabs.Appearance)

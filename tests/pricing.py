@@ -21,6 +21,8 @@ class Pricing(ClientFixture, unittest.TestCase):
                     for gap in (b.x-a.x, b.y-a.y, a.x+a.w-b.x-b.w, a.y+a.h-b.y-b.h):
                         self.assertAlmostEqual(gap * scale, 1)
         self.assertTrue(cells[1].vendor.check.shown)
+        self.assertEqual(cells[1].vendor.boxFill.layer, "ARTWORK")
+        self.assertEqual(cells[1].vendor.check.layer, "OVERLAY")
 
     def test_graphite_settings_follow_rules_and_navigation(self):
         self.providers()

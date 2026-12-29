@@ -406,7 +406,7 @@ local function makeManage(s)
     local box = ui.place(CreateFrame("EditBox",nil,e),e,8,0,283,32)
     m.input = box
     box:SetAutoFocus(false)
-    box:SetFont(STANDARD_TEXT_FONT,14,"")
+    ui.inputFont(box)
     m:Show()
     box:SetScript("OnHide",function() box:ClearFocus() end)
     box:SetScript("OnEscapePressed",function() s:Edit() end)

@@ -507,6 +507,7 @@ function addon.Connect()
     c.options.expenses, c.options.personal = c.pricing.expenses, c.pricing.personal
     if c.pricingLocked then notice("Unknown pricing settings. Using vendor defaults without saving changes.") end
     c.options.layout = loadLayout()
+    c.fontName = addon.Graphite.selectFont(c.options.layout.font)
     c.options.rows = c.options.layout.lootRows
     c.panel = addon.NewPanel(UIParent, c.options, function(...) c:Action(...) end)
     if c.options.layout.hidden then c.panel.frame:Hide() end

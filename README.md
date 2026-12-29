@@ -40,6 +40,7 @@ Open **Settings** from the dashboard or type `/lf settings`. Changes apply immed
 
 - **Tracking** controls dungeon entry and personal value.
 - **Appearance** controls tracker visibility, layout, scale and opacity. Change the Panel loot list height or choose Bar blocks and labels. Switch between a sample backdrop and the game behind the preview.
+- **Font** in Appearance changes LootFlow text for this character. Browse WoW fonts and fonts registered by loaded addons through LibSharedMedia. Use **Default** to restore Barlow Semi Condensed. If a provider is missing, LootFlow uses Barlow until the font is available again on login or reload.
 - **Pricing** sets sources by quality. To edit an item before farming, enter its ID, drag it from a bag or focus the field and Shift-click an item where supported. Choose **Edit item**.
 - **Expenses** lets you try a sample cost. Use **Manage expenses** during a running session for real costs.
 

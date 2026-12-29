@@ -266,7 +266,7 @@ function addon.NewLoot(d)
     local search = ui.place(CreateFrame("EditBox",nil,box),box,31,0,196,30)
     s.search = search
     search:SetAutoFocus(false)
-    search:SetFont(STANDARD_TEXT_FONT,14,"")
+    ui.inputFont(search)
     s.placeholder = label(box,31,0,196,30,13,"Search items or ID",muted)
     local function focus(active)
         s.searchBorder:SetColorTexture(unpack(active and mint or ui.line))
