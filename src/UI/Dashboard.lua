@@ -1,4 +1,4 @@
-local _, addon = ...
+local addonName, addon = ...
 local ui, clock = addon.Graphite, addon.PanelClock
 local mint, muted, line = ui.mint, ui.muted, ui.line
 local white, loss, ink = {.96,.97,.99}, {1,.54,.48}, {.072,.076,.088}
@@ -512,6 +512,10 @@ function addon.NewDashboard(c)
         f:Hide()
         addon.Unlock(c.panel)
     end)),"unlock")
+    local metadata = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+    local version = metadata and metadata(addonName, "Version")
+    local caption = version and version ~= "" and "v" .. version:gsub("^[vV]", "") or "Version unknown"
+    d.version = label(f,10,606,118,24,12,caption,muted,"CENTER")
     d.title = label(f,158,61,126,37,22,"Overview",white,nil,true)
     d.range = label(f,286,65,344,30,13,"",muted)
     d.status = label(f,635,65,235,30,12,"",muted,"RIGHT")

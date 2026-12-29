@@ -6,6 +6,20 @@ from recovery import plain_data
 
 
 class Overview(ClientFixture, unittest.TestCase):
+    def test_sidebar_uses_installed_version(self):
+        for api, version in (("C_AddOns.GetAddOnMetadata", "0.1.1-dev"), ("GetAddOnMetadata", "v1.2.3")):
+            self.login(before_login=f"""
+                C_AddOns = {{}}
+                {api} = function(name, key)
+                    assert(name == "LootFlow" and key == "Version")
+                    return "{version}"
+                end
+            """)
+            d = self.open_dashboard()
+            self.assertEqual(plain(d.version), "v" + version.lstrip("v"))
+            self.assertGreaterEqual(d.version.y, d.unlock.y + d.unlock.h)
+            self.assertLessEqual(d.version.y + d.version.h, d.frame.h)
+
     def test_dashboard_formats_large_values_without_changing_tracker(self):
         self.finish(seconds=157*3600+37*60+12, coins=172331500)
         d = self.open_dashboard()
