@@ -1,4 +1,4 @@
-"""Build LootFlow's monochrome 4x4 icon sheet. No external art or dependencies."""
+"""Build LootFlow's icon sheet and standalone minimap mark."""
 import math
 import re
 import struct
@@ -97,5 +97,18 @@ def sheet():
     return bytes(pixels)
 
 
+def minimap():
+    # Some drawers crop 5% off every edge of the entire texture.
+    mark = brilliant(56)
+    pixels = bytearray(struct.pack("<BBB9xHHBB", 0, 0, 2, 64, 64, 32, 8))
+    for y in reversed(range(64)):
+        for x in range(64):
+            alpha = mark[y-4][x-4] if 4 <= x < 60 and 4 <= y < 60 else 0
+            pixels.extend((208, 222, 148, alpha))
+    return bytes(pixels)
+
+
 if __name__ == "__main__":
-    (Path(__file__).resolve().parents[1] / "src/Media/Graphite.tga").write_bytes(sheet())
+    media = Path(__file__).resolve().parents[1] / "src/Media"
+    (media / "Graphite.tga").write_bytes(sheet())
+    (media / "Brilliant.tga").write_bytes(minimap())

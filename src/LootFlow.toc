@@ -5,7 +5,7 @@
 ## SavedVariables: LootFlowPricingDB
 ## OptionalDeps: Auctionator, TradeSkillMaster
 ## Author: flowgon
-## Version: 0.1.0
+## Version: 0.1.1-dev
 
 Core/Clock.lua
 Core/Valuation.lua
@@ -16,6 +16,7 @@ Pricing/Providers.lua
 Pricing/Rules.lua
 UI/PanelModel.lua
 UI/Panel.lua
+UI/Minimap.lua
 UI/Bar.lua
 UI/Unlock.lua
 UI/PriceEditor.lua

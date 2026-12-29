@@ -42,6 +42,7 @@ function GameTooltip:SetPoint(anchor, owner, relative, x, y)
     self.anchor, self.relative, self.y = anchor, relative, y
 end
 function Widget:GetHeight() return self.h or 1080 end
+function Widget:GetParent() return self.parent end
 function Widget:GetLeft() return self.x or 0 end
 function Widget:GetWidth() return self.w or 1920 end
 function Widget:SetScale(scale) self.scale = scale end
@@ -84,9 +85,17 @@ function Widget:SetClampedToScreen(value) self.clamped = value end
 function Widget:EnableMouse(value) self.mouse = value end
 function Widget:EnableMouseWheel(value) self.wheel = value end
 function Widget:RegisterForDrag(key) self.drag = key end
+function Widget:RegisterForClicks(...) self.clicks = {...} end
 function Widget:StartMoving() self.moving = true end
 function Widget:StopMovingOrSizing() self.moving = false end
 function Widget:SetScript(key, fn) self.scripts[key] = fn end
+function Widget:HookScript(key, fn)
+    local previous = self.scripts[key]
+    self.scripts[key] = function(...)
+        if previous then previous(...) end
+        fn(...)
+    end
+end
 function Widget:Fire(key, ...)
     if self.scripts[key] then self.scripts[key](self, ...) end
 end

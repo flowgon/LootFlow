@@ -13,7 +13,7 @@ class ClientFixture:
         self.login()
 
     def login(self, saved=None, offline=0, price=2500, pricing=None, entries=None, combat=False,
-              unavailable=None, restricted=False, layout=None):
+              unavailable=None, restricted=False, layout=None, before_login=""):
         self.c = Client(self.source)
         self.api = self.c.api
         self.g = self.c.lua.globals()
@@ -62,6 +62,7 @@ class ClientFixture:
         self.g.price = price
         self.c.start()
         self.api.unavailable = unavailable
+        self.c.lua.execute(before_login)
         self.api.emit("PLAYER_LOGIN")
         self.ctrl = self.c.addon.controller
         self.p = self.ctrl.panel
@@ -76,6 +77,143 @@ class ClientFixture:
 
 
 class Integration(ClientFixture, unittest.TestCase):
+    MAP = """
+        Minimap = CreateFrame("Frame", nil, UIParent)
+        Minimap:SetSize(140, 140)
+        Minimap:SetScale(.5)
+        function GetCursorPosition() return 540, 270 end
+    """
+
+    def test_chat_routes_both_registered_spellings(self):
+        # Resolve numbered slash globals instead of invoking LOOTFLOW directly.
+        commands = {}
+        for key, handler in self.g.SlashCmdList.items():
+            index = 1
+            while alias := self.g[f"SLASH_{key}{index}"]:
+                commands[alias.lower()] = handler
+                index += 1
+        for mode in ("compact", "bar", "panel"):
+            commands["/lootflow"](f" {mode} ")
+            self.assertEqual(self.p.layout.mode, mode)
+            frame = self.p.frame
+            self.assertTrue(frame.shown)
+            commands["/lf"](mode.upper())
+            self.assertTrue(frame.shown)
+            commands["/lf"]("toggle")
+            self.assertFalse(frame.shown)
+            commands["/lootflow"]("toggle")
+            self.assertTrue(frame.shown)
+        commands["/lf"]("hide")
+        self.assertFalse(self.p.frame.shown)
+        self.c.lua.execute("""
+            lines = {}
+            function DEFAULT_CHAT_FRAME:AddMessage(msg) table.insert(lines, msg) end
+        """)
+        commands["/lf"](" HELP ")
+        first = list(self.g.lines.values())
+        self.assertIn("/lootflow", first[0])
+        for suffix in ("", "hide", "toggle", "panel", "compact", "bar", "setup",
+                       "unlock", "home", "minimap", "help"):
+            self.assertTrue(any(("/lf " + suffix).strip() + "|r" in line for line in first))
+        self.c.lua.execute("lines = {}")
+        commands["/lootflow"]("help")
+        self.assertEqual(list(self.g.lines.values()), first)
+        self.assertFalse(self.p.frame.shown)
+        commands["/lootflow"]("")
+        self.assertTrue(self.p.frame.shown)
+
+    def test_help_preserves_active_session_and_open_tools(self):
+        self.enter()
+        click(self.p.play)
+        command = self.g.SlashCmdList.LOOTFLOW
+        command("setup")
+        command("help")
+        self.assertTrue(self.ctrl.editor.frame.shown)
+        command("unlock")
+        command("help")
+        self.assertTrue(self.p.tools.box.shown)
+        self.assertEqual(self.ctrl.session.state, "running")
+
+    def test_shortcut_respects_existing_commands(self):
+        self.assertEqual(self.g.SLASH_LOOTFLOW2, "/lf")
+        for existing in ('SLASH_OTHER1 = "/Lf"', 'hash_SlashCmdList = {["/LF"]=true}'):
+            self.login(before_login=existing)
+            self.assertIsNone(self.g.SLASH_LOOTFLOW2)
+            self.assertEqual(self.g.SLASH_LOOTFLOW1, "/lootflow")
+            self.g.SlashCmdList.LOOTFLOW("help")
+            self.assertIn("/lootflow help", self.g.DEFAULT_CHAT_FRAME.last)
+            self.g.SlashCmdList.LOOTFLOW("minimap")  # missing map is harmless
+            self.g.SlashCmdList.LOOTFLOW("hide")
+            self.assertFalse(self.p.frame.shown)
+
+    def test_minimap_clicks_and_tooltip(self):
+        self.login(before_login=self.MAP)
+        self.enter()
+        b = self.ctrl.minimap
+        self.assertEqual(b.icon.icon, r"Interface\AddOns\LootFlow\Media\Brilliant.tga")
+        self.assertEqual(b.clicks[2], "RightButtonUp")
+        b.Fire(b, "OnEnter")
+        self.assertEqual(self.g.GameTooltip.title, "LootFlow")
+        b.Fire(b, "OnClick", "LeftButton")
+        self.assertFalse(self.g.GameTooltip.visible)
+        self.assertFalse(self.p.frame.shown)
+        b.Fire(b, "OnClick", "RightButton")
+        self.assertTrue(self.ctrl.editor.frame.shown)
+        self.assertFalse(self.p.frame.shown)
+        b.Fire(b, "OnClick", "LeftButton")
+        self.assertTrue(self.p.frame.shown)
+
+    def test_drawer_owns_icon_crop_and_button_position(self):
+        self.login(before_login=self.MAP)
+        b, m = self.ctrl.minimap, self.g.Minimap
+        b.parent = self.g.UIParent
+        b.icon.SetTexCoord(b.icon, .05, .95, .05, .95)
+        b.x, b.y = 42, 18
+        b.Fire(b, "OnShow")
+        m.Fire(m, "OnSizeChanged")
+        b.Fire(b, "OnDragStart")
+        self.assertIsNone(b.scripts.OnUpdate)
+        self.assertEqual((b.x, b.y), (42, 18))
+        self.assertEqual(b.icon.coords[1], .05)
+        b.Fire(b, "OnEnter")
+        self.assertNotIn("Drag", self.g.GameTooltip.hint)
+        b.Fire(b, "OnClick", "LeftButton")
+        self.assertFalse(self.p.frame.shown)
+        b.parent = m
+        b.Fire(b, "OnShow")
+        self.assertLess(b.x, 0)
+
+    def test_minimap_drag_and_visibility_recover(self):
+        self.login(layout={"version": 1, "minimapAngle": "invalid"}, before_login=self.MAP)
+        b = self.ctrl.minimap
+        self.assertLess(b.x, 0)
+        b.Fire(b, "OnDragStart")
+        b.Fire(b, "OnUpdate")
+        b.Fire(b, "OnDragStop")
+        self.assertIsNone(b.scripts.OnUpdate)
+        self.assertAlmostEqual(b.x, 75)
+        self.assertAlmostEqual(b.y, 0)
+        self.g.SlashCmdList.LOOTFLOW(" Minimap ")
+        self.assertFalse(b.shown)
+        db = self.g.LootFlowLayoutDB
+        self.login(layout={"version": 1, "minimapAngle": db.minimapAngle,
+                           "minimapHidden": db.minimapHidden}, before_login=self.MAP)
+        self.assertFalse(self.ctrl.minimap.shown)
+        self.g.SlashCmdList.LOOTFLOW("minimap")
+        self.assertTrue(self.ctrl.minimap.shown)
+        self.assertAlmostEqual(self.ctrl.minimap.x, 75)
+
+    def test_square_map_resize_and_drag_interruption(self):
+        self.login(before_login=self.MAP + 'function GetMinimapShape() return "SQUARE" end')
+        b, m = self.ctrl.minimap, self.g.Minimap
+        self.assertAlmostEqual(b.x, -75)
+        m.SetSize(m, 200, 200)
+        m.Fire(m, "OnSizeChanged")
+        self.assertAlmostEqual(b.x, -105)
+        b.Fire(b, "OnDragStart")
+        self.g.SlashCmdList.LOOTFLOW("minimap")
+        self.assertIsNone(b.scripts.OnUpdate)
+
     def test_small_pull_totals_use_copper_before_rounding(self):
         self.login(price=500)
         self.enter()

@@ -34,11 +34,21 @@ LootFlow adds looted coins and the value of acquired items, then divides by acti
 - **Personal value** — Assign a per-item amount to personal drops. It replaces that item's financial price. Toggle inclusion in **Setup → Session**.
 - **Expenses** — Enter costs while running. Adding a cost enables deductions. Turning deductions off keeps the entries.
 
-## Choose a layout
+## Tracker controls
+
+Starting with 0.1.1, left-click the mint diamond on the minimap to show or hide the tracker. Right-click for Setup. Drag the button around the minimap to move it. Each character remembers the position and visibility.
+
+The same update adds `/lf` as a shortcut for any command below. If another addon already uses `/lf` at login, use `/lootflow`.
+
+Layout commands always show the selected layout. For example, typing `/lf compact` twice leaves Compact visible. Use `/lf toggle` to hide it and bring it back.
 
 | Command | Use it to |
 | --- | --- |
+| `/lootflow help` or `/lf help` | List commands in your chat window. |
 | `/lootflow` or `/lootflow hide` | Show or hide the tracker. |
+| `/lootflow toggle` | Toggle the tracker without pausing the session. |
+| `/lootflow setup` | Open pricing and session settings. |
+| `/lootflow minimap` | Hide or restore the minimap button. |
 | `/lootflow panel` | Browse scrollable loot sorted by combined value, with item tooltips and pricing controls. |
 | `/lootflow compact` | Keep both timers, income and entry counts in a small window. |
 | `/lootflow bar` | Choose two-level or inline labels. Open the sliders menu and choose **Edit Order** to drag blocks into place. |
