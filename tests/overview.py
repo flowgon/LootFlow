@@ -347,12 +347,13 @@ class Overview(ClientFixture, unittest.TestCase):
 
     def test_calendar_filters_metrics_and_recovery(self):
         self.finish()
-        self.c.lua.execute('function UnitName() return "Thorn" end; function GetRealmName() return "East" end')
+        self.c.lua.execute('function UnitName() return "Thorn" end')
         self.enter("Maraudon")
         click(self.p.play)
         self.api.advance(180)
         self.loot(3, "x2")
         click(self.p.stop)
+        self.g.LootFlowHistoryDB.sessions[2].realm = "East"
         d = self.open_dashboard()
         self.assertEqual(d.view.current.profit, 5500)
         self.assertEqual(d.view.current.rate, 82500)
@@ -463,36 +464,41 @@ class Overview(ClientFixture, unittest.TestCase):
         click(d.graph.peak)
         self.assertEqual(d.day.profit, 721)
 
-    def test_blank_realm_keeps_existing_sessions_visible_and_writable(self):
+    def test_history_ignores_legacy_realm_metadata(self):
         self.finish()
         self.finish(coins=700)
+        self.finish(coins=100)
         db = plain_data(self.g.LootFlowHistoryDB)
+        db["sessions"][1]["realm"] = "East"
         db["sessions"][2]["realm"] = ""
+        del db["sessions"][3]["realm"]
         self.login(history=db)
         self.assertIsNone(self.ctrl.history.warning)
         d = self.open_dashboard()
-        self.assertEqual(d.view.current.profit, 1200)
+        self.assertEqual(d.view.current.profit, 1300)
+        self.assertEqual(len(d.view.choices.character), 1)
+        self.assertEqual(len(d.view.farms), 1)
         self.g.SlashCmdList.LOOTFLOW("sessions")
-        self.assertEqual(d.sessions.record.id, 2)
+        self.assertEqual(d.sessions.record.id, 3)
         self.assertEqual(plain_data(self.g.LootFlowHistoryDB), db)
         self.finish(coins=800)
         saved = plain_data(self.g.LootFlowHistoryDB)
-        self.assertEqual(saved["sessions"][2], db["sessions"][2])
+        for i, record in db["sessions"].items():
+            self.assertEqual(saved["sessions"][i], record)
         self.login(history=saved)
-        self.assertEqual(self.open_dashboard().view.current.profit, 2000)
+        self.assertEqual(self.open_dashboard().view.current.profit, 2100)
 
-    def test_record_history_handles_empty_realm_at_stop(self):
-        for value in ('""', 'nil'):
-            self.login(before_login=f"function GetRealmName() return {value} end")
-            self.finish()
-            self.assertEqual(self.g.LootFlowHistoryDB.sessions[1].realm, "Unknown")
-            self.login(history=plain_data(self.g.LootFlowHistoryDB))
-            self.assertEqual(len(self.open_dashboard().view.current.rows), 1)
+    def test_record_history_never_requests_a_realm(self):
+        self.login(before_login="function GetRealmName() error('unexpected realm lookup') end")
+        self.finish()
+        self.assertEqual(self.g.LootFlowHistoryDB.sessions[1].realm, "Unknown")
+        self.login(history=plain_data(self.g.LootFlowHistoryDB))
+        self.assertEqual(len(self.open_dashboard().view.current.rows), 1)
 
-    def test_blank_realm_exception_preserves_other_history_checks(self):
+    def test_history_still_requires_farm_and_character(self):
         self.finish()
         db = plain_data(self.g.LootFlowHistoryDB)
-        for field, value in (("farm", ""), ("character", ""), ("realm", False), ("realm", "x"*513)):
+        for field, value in (("farm", ""), ("character", ""), ("farm", False), ("character", "x"*513)):
             invalid = {**db, "sessions": {1: {**db["sessions"][1], field: value}}}
             self.login(history=invalid)
             self.assertIn("unavailable", self.ctrl.history.warning)
