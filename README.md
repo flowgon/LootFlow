@@ -44,6 +44,7 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 
 | Command | Use it to |
 | --- | --- |
+| `/lootflow help` or `/lf help` | List commands in your chat window. |
 | `/lootflow` or `/lootflow hide` | Show or hide the tracker. |
 | `/lootflow toggle` | Toggle the tracker without pausing the session. |
 | `/lootflow setup` | Open pricing and session settings. |

@@ -105,8 +105,34 @@ class Integration(ClientFixture, unittest.TestCase):
             self.assertTrue(frame.shown)
         commands["/lf"]("hide")
         self.assertFalse(self.p.frame.shown)
+        self.c.lua.execute("""
+            lines = {}
+            function DEFAULT_CHAT_FRAME:AddMessage(msg) table.insert(lines, msg) end
+        """)
+        commands["/lf"](" HELP ")
+        first = list(self.g.lines.values())
+        self.assertIn("/lootflow", first[0])
+        for suffix in ("", "hide", "toggle", "panel", "compact", "bar", "setup",
+                       "unlock", "home", "minimap", "help"):
+            self.assertTrue(any(("/lf " + suffix).strip() + "|r" in line for line in first))
+        self.c.lua.execute("lines = {}")
+        commands["/lootflow"]("help")
+        self.assertEqual(list(self.g.lines.values()), first)
+        self.assertFalse(self.p.frame.shown)
         commands["/lootflow"]("")
         self.assertTrue(self.p.frame.shown)
+
+    def test_help_preserves_active_session_and_open_tools(self):
+        self.enter()
+        click(self.p.play)
+        command = self.g.SlashCmdList.LOOTFLOW
+        command("setup")
+        command("help")
+        self.assertTrue(self.ctrl.editor.frame.shown)
+        command("unlock")
+        command("help")
+        self.assertTrue(self.p.tools.box.shown)
+        self.assertEqual(self.ctrl.session.state, "running")
 
     def test_shortcut_respects_existing_commands(self):
         self.assertEqual(self.g.SLASH_LOOTFLOW2, "/lf")
@@ -114,6 +140,8 @@ class Integration(ClientFixture, unittest.TestCase):
             self.login(before_login=existing)
             self.assertIsNone(self.g.SLASH_LOOTFLOW2)
             self.assertEqual(self.g.SLASH_LOOTFLOW1, "/lootflow")
+            self.g.SlashCmdList.LOOTFLOW("help")
+            self.assertIn("/lootflow help", self.g.DEFAULT_CHAT_FRAME.last)
             self.g.SlashCmdList.LOOTFLOW("minimap")  # missing map is harmless
             self.g.SlashCmdList.LOOTFLOW("hide")
             self.assertFalse(self.p.frame.shown)

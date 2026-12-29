@@ -366,6 +366,25 @@ local function loadLayout()
     return db
 end
 
+local function showHelp()
+    local prefix = SLASH_LOOTFLOW2 or SLASH_LOOTFLOW1
+    notice(SLASH_LOOTFLOW2 and "Commands  /lf or /lootflow" or "Commands  /lootflow")
+    local function line(suffix, description)
+        DEFAULT_CHAT_FRAME:AddMessage("|cff94ded0" .. prefix .. suffix .. "|r  " .. description)
+    end
+    line("", "Show the tracker")
+    line(" hide", "Hide the tracker")
+    line(" toggle", "Show or hide without pausing")
+    line(" panel", "Show the full panel with loot")
+    line(" compact", "Show the compact tracker")
+    line(" bar", "Show the horizontal bar")
+    line(" setup", "Open pricing and session settings")
+    line(" unlock", "Move, resize or adjust opacity")
+    line(" home", "Restore this layout's default position")
+    line(" minimap", "Show or hide the minimap button")
+    line(" help", "List commands")
+end
+
 local function shortcutTaken()
     -- Check both imported commands and aliases waiting for the chat system.
     if hash_SlashCmdList and hash_SlashCmdList["/LF"] then return true end
@@ -412,6 +431,7 @@ function addon.Connect()
     if not shortcutTaken() then SLASH_LOOTFLOW2 = "/lf" end
     local function dispatch(command)
         local mode = command:lower():match("^%s*(.-)%s*$")
+        if mode == "help" then return showHelp() end
         if mode == "minimap" then
             if c.minimap then
                 local hide = c.minimap:IsShown()
