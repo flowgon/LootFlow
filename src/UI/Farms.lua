@@ -402,8 +402,7 @@ local function makeManage(s)
     m.editor = e
     m:Hide()
     e:Hide()
-    ui.rect(e,0,0,299,32,ui.line)
-    ui.rect(e,1,1,297,30,ui.surface,"BORDER")
+    ui.framed(e,0,0,299,32,ui.line,ui.surface)
     local box = ui.place(CreateFrame("EditBox",nil,e),e,8,0,283,32)
     m.input = box
     box:SetAutoFocus(false)

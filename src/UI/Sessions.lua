@@ -131,7 +131,7 @@ function Sessions:Details()
             local bar = runs and entry.gross > 0
             b.bar:SetShown(bar)
             b.track:SetShown(runs)
-            if bar then b.bar:SetSize(math.max(1,494*entry.gross/v.maxGross),2) end
+            if bar then ui.place(b.bar,b,0,33,math.max(1,494*entry.gross/v.maxGross),2) end
             for j,column in ipairs({b.time,b.kills,b.items}) do
                 column:SetShown(runs)
                 if runs then ui.place(column,b,86+(j-1)*86,0,82,sub and 17 or 33) end

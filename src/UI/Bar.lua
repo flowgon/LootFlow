@@ -56,8 +56,7 @@ local function popup(b, width, height)
     box:SetFrameStrata("DIALOG")
     box:SetClampedToScreen(true)
     box:EnableMouse(true)
-    rect(box, 0, 0, width, height, edge)
-    rect(box, 1, 1, width-2, height-2, ui.surface, "BORDER")
+    ui.framed(box, 0, 0, width, height, edge, ui.surface)
     button(box, width-61, 5, 54, 28, "Close", function() box:Hide() end)
     return box
 end
@@ -312,7 +311,7 @@ function Bar:Arrange(width)
     f:SetSize(w, height)
     self.outline(w, height)
     self.body:SetSize(w-2, height-2)
-    self.accent:SetSize(w, 2)
+    place(self.accent,f,0,0,w,2)
     local x, used = 21, 0
     for _, key in ipairs(cfg.order) do
         if not cfg.hidden[key] then
@@ -384,7 +383,7 @@ function addon.NewBar(p)
     p.layout.segments = cfg
     local b = setmetatable({ frame=f, panel=p, cfg=cfg, cells={} }, Bar)
     b.outline = ui.outline(f, edge)
-    b.body = rect(f, 1, 1, 1, 1, ui.surface, "BORDER")
+    b.body = rect(f, 1, 1, 4, 4, ui.surface, "BORDER")
     b.accent = rect(f, 0, 0, 1, 2, mint, "OVERLAY")
     for _, key in ipairs(keys) do b.cells[key] = segment(b, key) end
     b.loot, b.editor = lootWindow(b), settings(b)

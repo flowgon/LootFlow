@@ -18,12 +18,12 @@ local function option(parent,x,y,w,text,fn)
 end
 
 local function heading(parent,y,title)
-    label(parent,16,y,445,25,12,title,mint,nil,true)
-    rect(parent,16,y+27,444,1,ui.line,"BORDER")
+    label(parent,16,y,parent:GetWidth()-32,25,12,title,mint,nil,true)
+    rect(parent,16,y+27,parent:GetWidth()-32,1,ui.line,"BORDER")
 end
 
 local function note(parent,y,text)
-    return label(parent,16,y,444,24,12,text,muted)
+    return label(parent,16,y,parent:GetWidth()-32,24,12,text,muted)
 end
 
 -- Fixed time and quotes make different layout and pricing choices comparable.
@@ -88,7 +88,7 @@ function Settings:Preview()
     local p,live = self.tracker,self.c.panel
     local layout = ui.copyLayout(live.layout)
     local mode = layout.mode
-    local wide = mode=="bar" and self.tab=="Appearance"
+    local wide = mode=="bar"
     local w,h = wide and 838 or 346,wide and 166 or 459
     local x,y = 996-w,608-h
     local back = self.d.surround
@@ -113,14 +113,11 @@ function Settings:Preview()
     p:SetLayout(mode)
     p:SetRows(live.count)
     p:SetSession(sample(self.c,p.options,self.sampleCost))
-    local amounts = addon.Totals(p.session.total,p.options.expenses,false)
-    self.costExample:SetText(self.sampleCost.."g")
-    self.totals:SetText("Gross   "..addon.PanelMoney(amounts.gross).."       Financial profit   "..addon.PanelMoney(amounts.financial))
     local f = p.frame
     f:SetClampedToScreen(false)
     f:SetScript("OnUpdate",nil)
     local scale = math.min(f:GetScale(),(w-20)/f:GetWidth(),(h-20)/f:GetHeight())
-    f:SetScale(scale)
+    ui.setScale(f,scale)
     f:ClearAllPoints()
     f:SetPoint("TOPLEFT",self.stage,"TOPLEFT",(w/scale-f:GetWidth())/2,-(h/scale-f:GetHeight())/2)
     self.caption:SetText("Sunken Temple   ·   Sample loot and prices   ·   "..math.floor(scale*100+.5).."%")
@@ -138,7 +135,20 @@ local function preference(s,f,y,key,title)
     end)
 end
 
+local function summary(f,title,rows)
+    local box = card(f,492,0,346,503)
+    heading(box,12,title)
+    local fields = {}
+    for i,name in ipairs(rows) do
+        local y = 52+(i-1)*80
+        label(box,16,y,314,24,13,name,muted)
+        fields[i] = label(box,16,y+24,314,32,17,"",mint,nil,true)
+    end
+    return fields
+end
+
 local function tracking(s,f)
+    s.rules = summary(f,"CURRENT SETTINGS",{"Dungeon entry","Personal value in live totals","Expense deductions"})
     heading(f,12,"INSTANCE ENTRY")
     preference(s,f,52,"autoStart","Start automatically on dungeon entry")
     preference(s,f,94,"askStart","Ask before starting a session")
@@ -146,7 +156,6 @@ local function tracking(s,f)
     heading(f,180,"LIVE TOTALS")
     preference(s,f,220,"personal","Include personal value in gold and GOLD / H")
     note(f,260,"Personal values stay separate from recorded earnings.")
-    note(f,285,"The preview includes two sample runes worth 10g each.")
     heading(f,334,"AFTER A SESSION")
     note(f,376,"Stop saves the result. Clear empties the tracker.")
     note(f,402,"History and instance entries stay intact.")
@@ -294,21 +303,18 @@ local function pricing(s,f)
     note(f,67,"Highest selected quote wins. Vendor is the fallback.")
     s.matrix = {}
     local names = {"Poor","Common","Uncommon","Rare","Epic","Legendary"}
-    local columns = {"Vendor","Auctionator","TSM Min","Market","Disenchant"}
+    local column = (f:GetWidth()-158)/#addon.PriceSources
+    label(f,16,95,120,26,13,"Quality",muted)
     for i,key in ipairs(addon.PriceSources) do
-        local x = 106+(i-1)*71
-        local h = ui.button(f,x,95,71,26,columns[i],function() end)
-        ui.fit(h.caption,11,columns[i])
-        h.tip = addon.PriceLabels[key]
-        ui.dashboard.tooltip(h)
+        label(f,142+(i-1)*column,95,column,26,13,addon.PriceLabels[key],muted,"CENTER")
     end
     for q=0,5 do
         local y = 124+q*33
         local tint = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
-        label(f,15,y,91,29,12,names[q+1],tint and {tint.r,tint.g,tint.b} or muted)
+        label(f,16,y,120,29,14,names[q+1],tint and {tint.r,tint.g,tint.b} or muted)
         s.matrix[q] = {}
         for i,key in ipairs(addon.PriceSources) do
-            local b = ui.button(f,108+(i-1)*71,y,67,29,"",function()
+            local b = ui.button(f,144+(i-1)*column,y,column-4,29,"",function()
                 s.c:ChangeRule(q,nil,key)
                 s:Refresh()
             end)
@@ -317,8 +323,7 @@ local function pricing(s,f)
     end
     heading(f,330,"ITEM OVERRIDES")
     local box = frame(f,16,368,323,32)
-    rect(box,0,0,323,32,ui.line)
-    rect(box,1,1,321,30,ui.surface,"BORDER")
+    ui.framed(box,0,0,323,32,ui.line,ui.surface)
     local input = place(CreateFrame("EditBox",nil,box),box,8,1,307,30)
     s.search = input
     input:SetAutoFocus(false)
@@ -348,17 +353,17 @@ local function pricing(s,f)
         end)
     end
     s.edit = action(f,347,368,113,"Edit item",function() s:FindItem() end,true)
-    s.message = note(f,404,"")
+    s.message = note(f,425,"")
     local function stepBy(n)
         if #s.ids==0 then return end
         s.index = (s.index-1+n)%#s.ids+1
         s:ShowOverride()
     end
-    s.prev = action(f,16,445,36,"<",function() stepBy(-1) end)
-    s.override = action(f,59,445,358,"",function()
+    s.prev = action(f,478,368,36,"<",function() stepBy(-1) end)
+    s.override = action(f,521,368,258,"",function()
         if s.ids[s.index] then editor(s,s.ids[s.index]) end
     end)
-    s.next = action(f,424,445,36,">",function() stepBy(1) end)
+    s.next = action(f,786,368,36,">",function() stepBy(1) end)
 end
 
 function Settings:ShowOverride()
@@ -380,10 +385,10 @@ local function expenses(s,f)
     heading(f,199,"CURRENT SESSION")
     s.cost = note(f,241,"")
     s.manage = action(f,16,282,222,"Manage expenses",function() editor(s) end,true)
-    heading(f,334,"PREVIEW ONLY")
+    heading(f,334,"SAMPLE CALCULATION")
     s.sampleCost = 5
     step(s,f,373,"costExample","Sample expense",0,40,1)
-    s.totals = note(f,419,"")
+    s.example = summary(f,"SAMPLE SESSION",{"Gross earnings","Expense deducted","Financial profit","Financial profit / h"})
     note(f,449,"This cost never enters your session or history.")
 end
 
@@ -445,14 +450,36 @@ function Settings:Refresh()
     self.manage:SetAlpha(running and 1 or .45)
     self.cost:SetText(running and "Recorded costs    "..addon.PanelMoney(c.session.total.costs)
         or "Start or resume a session to manage expenses.")
-    self:Preview()
+    local show = self.tab=="Appearance"
+    self.d.backdrop:SetShown(not show)
+    if show and not self.tracker then preview(self) end
+    if self.tracker then
+        self.top:SetShown(show)
+        self.well:SetShown(show)
+        self.caption:SetShown(show)
+    end
+    if show then
+        self:Preview()
+    elseif self.tab=="Tracking" then
+        self.rules[1]:SetText(c.options.autoStart and "Start automatically" or c.options.askStart and "Ask first" or "Manual")
+        self.rules[2]:SetText(c.options.personal and "Included" or "Excluded")
+        self.rules[3]:SetText(c.options.expenses and "On" or "Off")
+    elseif self.tab=="Expenses" then
+        local session = sample(c,{items={}},self.sampleCost)
+        local t = addon.Totals(session.total,c.options.expenses,false)
+        self.costExample:SetText(self.sampleCost.."g")
+        self.example[1]:SetText(addon.PanelMoney(t.gross))
+        self.example[2]:SetText(addon.PanelMoney(c.options.expenses and t.costs or 0))
+        self.example[3]:SetText(addon.PanelMoney(t.financial))
+        self.example[4]:SetText(addon.PanelMoney(t.financialRate))
+    end
 end
 
 function addon.NewSettings(d)
     local f = frame(d.frame,0,0,1016,636)
     f:Hide()
     local s = setmetatable({frame=f,d=d,c=d.controller,toggles={},tabs={},pages={},tab="Tracking"},Settings)
-    label(f,292,64,697,31,13,"Settings apply immediately. Sample loot and costs stay in the preview.",muted)
+    label(f,292,64,697,31,13,"Settings apply immediately. Sample loot and costs stay separate from your session.",muted)
     local builders = {Tracking=tracking,Appearance=appearance,Pricing=pricing,Expenses=expenses}
     for i,name in ipairs({"Tracking","Appearance","Pricing","Expenses"}) do
         s.tabs[name] = tab(f,158+(i-1)*195,9,184,34,name,function()
@@ -461,10 +488,9 @@ function addon.NewSettings(d)
             s.tab = name
             s:Refresh()
         end)
-        s.pages[name] = (name=="Appearance" and frame or card)(f,158,105,476,503)
+        s.pages[name] = (name=="Appearance" and frame or card)(f,158,105,name=="Pricing" and 838 or 476,503)
         builders[name](s,s.pages[name])
     end
-    preview(s)
     -- Slash commands, entry prompts and tracker buttons also work with the dashboard open.
     f:SetScript("OnUpdate",function()
         local p,session = s.c.panel,s.c.session

@@ -7,6 +7,21 @@ from recovery import plain_data
 
 
 class Pricing(ClientFixture, unittest.TestCase):
+    def test_checkbox_insets_survive_fractional_scales(self):
+        self.enter()
+        click(self.p.settings)
+        cells = self.ctrl.editor.cells
+        for height in (1080, 1440, 900):
+            self.c.lua.execute(f"function GetPhysicalScreenSize() return 1920,{height} end")
+            self.api.emit("DISPLAY_SIZE_CHANGED")
+            scale = height / 1080 * .82
+            for row in cells.values():
+                for button in row.values():
+                    a, b = button.boxEdge, button.boxFill
+                    for gap in (b.x-a.x, b.y-a.y, a.x+a.w-b.x-b.w, a.y+a.h-b.y-b.h):
+                        self.assertAlmostEqual(gap * scale, 1)
+        self.assertTrue(cells[1].vendor.check.shown)
+
     def test_graphite_settings_follow_rules_and_navigation(self):
         self.providers()
         self.enter()

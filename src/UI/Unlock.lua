@@ -205,7 +205,7 @@ function Tools:Refresh()
         end
         slider.low, slider.high = low, high
         local ratio = clamp((value-low)/math.max(1,high-low),0,1)
-        slider.fill:SetSize(math.max(1,108*ratio),2)
+        place(slider.fill,slider,0,8,math.max(1,108*ratio),2)
         place(slider.knob, slider, round(104*ratio), 4, 4, 10)
     end
     self.width:SetText(tostring(round(f:GetWidth())))
@@ -245,8 +245,7 @@ local function createTools(p)
     self.box = box
     box:EnableMouse(true)
     box:SetClampedToScreen(true)
-    rect(box,0,0,W,H,{.26,.28,.31})
-    rect(box,1,1,W-2,H-2,ui.surface,"BORDER")
+    ui.framed(box,0,0,W,H,{.26,.28,.31},ui.surface)
     rect(box,0,0,W,2,mint,"ARTWORK")
     ui.icon(box,"mark",12,13,16,mint)
     label(box,34,8,100,26,15,"LEFT","Unlock Mode",nil,true)

@@ -58,10 +58,7 @@ local function filters(d)
     local keys, gap = {"period","character","farm"}, 12
     local fieldWidth = (780-gap*(#keys-1))/#keys
     local menu = CreateFrame("Frame",nil,f)
-    local edge = menu:CreateTexture(nil,"BACKGROUND")
-    edge:SetAllPoints(menu)
-    edge:SetColorTexture(unpack(line))
-    local fillMenu = ui.rect(menu,1,1,fieldWidth-2,30,ui.surface,"BORDER")
+    local edge = ui.framed(menu,0,0,fieldWidth,32,line,ui.surface)
     menu:SetFrameStrata("FULLSCREEN_DIALOG")
     menu:EnableMouse(true)
     d.menu, d.filters, d.controls = menu, {}, {}
@@ -106,7 +103,7 @@ local function filters(d)
             menu.key, menu.list, menu.offset = key,list,0
             local h = 4+28*math.min(9,#list)
             ui.place(menu,f,x,46,fieldWidth,h)
-            fillMenu:SetSize(fieldWidth-2,h-2)
+            ui.place(edge,menu,0,0,fieldWidth,h)
             fill()
             d.controls[key]:SetOpen(true)
             menu:Show()
@@ -354,7 +351,7 @@ function Dashboard:Page(page)
 end
 
 function Dashboard:Open(page)
-    self.frame:SetScale(math.min(1,(UIParent:GetWidth()-20)/width,(UIParent:GetHeight()-20)/height))
+    ui.setScale(self.frame,math.min(1,(UIParent:GetWidth()-20)/width,(UIParent:GetHeight()-20)/height))
     self.frame:Show()
     self:Page(page)
 end

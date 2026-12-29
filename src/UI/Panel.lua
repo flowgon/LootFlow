@@ -10,20 +10,80 @@ local tiles = { mark=0, settings=1, hide=2, dot=3, down=4, right=5, swap=6, paus
 local Panel = {}
 Panel.__index = Panel
 
+-- Keep logical layout coordinates intact. Round decoration in physical pixels
+-- so opposite edges stay one pixel apart even at fractional tracker scales.
+local strokes = {}
+local function pixelsPerUnit(parent)
+    local height = UIParent:GetHeight()
+    if GetPhysicalScreenSize and height > 0 then
+        local _, physical = GetPhysicalScreenSize()
+        if physical and physical > 0 then
+            return physical / height * parent:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        end
+    end
+    return parent:GetEffectiveScale()
+end
+
+local function anchor(widget, parent, x, y, w, h)
+    widget:ClearAllPoints()
+    widget:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
+    widget:SetSize(w, h)
+end
+
+local function paint(box, r, scale)
+    local function round(n) return math.floor(n * scale + .5) end
+    local min = r.inner and 3 or 1
+    local x,y = round(r.x),round(r.y)
+    local w = r.w == 1 and 1 or math.max(min,round(r.w))
+    local h = r.h == 1 and 1 or math.max(min,round(r.h))
+    anchor(box,r.parent,x/scale,y/scale,w/scale,h/scale)
+    if r.inner then
+        anchor(r.inner,r.parent,(x+1)/scale,(y+1)/scale,(w-2)/scale,(h-2)/scale)
+    end
+    r.scale = scale
+end
+
+local function refreshPixels()
+    for box,r in pairs(strokes) do
+        local scale = pixelsPerUnit(r.parent)
+        if scale ~= r.scale then paint(box,r,scale) end
+    end
+end
+
+local function setScale(frame, scale)
+    if frame:GetScale() == scale then return end
+    frame:SetScale(scale)
+    refreshPixels()
+end
+
 local function place(widget, parent, x, y, w, h)
     if parent.layoutParts then
         parent.layoutParts[widget] = { x, y, w, h }
     end
-    widget:ClearAllPoints()
-    widget:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
-    widget:SetSize(w, h)
+    local r = strokes[widget]
+    if r then
+        r.parent,r.x,r.y,r.w,r.h = parent,x,y,w,h
+        paint(widget,r,pixelsPerUnit(parent))
+    else
+        anchor(widget,parent,x,y,w,h)
+    end
     return widget
 end
 
 local function rect(parent, x, y, w, h, color, layer)
     local box = parent:CreateTexture(nil, layer or "BACKGROUND")
     box:SetColorTexture(unpack(color))
+    if w <= 3 or h <= 3 then strokes[box] = {} end
     return place(box, parent, x, y, w, h)
+end
+
+local function framed(parent,x,y,w,h,border,fill,outerLayer,innerLayer)
+    local box = parent:CreateTexture(nil,outerLayer or "BACKGROUND")
+    local inner = parent:CreateTexture(nil,innerLayer or "BORDER")
+    box:SetColorTexture(unpack(border))
+    inner:SetColorTexture(unpack(fill))
+    strokes[box] = {inner=inner}
+    return place(box,parent,x,y,w,h),inner
 end
 
 -- Record original positions once so repeated width previews never accumulate rounding.
@@ -56,9 +116,10 @@ end
 
 -- Keep the border hollow so translucent backgrounds reveal the world.
 local function outline(f, color)
-    local left, right, bottom = rect(f,0,0,1,1,color), rect(f,0,0,1,1,color), rect(f,0,0,1,1,color)
+    local function side() return rect(f,0,0,1,1,color,"OVERLAY") end
+    local left, right, bottom = side(), side(), side()
     return function(w, h)
-        left:SetSize(1, h)
+        place(left, f, 0, 0, 1, h)
         place(right, f, w-1, 0, 1, h)
         place(bottom, f, 1, h-1, w-2, 1)
     end
@@ -147,8 +208,7 @@ local function newLayoutMenu(p)
     menu:SetClampedToScreen(true)
     menu:EnableMouse(true)
     if UISpecialFrames then table.insert(UISpecialFrames, "LootFlowLayoutMenu") end
-    rect(menu, 0, 0, 174, 148, ui.line)
-    rect(menu, 1, 1, 172, 146, surface, "BORDER")
+    framed(menu, 0, 0, 174, 148, ui.line, surface)
     menu.choices = {}
     for i, mode in ipairs({ "panel", "compact", "bar" }) do
         local row = button(menu, 5, 5 + (i-1)*34, 164, 33, mode:gsub("^.", string.upper), function()
@@ -221,8 +281,7 @@ function addon.NewEntryPrompt(accept)
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 150)
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
-    rect(f, 0, 0, 368, 158, edge)
-    rect(f, 1, 1, 366, 156, surface, "BORDER")
+    framed(f, 0, 0, 368, 158, edge, surface)
     rect(f, 1, 1, 366, 38, bar, "ARTWORK")
     f.mark = icon(f, "mark", 13, 10, 19, mint)
     label(f, 39, 5, 68, 28, 13, "LEFT", "LootFlow", mint, true)
@@ -383,7 +442,7 @@ function Panel:ApplyGeometry()
     local mode, f = self.layout.mode, self.frame
     local g = (self.layout.geometry or {})[mode] or {}
     local alpha = (g.opacity or 100) / 100
-    f:SetScale(.88 * (g.scale or 100) / 100)
+    setScale(f, .88 * (g.scale or 100) / 100)
     if mode == "bar" then
         self.bar.body:SetAlpha(alpha)
         self.bar:Arrange()
@@ -443,7 +502,7 @@ function addon.NewPanel(parent, options, dispatch)
     p.frame, p.full = f, f
     p.compact = compactPanel(parent, p)
     p.outline = outline(f, { .28, .285, .31 })
-    p.body = rect(f, 1, 145, width - 2, 1, surface, "BORDER")
+    p.body = rect(f, 1, 145, width - 2, 146, surface, "BORDER")
     f.layoutParts = {}
     local header = rect(f, 1, 1, 318, 42, bar, "ARTWORK")
     rect(f, 0, 0, width, 2, mint, "OVERLAY")
@@ -704,6 +763,7 @@ end
 
 local ui = addon.Graphite
 ui.outline = outline
+ui.framed, ui.refreshPixels, ui.setScale = framed, refreshPixels, setScale
 ui.trackerFrame, ui.place, ui.fit = trackerFrame, place, fit
 ui.iconButton, ui.icon, ui.tile = iconButton, icon, tile
 ui.play, ui.makeRow, ui.rowHeight = play, makeRow, rowHeight
@@ -724,8 +784,7 @@ local styles = {
 function ui.action(b, kind)
     local w, h = b:GetWidth(), b:GetHeight()
     local style = styles[kind or "secondary"]
-    b.border = rect(b,0,0,w,h,style.edge)
-    rect(b,1,1,w-2,h-2,style.fill,"BORDER")
+    b.border = framed(b,0,0,w,h,style.edge,style.fill)
     b.caption:SetTextColor(unpack(style.text))
     b.hoverFill:SetColorTexture(1,1,1,.045)
     local function paint()
@@ -772,10 +831,7 @@ function ui.option(b, centered)
     rect(b, 1, 1, w-2, h-2, idle)
     b.fill = rect(b, 1, 1, w-2, h-2, selected, "BORDER")
     local border = { .33, .36, .39 }
-    for _, offset in ipairs({0, 15}) do
-        rect(b, x+offset, y, 1, 16, border, "ARTWORK")
-        rect(b, x, y+offset, 16, 1, border, "ARTWORK")
-    end
+    b.boxEdge,b.boxFill = framed(b,x,y,16,16,border,idle,"ARTWORK","OVERLAY")
     b.check = icon(b, "check", x, y, 16, mint)
     if not centered then
         place(b.caption, b, 33, 0, w-36, h)
@@ -783,6 +839,7 @@ function ui.option(b, centered)
     end
     function b:Select(active)
         self.fill:SetShown(active)
+        self.boxFill:SetColorTexture(unpack(active and selected or idle))
         self.check:SetShown(active)
         self.caption:SetTextColor(unpack(active and mint or muted))
     end

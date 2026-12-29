@@ -261,8 +261,7 @@ function addon.NewLoot(d)
         end)
     end
     local box = card(f,328,76,260,30)
-    s.searchBorder = ui.rect(box,0,0,260,30,ui.line,"BORDER")
-    ui.rect(box,1,1,258,28,ui.surface,"ARTWORK")
+    s.searchBorder = ui.framed(box,0,0,260,30,ui.line,ui.surface,"BORDER","ARTWORK")
     s.lens = ui.icon(box,"search",8,7,16,muted)
     local search = ui.place(CreateFrame("EditBox",nil,box),box,31,0,196,30)
     s.search = search

@@ -36,7 +36,7 @@ LootFlow adds looted coins and the value of acquired items, then divides by acti
 
 ## Dashboard settings
 
-Open **Settings** from the dashboard or type `/lf settings`. Changes apply immediately. The live preview renders a separate Sunken Temple example with sample prices, loot and expenses.
+Open **Settings** from the dashboard or type `/lf settings`. Changes apply immediately. The live preview on **Appearance** renders a separate Sunken Temple example with sample prices, loot and expenses.
 
 - **Tracking** controls dungeon entry and personal value.
 - **Appearance** controls tracker visibility, layout, scale and opacity. Change the Panel loot list height or choose Bar blocks and labels. Switch between a sample backdrop and the game behind the preview.
@@ -60,7 +60,7 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 | `/lootflow help` or `/lf help` | List commands in your chat window. |
 | `/lootflow` or `/lootflow hide` | Show or hide the tracker. |
 | `/lootflow toggle` | Toggle the tracker without pausing the session. |
-| `/lf settings` | Open dashboard settings with a live preview. |
+| `/lf settings` | Open dashboard settings. |
 | `/lootflow setup` | Open pricing and session settings. |
 | `/lootflow dashboard` or `/lf overview` | Open the Overview and browse completed sessions. |
 | `/lf sessions` | Inspect individual sessions, runs, loot and earnings. |
