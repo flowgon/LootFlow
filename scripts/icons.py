@@ -86,12 +86,29 @@ def sheet():
         [stroke((2,4),(22,4),(22,20),(2,20),(2,4)), stroke((2,9),(22,9)),
          stroke((9,9),(9,20))],
     ]
-    mark = brilliant()
-    pixels = bytearray(struct.pack("<BBB9xHHBB", 0, 0, 2, 128, 128, 32, 8))
-    for y in reversed(range(128)):
+    return raster(shapes, 128, brilliant())
+
+
+def dashboard():
+    # Map pin, satchel and search lens in the same grid as the tracker.
+    return raster([
+        [lambda x,y: y <= 10 and 6 < math.hypot(x-12,y-10) < 8,
+         stroke((5,10),(6,13),(12,21),(18,13),(19,10)),
+         lambda x,y: math.hypot(x-12,y-10) < 2.5],
+        [stroke((4,7),(20,7),(21,19),(19,21),(5,21),(3,19),(4,7)),
+         stroke((8,7),(8,5),(10,3),(14,3),(16,5),(16,7)),
+         stroke((4,11),(12,14),(20,11)),stroke((12,13),(12,16),width=2.5)],
+        [lambda x,y: 6 < math.hypot(x-10,y-10) < 8,
+         stroke((15,15),(21,21),width=2.5)],
+    ], 32)
+
+
+def raster(shapes, height, mark=None):
+    pixels = bytearray(struct.pack("<BBB9xHHBB", 0, 0, 2, 128, height, 32, 8))
+    for y in reversed(range(height)):
         for x in range(128):
             tile = y//32*4 + x//32
-            if tile == 0:
+            if tile == 0 and mark is not None:
                 pixels.extend((255, 255, 255, mark[y][x]))
                 continue
             hits = 0
@@ -118,4 +135,5 @@ def minimap():
 if __name__ == "__main__":
     media = Path(__file__).resolve().parents[1] / "src/Media"
     (media / "Graphite.tga").write_bytes(sheet())
+    (media / "Dashboard.tga").write_bytes(dashboard())
     (media / "Brilliant.tga").write_bytes(minimap())

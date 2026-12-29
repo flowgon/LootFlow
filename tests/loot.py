@@ -6,6 +6,32 @@ from recovery import plain_data
 
 
 class Loot(ClientFixture, unittest.TestCase):
+    def test_graphite_search_sort_and_change_labels(self):
+        r = self.finish(2)
+        s = self.open()
+        self.assertEqual(plain(s.detail.change),"Vendor price")
+        self.assertEqual(s.dashboard.farmsButton.symbol.symbol,"pin")
+        self.assertEqual(s.dashboard.lootButton.symbol.symbol,"bag")
+        self.assertEqual(s.lens.symbol,"search")
+        idle = s.searchBorder.color[2]
+        s.search.Fire(s.search,"OnEditFocusGained")
+        self.assertEqual(s.searchBorder.color[2],self.c.addon.Graphite.mint[2])
+        s.search.Fire(s.search,"OnEditFocusLost")
+        self.assertEqual(s.searchBorder.color[2],idle)
+        for key in ("quantity","unit","total"):
+            b = s.headers[key]
+            click(b)
+            self.assertTrue(b.arrow.shown)
+            self.assertEqual(b.arrow.x,b.caption.w+3)
+        for i in (1,2):
+            r.drops[i].source = "tsmMin"
+        self.c.lua.execute("local c=...; function c:Prices(id,rule) return rule,{} end", self.ctrl)
+        click(s.tabs.Market)
+        self.assertEqual(plain(s.detail.change),"Missing quote")
+        self.c.lua.execute("local c=...; function c:Prices(id,rule) return rule,{tsmMin=2500} end", self.ctrl)
+        click(s.estimate)
+        self.assertEqual(plain(s.detail.change),"Unchanged")
+
     def test_idle_editor_late_metadata_and_shared_filters(self):
         self.enter()
         self.finish(2)
@@ -75,6 +101,7 @@ class Loot(ClientFixture, unittest.TestCase):
         click(s.tabs.Vendor)
         self.assertEqual(s.selected.quantity, 4)
         click(s.tabs.Personal)
+        self.assertEqual(plain(s.detail.changeLabel),"Personal value")
         self.assertIn("Excluded",plain(s.detail.change))
         self.assertEqual(s.selected.total, 12300)
         self.assertEqual(plain_data(self.g.LootFlowHistoryDB),before)

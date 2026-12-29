@@ -32,10 +32,17 @@ function Loot:Inspect(item)
     ui.fit(h.total,16,h.header.amount)
     h.totalLabel:SetText(item.personal and "Personal value" or "Total value")
     local note,color = "Excluded from earnings",muted
+    h.changeLabel:SetText(item.personal and "Personal value" or "Today vs recorded")
     if item.pending then note = "Unpriced at stop"
     elseif not item.personal then
         local delta,partial = addon.LootImpact(item,self.provider,self.today)
-        note = (delta>0 and "+" or "")..money(delta)..(partial and "  (partial)" or "")
+        if delta == 0 then
+            if partial then note = "Missing quote"
+            elseif item.sources[addon.PriceLabels.vendor] == item.quantity then note = "Vendor price"
+            else note = "Unchanged" end
+        else
+            note = (delta>0 and "+" or "")..money(delta)..(partial and "  (partial)" or "")
+        end
         color = delta<0 and loss or delta>0 and mint or muted
     end
     h.change:SetTextColor(unpack(color))
@@ -86,6 +93,7 @@ function Loot:Filter()
     self.list = addon.FilterLoot(self.report.items,self.search:GetText(),self.order,self.ascending)
     for key,b in pairs(self.headers) do
         b.caption:SetTextColor(unpack(key==self.order and mint or muted))
+        ui.place(b.caption,b,0,0,b:GetWidth()-(key==self.order and 17 or 0),30)
         b.arrow:SetShown(key==self.order)
         b.arrow:SetRotation(self.ascending and math.pi or 0)
     end
@@ -156,7 +164,7 @@ local function makeTable(s)
             s:Filter()
         end)
         b.caption:SetJustifyH("RIGHT")
-        b.arrow = ui.icon(b,"down",0,8,14,mint)
+        b.arrow = ui.icon(b,"down",col[4]-14,8,14,mint)
         s.headers[key] = b
     end
     local function scroll(step)
@@ -208,7 +216,7 @@ local function makeInspector(s)
     f.unit = label(f,146,94,171,24,14,"",white,"RIGHT")
     f.total = label(f,146,120,171,24,16,"",white,"RIGHT",true)
     ui.rect(f,13,150,306,31,ui.surface)
-    label(f,20,151,131,29,12,"Today vs recorded",muted)
+    f.changeLabel = label(f,20,151,131,29,12,"Today vs recorded",muted)
     f.change = label(f,152,151,159,29,13,"",mint,"RIGHT")
     label(f,15,186,299,23,12,"LAST COLLECTED",mint,nil,true)
     f.recent = {}
@@ -253,17 +261,24 @@ function addon.NewLoot(d)
         end)
     end
     local box = card(f,328,76,260,30)
-    ui.rect(box,0,0,260,30,ui.line,"BORDER")
+    s.searchBorder = ui.rect(box,0,0,260,30,ui.line,"BORDER")
     ui.rect(box,1,1,258,28,ui.surface,"ARTWORK")
-    local search = ui.place(CreateFrame("EditBox",nil,box),box,9,0,218,30)
+    s.lens = ui.icon(box,"search",8,7,16,muted)
+    local search = ui.place(CreateFrame("EditBox",nil,box),box,31,0,196,30)
     s.search = search
     search:SetAutoFocus(false)
     search:SetFont(STANDARD_TEXT_FONT,14,"")
-    s.placeholder = label(box,10,0,216,30,13,"Search items or ID",muted)
+    s.placeholder = label(box,31,0,196,30,13,"Search items or ID",muted)
+    local function focus(active)
+        s.searchBorder:SetColorTexture(unpack(active and mint or ui.line))
+        s.lens:SetVertexColor(unpack(active and mint or muted))
+    end
+    search:SetScript("OnEditFocusGained",function() focus(true) end)
+    search:SetScript("OnEditFocusLost",function() focus(false) end)
     search:SetScript("OnTextChanged",function() if s.report then s:Filter() end end)
     search:SetScript("OnEscapePressed",function() search:ClearFocus() end)
     search:SetScript("OnEnterPressed",function() search:ClearFocus() end)
-    search:SetScript("OnHide",function() search:ClearFocus() end)
+    search:SetScript("OnHide",function() search:ClearFocus() focus(false) end)
     s.clear = ui.button(box,229,0,30,30,"",function() search:SetText("") search:ClearFocus() end)
     ui.icon(s.clear,"close",8,8,14,muted)
     s.recorded = tab(f,600,76,111,30,"Recorded",function() s.today=false s:Refresh() end)
