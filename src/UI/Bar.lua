@@ -5,7 +5,7 @@ local edge, mint, muted = { .24, .25, .28 }, ui.mint, ui.muted
 local keys = { "zone", "rate", "total", "run", "session", "entries", "loot", "runGold", "kills", "next" }
 -- Preferred widths include both gutters and the separator.
 local spec = {
-    zone = { "Location", 146, 136 }, rate = { "Gold / H", 155, 114 },
+    zone = { "Location", 116, 106 }, rate = { "Gold / H", 155, 114 },
     total = { "Total gold", 116, 95 }, run = { "Run time", 91, 73 },
     session = { "Session time", 105, 76 }, entries = { "Entries left", 127, 100 },
     loot = { "Loot", 62, 58 }, runGold = { "Run gold", 125, 92 },
@@ -267,7 +267,6 @@ local function segment(b, key)
     cell.divider = rect(cell, 0, 0, 1, 1, edge)
     cell.title = label(cell, 0, 0, 1, 1, 11, "CENTER", "", key == "rate" and mint or muted)
     cell.value = label(cell, 0, 0, 1, 1, 13, "CENTER", "", nil, true)
-    if key == "zone" then cell.mark = ui.icon(cell, "mark", 0, 0, 17, mint) end
     cell.editLine = rect(cell, 0, 0, 1, 2, mint, "OVERLAY")
     cell.editLine:Hide()
     if key == "rate" or key == "total" or key == "runGold" then
@@ -302,7 +301,8 @@ function Bar:Arrange(width)
     box.count:SetText(self.editing and "Drag blocks on the Bar, then click Done" or count .. " active   ·   < > to reorder")
     box.inline:Select(not stacked)
     box.stacked:Select(stacked)
-    local fixed = 44 + 30 * #self.controls
+    local start = 21 + self.dashboardButton:GetWidth()
+    local fixed = start + 23 + 30 * #self.controls
     local maxWidth = math.floor(self.panel.parent:GetWidth() / f:GetScale())
     local minWidth = math.max(240, fixed + math.ceil(desired * .82))
     self.minWidth = math.min(minWidth, maxWidth)
@@ -312,23 +312,21 @@ function Bar:Arrange(width)
     self.outline(w, height)
     self.body:SetSize(w-2, height-2)
     place(self.accent,f,0,0,w,2)
-    local x, used = 21, 0
+    local x, used = start, 0
     for _, key in ipairs(cfg.order) do
         if not cfg.hidden[key] then
             local cell = self.cells[key]
             used = used + spec[key][index]
-            local right = 21 + math.floor((w-fixed)*used/desired+.5)
+            local right = start + math.floor((w-fixed)*used/desired+.5)
             local span = right-x
             cell.startX = x
             place(cell.editLine, cell, 4, height-6, span-8, 2)
             place(cell, f, x, 2, span, height-3)
             place(cell.hoverFill, cell, 0, 0, span, height-3)
             place(cell.divider, cell, span-1, 7, 1, height-17)
-            local offset = cell.mark and 20 or 0
             local top = stacked and 19 or 0
-            if cell.mark then place(cell.mark, cell, 5, top + (height-3-top-17)/2, 17, 17) end
             place(cell.title, cell, 3, 1, math.max(1,span-6), 18)
-            place(cell.value, cell, 4+offset, top, math.max(1,span-8-offset), height-3-top)
+            place(cell.value, cell, 4, top, math.max(1,span-8), height-3-top)
             cell.value.lastText, cell.title.lastText = nil, nil
             cell.title:SetShown(stacked)
             x = right
@@ -338,6 +336,7 @@ function Bar:Arrange(width)
     local y = (height-32)/2
     for i, control in ipairs(self.controls) do place(control, f, x+(i-1)*30, y, 30, 32) end
     place(self.move, f, 1, y, 20, 32)
+    place(self.dashboardButton, f, 21, y, 30, 32)
     place(self.resize, f, w-22, y, 21, 32)
     if self.panel.frame == f then self.panel:Refresh() end
 end
@@ -346,7 +345,7 @@ function Bar:Refresh(d)
     self.data = d
     local running = d.state == "running"
     ui.tile(self.play.symbolIcon, running and "pause" or "play")
-    self.play.hint = running and "Pause" or d.state == "paused" and "Resume" or "Play"
+    self.play.hint = d.actionLabel
     local captions = { zone="Location", rate="GOLD / H", total=self.panel.options.expenses and "Net" or "Total",
         run=d.run:gsub("RUN","Run"), session=running and "Session" or d.state:gsub("^%l",string.upper),
         entries="Hour  ·  Day", runGold="Run gold", kills="Kills", next="Next", loot="Loot" }
@@ -388,7 +387,9 @@ function addon.NewBar(p)
     for _, key in ipairs(keys) do b.cells[key] = segment(b, key) end
     b.loot, b.editor = lootWindow(b), settings(b)
     b.settings = ui.iconButton(f, 0, "settings", "Bar settings", function() b:Toggle(b.editor, f) end)
-    b.play = ui.iconButton(f, 0, "play", "Play", function() ui.play(p) end)
+    b.dashboardButton = ui.dashboardButton(p, f, 21, 0, 18)
+    hint(b, b.dashboardButton)
+    b.play = ui.iconButton(f, 0, "play", "Start", function() ui.play(p) end)
     b.play.symbolIcon:SetVertexColor(unpack(mint))
     b.stop = ui.iconButton(f, 0, "stop", "Stop session", function() p:StopOrClear() end)
     b.reset = ui.iconButton(f, 0, "reset", "Reset instances", function() p:Send("reset") end)

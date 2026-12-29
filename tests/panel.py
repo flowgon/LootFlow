@@ -281,7 +281,7 @@ class Panel(unittest.TestCase):
         p = self.p
         p.SetSession(p, None)
         self.assertTrue(p.empty.shown)
-        self.assertEqual(p.play.caption.text, "Play")
+        self.assertEqual(p.play.caption.text, "Start")
         click(p.play)
         self.assertEqual(self.events[1], "play")
         s = self.c.addon.StartSession(self.c.lua.globals().GetTime)

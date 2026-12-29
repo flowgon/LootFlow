@@ -308,7 +308,7 @@ class Integration(ClientFixture, unittest.TestCase):
         c = self.p.compact
         self.assertTrue(c.frame.shown)
         self.assertFalse(self.p.full.shown)
-        self.assertEqual(c.play.hint, "Play")
+        self.assertEqual(c.play.hint, "Start")
         click(c.play)
         self.loot(1, "x4")
         self.api.advance(10)
@@ -339,6 +339,38 @@ class Integration(ClientFixture, unittest.TestCase):
         self.g.SlashCmdList.LOOTFLOW("panel")
         self.assertEqual(plain(self.p.fields.total), "1g 25s")
         self.assertTrue(self.p.full.shown)
+
+    def test_dashboard_shortcut_from_all_trackers(self):
+        self.enter()
+        p = self.p
+        self.assertEqual(p.play.caption.text, "Start")
+        click(p.play)
+        for mode in ("panel", "compact", "bar"):
+            self.g.SlashCmdList.LOOTFLOW(mode)
+            owner = p if mode == "panel" else p[mode]
+            shortcut = owner.dashboardButton
+            self.assertEqual(shortcut.hint, "Open dashboard")
+            self.assertEqual(shortcut.symbolIcon.symbol, "mark")
+            if mode == "bar":
+                click(owner.settings)
+                click(owner.editor.rows[1])
+                self.assertFalse(owner.cells.zone.shown)
+                self.assertTrue(shortcut.shown)
+                self.assertLessEqual(shortcut.x + shortcut.w, owner.cells.rate.x)
+            else:
+                click(owner.layoutButton)
+            click(shortcut)
+            d = self.ctrl.dashboard
+            self.assertTrue(d.frame.shown and d.graph.shown)
+            self.assertFalse(p.layoutMenu.shown)
+            if mode == "bar":
+                self.assertFalse(owner.editor.shown)
+            self.assertEqual(self.ctrl.session.state, "running")
+            self.assertEqual(p.layout.mode, mode)
+            click(d.showTracker)
+            self.assertFalse(d.frame.shown)
+        click(p.bar.stop)
+        self.assertEqual(p.bar.play.hint, "Start")
 
     def test_shared_layout_menu(self):
         p = self.p

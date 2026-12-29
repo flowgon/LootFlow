@@ -191,13 +191,27 @@ local function fontPicker(s,f)
     local menu = place(CreateFrame("Button",nil,f),f,-158,-105,1016,636)
     menu:SetFrameStrata("FULLSCREEN_DIALOG")
     menu:SetScript("OnClick",function() menu:Hide() end)
+    menu:SetScript("OnUpdate",function()
+        if IsMouseButtonDown and (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton"))
+            and not menu:IsMouseOver() then menu:Hide() end
+    end)
     menu:Hide()
-    local box = frame(menu,240,149,288,260)
-    ui.framed(box,0,0,288,260,ui.line,ui.surface)
+    local box = frame(menu,240,149,288,296)
+    ui.framed(box,0,0,288,296,ui.line,ui.surface)
     box:EnableMouse(true)
     local rows,limit = {},7
     local prev,nextPage
-    local range = label(box,56,222,176,32,12,"",muted,"CENTER")
+    local range = label(box,56,258,176,32,12,"",muted,"CENTER")
+    local empty = label(box,6,117,276,32,13,"No matching fonts",muted,"CENTER")
+    local field = frame(box,6,6,276,30)
+    ui.framed(field,0,0,276,30,mint,ui.bar)
+    ui.icon(field,"search",7,7,16,mint)
+    local search = place(CreateFrame("EditBox",nil,field),field,29,0,239,30)
+    s.fontSearch = search
+    search:SetAutoFocus(false)
+    search.fixedFace = true
+    ui.inputFont(search)
+    local hint = label(field,29,0,239,30,13,"Search fonts",muted)
     local function fill(offset)
         local count = #menu.list
         menu.offset = math.max(0,math.min(count-limit,offset))
@@ -211,7 +225,8 @@ local function fontPicker(s,f)
         end
         prev:SetEnabled(menu.offset>0)
         nextPage:SetEnabled(menu.offset+limit<count)
-        range:SetText((menu.offset+1).."–"..math.min(menu.offset+limit,count).." / "..count)
+        empty:SetShown(count==0)
+        range:SetText(count==0 and "0 results" or (menu.offset+1).."–"..math.min(menu.offset+limit,count).." / "..count)
     end
     local function choose(key)
         menu:Hide()
@@ -221,33 +236,55 @@ local function fontPicker(s,f)
         s:Refresh()
         if key and not s.c.fontName then ui.fit(s.fontButton.caption,13,"Unavailable · using Barlow") end
     end
+    search:SetScript("OnTextChanged",function()
+        local query = search:GetText():lower()
+        hint:SetShown(query=="")
+        menu.list = {}
+        for _,item in ipairs(menu.all) do
+            if item.name:lower():find(query,1,true) then
+                menu.list[#menu.list+1] = item
+            end
+        end
+        fill(0)
+    end)
+    search:SetScript("OnEscapePressed",function() menu:Hide() end)
+    search:SetScript("OnEnterPressed",function()
+        local first = menu.list[menu.offset+1]
+        if first and search:GetText()~="" then choose(first.key) end
+    end)
     -- Keep the recovery controls legible even with a symbol font selected.
     local function safe(text)
         text.fixedFace = true
-        ui.fit(text,13,text:GetText())
+        ui.fit(text,13,text:GetText() or "")
     end
     for i=1,limit do
-        local b = tab(box,5,5+(i-1)*30,278,30,"",function()
+        local b = tab(box,5,41+(i-1)*30,278,30,"",function()
             choose(menu.list[i+menu.offset].key)
         end)
         safe(b.caption)
         rows[i] = b
     end
-    prev = action(box,6,222,44,"<",function() fill(menu.offset-limit) end)
-    nextPage = action(box,238,222,44,">",function() fill(menu.offset+limit) end)
+    prev = action(box,6,258,44,"<",function() fill(menu.offset-limit) end)
+    nextPage = action(box,238,258,44,">",function() fill(menu.offset+limit) end)
     safe(prev.caption)
     safe(nextPage.caption)
     safe(range)
+    safe(hint)
+    safe(empty)
     ui.dashboard.wheel(box,function(n) fill(menu.offset+n) end)
     safe(label(f,16,8,64,32,14,"Font"))
     local function open()
-        menu.list = ui.fontChoices()
+        menu.all = ui.fontChoices()
+        search:SetText("")
+        hint:Show()
+        menu.list = menu.all
         local index = 1
         for i,item in ipairs(menu.list) do
             if item.key==p.layout.font then index=i break end
         end
         fill(index-1)
         menu:Show()
+        search:SetFocus()
         s.fontButton:SetOpen(true)
     end
     local b = ui.action(ui.button(f,82,8,288,32,"",open),"filter")
@@ -257,7 +294,10 @@ local function fontPicker(s,f)
     s.fontButton,s.fontMenu,s.fontRows = b,menu,rows
     s.resetFont = action(f,378,8,82,"Default",function() choose(nil) end)
     safe(s.resetFont.caption)
-    menu:SetScript("OnHide",function() b:SetOpen(false) end)
+    menu:SetScript("OnHide",function()
+        search:ClearFocus()
+        b:SetOpen(false)
+    end)
     f:SetScript("OnHide",function() menu:Hide() end)
 end
 

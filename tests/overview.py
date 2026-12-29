@@ -48,6 +48,53 @@ class Overview(ClientFixture, unittest.TestCase):
         self.assertTrue(self.ctrl.editor.sessionPage)
         self.assertEqual(len(self.ctrl.history.db.sessions), 0)
 
+    def test_search_fonts_and_release_keyboard(self):
+        self.login(before_login="""
+            LibStub = {GetLibrary=function()
+                return {HashTable=function()
+                    return {Expressway="express.ttf",["Expressway Bold"]="bold.ttf",Other="other.ttf"}
+                end}
+            end}
+        """)
+        s = self.settings_page()
+        click(s.tabs.Appearance)
+        search = s.fontSearch
+
+        def query(text):
+            search.SetText(search, text)
+            search.Fire(search, "OnTextChanged", True)
+
+        click(s.fontButton)
+        self.assertTrue(search.focus)
+        query("[")
+        self.assertFalse(s.fontRows[1].shown)
+        search.Fire(search, "OnEnterPressed")
+        self.assertTrue(s.fontMenu.shown)
+        query("eXPr")
+        self.assertEqual(len(s.fontMenu.list), 2)
+        self.assertEqual(plain(s.fontRows[1].caption), "Expressway")
+        self.assertFalse(s.fontRows[3].shown)
+        search.Fire(search, "OnEnterPressed")
+        self.assertEqual(self.p.fields.rate.fontPath, "express.ttf")
+        self.assertFalse(search.focus or s.fontMenu.shown)
+        click(s.fontButton)
+        self.assertEqual(search.text, "")
+        self.assertTrue(s.fontRows[3].shown)
+        query("bold")
+        search.Fire(search, "OnEscapePressed")
+        self.assertEqual(self.p.fields.rate.fontPath, "express.ttf")
+        self.assertFalse(search.focus or s.fontMenu.shown)
+        click(s.fontButton)
+        query("bold")
+        click(s.fontRows[1])
+        self.assertEqual(self.p.fields.rate.fontPath, "bold.ttf")
+        self.assertFalse(search.focus)
+        click(s.fontButton)
+        self.g.IsMouseButtonDown = lambda key: key == "LeftButton"
+        s.fontMenu.IsMouseOver = lambda widget: False
+        s.fontMenu.Fire(s.fontMenu, "OnUpdate", .1)
+        self.assertFalse(search.focus or s.fontMenu.shown)
+
     def test_shared_font_across_views_and_reload(self):
         provider = """
             LibStub = {}

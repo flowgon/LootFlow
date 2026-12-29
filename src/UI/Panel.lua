@@ -238,6 +238,18 @@ local function iconButton(parent, x, name, hint, action, y)
     return b
 end
 
+-- The Brilliant mark is the same shortcut in all three tracker layouts.
+function addon.Graphite.dashboardButton(p, f, x, y, size)
+    local b = iconButton(f, x, "mark", "Open dashboard", function()
+        if p.layoutMenu then p.layoutMenu:Hide() end
+        if p.bar then p.bar:Close() end
+        p:Send("dashboard")
+    end, y)
+    place(b.symbolIcon, b, (30-size)/2, (32-size)/2, size, size)
+    b.symbolIcon:SetVertexColor(unpack(mint))
+    return b
+end
+
 local function newLayoutMenu(p)
     local ui = addon.Graphite
     local menu = CreateFrame("Frame", "LootFlowLayoutMenu", p.parent)
@@ -439,12 +451,12 @@ local function compactPanel(parent, p)
     c.body = rect(f, 1, 35, 264, 63, surface, "BORDER")
     rect(f, 147, 46, 1, 41, edge, "ARTWORK")
     c.footer = rect(f, 1, 99, 264, 36, bar, "BORDER")
-    icon(f, "mark", 10, 9, 18, mint)
+    c.dashboardButton = addon.Graphite.dashboardButton(p, f, 3, 2, 18)
     c.clear = iconButton(f, 138, "close", "Clear finished result", function() p:Send("clear") end, 2)
     c.nextRun = nextRunButton(p, f, 138, 2)
     c.zone = label(f, 33, 5, 102, 25, 14, "LEFT", "", white, true)
     c.profile = button(f,33,5,102,25,"",function() p:Send("profile") end)
-    c.play = iconButton(f, 169, "play", "Play", function() play(p) end, 2)
+    c.play = iconButton(f, 169, "play", "Start", function() play(p) end, 2)
     c.play.symbolIcon:SetVertexColor(unpack(mint))
     c.reset = iconButton(f, 200, "reset", "Reset instances", function() p:Send("reset") end, 2)
     c.layoutButton = addon.Graphite.layoutButton(p, f, 231, 2)
@@ -551,7 +563,8 @@ function addon.NewPanel(parent, options, dispatch)
     local function field(key, x, y, w, size, align, color)
         p.fields[key] = label(f, x, y, w, size + 8, size, align, "", color, not color)
     end
-    p.mark = icon(f, "mark", 12, 12, 21, mint)
+    p.dashboardButton = addon.Graphite.dashboardButton(p, f, 7, 6, 21)
+    p.mark = p.dashboardButton.symbolIcon
     field("zone", 39, 10, 177, 16)
     p.profile = button(f,39,10,177,24,"",function() p:Send("profile") end)
     p.layoutButton = addon.Graphite.layoutButton(p, f, 220)
@@ -559,7 +572,7 @@ function addon.NewPanel(parent, options, dispatch)
     p.hide = iconButton(f, 282, "hide", "Hide panel  ·  /lootflow to reopen", function() p.layout.hidden = true f:Hide() end)
     p.rateTitle = label(f, 14, 53, 190, 18, 12, "LEFT", "GOLD / H", mint, true)
     field("rate", 14, 69, 198, 32)
-    field("label", 14, 112, 64, 13, "LEFT", muted)
+    field("label", 14, 112, 60, 13, "LEFT", muted)
     field("total", 80, 110, 135, 16)
     local summary = place(CreateFrame("Frame", nil, f), f, 8, 48, 208, 93)
     summary:EnableMouse(true)
@@ -685,7 +698,7 @@ end
 local function refreshCompact(c, data)
     local running = data.state == "running"
     tile(c.play.symbolIcon, running and "pause" or "play")
-    c.play.hint = running and "Pause" or data.state == "paused" and "Resume" or "Play"
+    c.play.hint = data.actionLabel
     fit(c.zone, 14, data.zone)
     fit(c.rate, 26, data.rate)
     fit(c.run, 11, data.run:gsub("RUN", "Run"))
@@ -707,6 +720,7 @@ function Panel:Refresh()
     self.profile:SetShown(self.options.canSwitch == true)
     self.compact.profile:SetShown(self.options.canSwitch == true)
     local data = addon.PanelSummary(self.session, self.options)
+    data.actionLabel = data.state == "running" and "Pause" or data.state == "paused" and "Resume" or "Start"
     local finished = data.state == "stopped"
     local stop = self.layout.mode == "bar" and self.bar.stop or self.stop
     stop:SetEnabled(data.state ~= "idle")
@@ -734,11 +748,11 @@ function Panel:Refresh()
     data.status = data.state == "running" and "SESSION" or string.upper(data.state)
     self.live:SetShown(data.state == "running")
     tile(self.actionIcon, data.state == "running" and "pause" or "play")
-    local sizes = { zone = 16, rate = 32, time = 24, total = 16, runGold = 15 }
+    local sizes = { zone = 16, label = 13, rate = 32, time = 24, total = 16, runGold = 15 }
     for key, font in pairs(self.fields) do
         if sizes[key] then fit(font, sizes[key], data[key]) else font:SetText(data[key]) end
     end
-    self.play.caption:SetText(data.state == "running" and "Pause" or data.state == "paused" and "Resume" or "Play")
+    fit(self.play.caption, 13, data.actionLabel)
     local scope = addon.PanelLoot(self, self.session)
     self.coin:SetText(self.scope and ("Coin  " .. addon.PanelMoney(self.scope.coins)) or "")
     self.switch.caption:SetText(scope)
@@ -890,6 +904,7 @@ function ui.withIcon(b, symbol, color)
     b.symbol = icon(b,symbol,10,(h-16)/2,16,color)
     place(b.caption,b,33,0,w-37,h)
     b.caption:SetJustifyH("LEFT")
+    fit(b.caption,13,b.caption:GetText() or "")
     return b
 end
 

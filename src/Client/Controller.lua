@@ -165,7 +165,18 @@ function Controller:EnterWorld(reload)
     self.panel:SetSession(self.session)
 end
 
+local function openDashboard(c, mode)
+    if not (c.history and addon.NewDashboard and addon.Overview) then
+        notice("Restart Forever to load the dashboard.")
+        return
+    end
+    if c.editor then c.editor.frame:Hide() end
+    c.dashboard = c.dashboard or addon.NewDashboard(c)
+    c.dashboard:Open(mode)
+end
+
 function Controller:Action(action, item)
+    if action == "dashboard" then return openDashboard(self, "overview") end
     if self.recovery then return end
     local s = self.session
     if action == "play" and (not s or s.state == "stopped") then
@@ -541,13 +552,7 @@ function addon.Connect()
         end
         if tools and tools.original then tools:Finish(false) end
         if mode == "dashboard" or mode == "overview" or mode == "sessions" or mode == "loot" or mode == "settings" or mode == "farms" then
-            if not (c.history and addon.NewDashboard and addon.Overview) then
-                notice("Restart Forever to load the dashboard.")
-                return
-            end
-            if c.editor then c.editor.frame:Hide() end
-            c.dashboard = c.dashboard or addon.NewDashboard(c)
-            c.dashboard:Open(mode)
+            openDashboard(c, mode)
         elseif mode == "setup" then
             c:Action("settings")
         elseif mode == "toggle" then
