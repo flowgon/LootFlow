@@ -12,6 +12,16 @@ function addon.CurrentQuote(provider,cache,drop)
     return cache[code]
 end
 
+function addon.DropKey(drop)
+    local id,personal = drop.item,drop.source == "personal"
+    local link = addon.ItemReference(id,drop.link)
+    -- Distinguish random suffixes without splitting stacks by unique ID.
+    local suffix = link and link:match("^item:%d+:%d*:%d*:%d*:%d*:%d*:([%-0-9]+)")
+    local key = tostring(id)..(personal and ":personal" or "")
+    if tonumber(suffix) and tonumber(suffix) ~= 0 then key = key..":"..suffix end
+    return key,link
+end
+
 function addon.InspectSession(row, current)
     local r = row.data
     local v = {runs={}, loot={}, vendor=0, market=0, personal=0, between=r.seconds, quantity=0}
@@ -25,11 +35,7 @@ function addon.InspectSession(row, current)
     for _,drop in ipairs(r.drops) do
         local id, qty, price, source = drop.item, drop.quantity, drop.price, drop.source
         local personal = source == "personal"
-        local link = addon.ItemReference(id,drop.link)
-        -- Distinguish random suffixes without splitting stacks by unique ID.
-        local suffix = link and link:match("^item:%d+:%d*:%d*:%d*:%d*:%d*:([%-0-9]+)")
-        local key = tostring(id)..(personal and ":personal" or "")
-        if tonumber(suffix) and tonumber(suffix) ~= 0 then key = key..":"..suffix end
+        local key,link = addon.DropKey(drop)
         local item = grouped[key]
         if not item then
             item = {id=id,name=drop.name or ("Item "..id),quantity=0,value=0,original=0,personal=personal}

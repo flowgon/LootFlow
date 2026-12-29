@@ -12,7 +12,7 @@ FILES = (
     "LootFlow.toc", "Bootstrap.lua", "Core/Clock.lua", "Core/Valuation.lua",
     "Core/Session.lua", "UI/PanelModel.lua", "UI/Panel.lua",
     "Client/Messages.lua", "Client/Controller.lua",
-    "Storage/Session.lua", "Storage/History.lua", "Core/Overview.lua", "Core/Inspection.lua", "Core/Farms.lua", "UI/Dashboard.lua", "UI/Sessions.lua", "UI/Farms.lua",
+    "Storage/Session.lua", "Storage/History.lua", "Core/Overview.lua", "Core/Inspection.lua", "Core/Farms.lua", "Core/Loot.lua", "UI/Dashboard.lua", "UI/Sessions.lua", "UI/Farms.lua", "UI/Loot.lua",
     "Pricing/Providers.lua", "Pricing/Rules.lua", "UI/PriceEditor.lua",
     "UI/Values.lua", "UI/Bar.lua", "UI/Unlock.lua", "UI/Minimap.lua",
     "Core/Lockouts.lua", "Client/Kills.lua",

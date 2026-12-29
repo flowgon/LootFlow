@@ -312,6 +312,7 @@ function Dashboard:Refresh()
     end
     if self.inSessions then return self.sessions:Refresh() end
     if self.inFarms then return self.farms:Refresh() end
+    if self.inLoot then return self.loot:Refresh() end
     stats(self)
     plot(self)
     highlights(self)
@@ -320,9 +321,16 @@ end
 
 function Dashboard:Page(page)
     local sessions,farms = page == "sessions",page == "farms"
-    local overview = not sessions and not farms
+    self.inLoot = page == "loot"
+    local overview = not sessions and not farms and not self.inLoot
+    self.lootButton:Select(self.inLoot)
+    if self.inLoot and not self.loot then self.loot = addon.NewLoot(self) end
+    if self.loot then
+        self.loot.search:ClearFocus()
+        self.loot.frame:SetShown(self.inLoot)
+    end
     self.inSessions,self.inFarms = sessions,farms
-    self.title:SetText(sessions and "Sessions" or farms and "Farms" or "Overview")
+    self.title:SetText(sessions and "Sessions" or farms and "Farms" or self.inLoot and "Loot" or "Overview")
     self.overview:Select(overview)
     self.farmsButton:Select(farms)
     if farms and not self.farms then self.farms = addon.NewFarms(self) end
@@ -489,7 +497,8 @@ function addon.NewDashboard(c)
     d.overview:Select(true)
     d.sessionsButton = ui.withIcon(tab(f,10,110,118,36,"Sessions",function() d:Page("sessions") end),"swap")
     d.farmsButton = ui.withIcon(tab(f,10,151,118,36,"Farms",function() d:Page("farms") end),"mark")
-    d.settings = ui.withIcon(tab(f,10,192,118,36,"Settings",function()
+    d.lootButton = ui.withIcon(tab(f,10,192,118,36,"Loot",function() d:Page("loot") end),"dot")
+    d.settings = ui.withIcon(tab(f,10,233,118,36,"Settings",function()
         f:Hide()
         c:Action("settings")
     end),"settings")
