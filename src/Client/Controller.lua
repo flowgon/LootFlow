@@ -273,7 +273,14 @@ end
 
 function Controller:Resolve(id)
     local waiting = self.pending[id]
-    if not self.session or not self.session.total.items[id] then return end
+    if not self.session or not self.session.total.items[id] then
+        -- Historical items can reach the editor without an active session.
+        if self.editor and self.editor.item == id and self.editor.frame:IsShown() then
+            self:Metadata(id)
+            self.editor:Refresh()
+        end
+        return
+    end
     if not waiting or self.session.state == "stopped" then
         self:Metadata(id)
         if self.editor and self.editor.item == id and self.editor.frame:IsShown() then self.editor:Refresh() end
@@ -434,6 +441,7 @@ local function showHelp()
     line(" bar", "Show the horizontal bar")
     line(" setup", "Open pricing and session settings")
     line(" sessions", "Browse completed sessions")
+    line(" loot", "Browse items from completed sessions")
     line(" farms", "Rank, compare and manage farms")
     line(" dashboard", "Open history (also /lootflow overview)")
     line(" unlock", "Move, resize or adjust opacity")
@@ -508,7 +516,7 @@ function addon.Connect()
             return
         end
         if tools and tools.original then tools:Finish(false) end
-        if mode == "dashboard" or mode == "overview" or mode == "sessions" or mode == "farms" then
+        if mode == "dashboard" or mode == "overview" or mode == "sessions" or mode == "loot" or mode == "farms" then
             if not (c.history and addon.NewDashboard and addon.Overview) then
                 notice("Restart Forever to load the dashboard.")
                 return

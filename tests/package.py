@@ -12,14 +12,14 @@ VERSION = "0.1.1-dev"
 PACKAGE = ROOT / "dist" / f"LootFlow-{VERSION}-forever.zip"
 EXPECTED = [
     "LootFlow/BRANDING.txt", "LootFlow/Bootstrap.lua", "LootFlow/Client/Controller.lua", "LootFlow/Client/Kills.lua",
-    "LootFlow/Client/Messages.lua", "LootFlow/Core/Clock.lua", "LootFlow/Core/Farms.lua", "LootFlow/Core/Inspection.lua", "LootFlow/Core/Lockouts.lua", "LootFlow/Core/Overview.lua",
+    "LootFlow/Client/Messages.lua", "LootFlow/Core/Clock.lua", "LootFlow/Core/Farms.lua", "LootFlow/Core/Inspection.lua", "LootFlow/Core/Lockouts.lua", "LootFlow/Core/Loot.lua", "LootFlow/Core/Overview.lua",
     "LootFlow/Core/Session.lua",
     "LootFlow/Core/Valuation.lua", "LootFlow/LICENSE.txt", "LootFlow/LootFlow.toc",
     "LootFlow/Media/BarlowSemiCondensed-Medium.ttf", "LootFlow/Media/BarlowSemiCondensed-SemiBold.ttf",
-    "LootFlow/Media/Brilliant.tga", "LootFlow/Media/Graphite.tga", "LootFlow/Media/OFL.txt",
+    "LootFlow/Media/Brilliant.tga", "LootFlow/Media/Dashboard.tga", "LootFlow/Media/Graphite.tga", "LootFlow/Media/OFL.txt",
     "LootFlow/Pricing/Providers.lua", "LootFlow/Pricing/Rules.lua",
     "LootFlow/Storage/History.lua", "LootFlow/Storage/Session.lua",
-    "LootFlow/UI/Bar.lua", "LootFlow/UI/Dashboard.lua", "LootFlow/UI/Farms.lua", "LootFlow/UI/Minimap.lua", "LootFlow/UI/Panel.lua", "LootFlow/UI/PanelModel.lua", "LootFlow/UI/PriceEditor.lua",
+    "LootFlow/UI/Bar.lua", "LootFlow/UI/Dashboard.lua", "LootFlow/UI/Farms.lua", "LootFlow/UI/Loot.lua", "LootFlow/UI/Minimap.lua", "LootFlow/UI/Panel.lua", "LootFlow/UI/PanelModel.lua", "LootFlow/UI/PriceEditor.lua",
     "LootFlow/UI/Sessions.lua", "LootFlow/UI/Unlock.lua", "LootFlow/UI/Values.lua",
 ]
 
@@ -65,6 +65,7 @@ class Package(unittest.TestCase):
         icons = runpy.run_path(str(ROOT / "scripts/icons.py"))
         with ZipFile(PACKAGE) as z:
             self.assertEqual(z.read("LootFlow/Media/Graphite.tga"), icons["sheet"]())
+            self.assertEqual(z.read("LootFlow/Media/Dashboard.tga"), icons["dashboard"]())
             self.assertEqual(z.read("LootFlow/Media/Brilliant.tga"), icons["minimap"]())
             self.assertIn(b"SIL OPEN FONT LICENSE", z.read("LootFlow/Media/OFL.txt"))
             for entry in EXPECTED:
@@ -154,6 +155,10 @@ class PackagedPricing(Extracted, run.Pricing):
 
 
 class PackagedTracking(Extracted, run.Tracking):
+    pass
+
+
+class PackagedLoot(Extracted, run.Loot):
     pass
 
 

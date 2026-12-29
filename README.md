@@ -51,6 +51,7 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 | `/lootflow dashboard` or `/lf overview` | Open the Overview and browse completed sessions. |
 | `/lf sessions` | Inspect individual sessions, runs, loot and earnings. |
 | `/lf farms` | Rank farms, compare two results and manage profiles by location. |
+| `/lf loot` | Search and inspect items collected across completed sessions. |
 | `/lootflow minimap` | Hide or restore the minimap button. |
 | `/lootflow panel` | Browse scrollable loot sorted by combined value, with item tooltips and pricing controls. |
 | `/lootflow compact` | Keep both timers, income and entry counts in a small window. |
@@ -64,7 +65,7 @@ Drag either panel header to move it. On Bar, drag the left grip to move or the r
 
 Designed for solo farming. Normal logout and reload save one recovery slot per character. Pricing preferences and history are shared across the account.
 
-### Overview, Sessions and Farms in the development build
+### Dashboard in the development build
 
 Stop a session with loot, coins, kills or expenses to record it. History starts with this build. The first dungeon determines the farm, falling back to the starting zone for outdoor sessions. A session counts on the local day it ended. Recorded profit uses the expense setting at stop and excludes personal value. Unpriced drops contribute zero and are flagged. Combined GOLD / H divides recorded profit by total active hours.
 
@@ -85,6 +86,10 @@ Hover a row in **Loot** for the game tooltip. New drops keep their item referenc
 For example, while in Felwood, open `/lf farms` and choose **Manage farms → Felwood → + New farm**. Enter **Herbalism** and click **Create farm**. Start a session there and click the tracker location to cycle to Herbalism, or set it as the default before starting. Profiles are location-specific. You can delete an unused custom profile after confirmation. Deleting a default restores the automatic farm.
 
 Click a numeric column heading to sort Rankings and click again to reverse the order. In Compare, click a farm name to choose from the list. Mint highlights the higher result on each comparable earnings row.
+
+**Loot** groups identical drops across the selected period, character and farm. The four totals reflect those dashboard filters. Narrow the list by item name, ID or price source and click Quantity, Unit or Value to sort. Unit value is the quantity-weighted average. Personal amounts stay separate from financial totals.
+
+Select an item to see how its value has changed. **Today’s prices** uses the original sources and keeps recorded amounts for missing quotes. Click a recent session to inspect it. **Edit pricing** opens the same editor as the tracker. Changes apply to the active session and future drops, leaving completed history intact.
 
 History pauses with a warning at 2,000 sessions or 50,000 combined loot batches, runs and expense entries. Existing results stay intact. Back up saved variables before returning to an older build without history support.
 

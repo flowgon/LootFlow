@@ -18,6 +18,7 @@ end
 
 function Editor:Open(id)
     local c, f = self.controller, self.frame
+    f:SetFrameStrata("DIALOG")
     self.item, self.sessionPage = id, false
     local rule = id and c.pricing.items[id]
     self.personal:Set(rule and rule.personal)

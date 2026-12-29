@@ -64,8 +64,17 @@ local function outline(f, color)
     end
 end
 
+local dashboardTiles = {pin=0,bag=1,search=2}
 local function tile(texture, name)
     if texture.symbol == name then return end
+    local dashboard = dashboardTiles[name]
+    if dashboard then
+        texture:SetTexture(media .. "Dashboard.tga")
+        texture:SetTexCoord(dashboard/4,(dashboard+1)/4,0,1)
+        texture.symbol = name
+        return
+    end
+    if dashboardTiles[texture.symbol] then texture:SetTexture(media .. "Graphite.tga") end
     local index = tiles[name]
     local u, v = index % 4 / 4, math.floor(index / 4) / 4
     texture:SetTexCoord(u, u + .25, v, v + .25)

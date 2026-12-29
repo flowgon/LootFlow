@@ -50,7 +50,7 @@ local function runLine(b,run,i,open)
         "      Market  "..money(run.market)
 end
 
-local function lootLine(b,item,today)
+function ui.itemDetails(item)
     local get = C_Item and C_Item.GetItemInfo or GetItemInfo
     local name,quality,icon
     if get then
@@ -58,10 +58,18 @@ local function lootLine(b,item,today)
         name,quality,icon = title,q,texture
     end
     local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
-    if color then b.name:SetTextColor(color.r,color.g,color.b) end
+    item.title = name or item.name
+    item.color = color and {color.r,color.g,color.b} or white
+    item.icon = icon or 134400
+    item.waiting = not name or not icon or quality == nil
+end
+
+local function lootLine(b,item,today)
+    ui.itemDetails(item)
+    b.name:SetTextColor(unpack(item.color))
     b.item,b.link,b.count = item.id,item.link or "item:"..item.id,item.quantity
-    b.waiting = not name or not icon or quality == nil
-    b.icon:SetTexture(icon or 134400)
+    b.waiting = item.waiting
+    b.icon:SetTexture(item.icon)
     b.quantity:SetText("×"..item.quantity)
     b.amount = money(item.value,item.personal)
     local sub
@@ -73,7 +81,7 @@ local function lootLine(b,item,today)
         sub = (item.fallback and "Missing quote  ·  Recorded  " or "Recorded  ")..money(item.original)
             .."     Change  "..sign..money(delta).."|r"
     end
-    return name or item.name,b.amount,sub
+    return item.title,b.amount,sub
 end
 
 function Sessions:ItemReady(id)
