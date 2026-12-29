@@ -85,7 +85,7 @@ local function snapshot(c)
         version = 1, state = s.state, total = scope(s.total), runs = {}, batches = {},
         overrides = {}, costs = {}, generations = {}, lastDungeon = c.lastDungeon, lines = {},
         current = s.current and s.current.index,
-        zone = c.options.zone,
+        zone = s.state ~= "stopped" and s.farm or c.options.zone,
     }
     for key, run in pairs(s.byInstance) do
         local saved = scope(run)

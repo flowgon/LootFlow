@@ -28,6 +28,7 @@ local function money(value, personal, pending)
 end
 
 addon.PanelMoney = money
+addon.PanelClock = clock
 
 function addon.PanelSummary(session, options)
     local run = session and session.current

@@ -1,0 +1,90 @@
+local _, addon = ...
+-- Append only. Stop recording at the budget instead of silently evicting results.
+local sessionLimit, detailLimit = 2000, 50000
+local function list(t, limit)
+    assert(type(t) == "table" and #t <= limit)
+    local count = 0
+    for i in pairs(t) do
+        assert(type(i) == "number" and i % 1 == 0 and i >= 1 and i <= #t)
+        count = count + 1
+    end
+    assert(count == #t)
+    return count
+end
+
+local function number(n)
+    return type(n) == "number" and n >= 0 and n < 1e16
+end
+
+local function validate(db)
+    assert(db.version == 1 and (db.period == 7 or db.period == 14 or db.period == 0))
+    list(db.sessions, sessionLimit)
+    local details = 0
+    for i, r in ipairs(db.sessions) do
+        assert(r.id == i and number(r.ended) and r.ended >= 946684800 and r.ended < 4102444800)
+        for _, name in ipairs({"farm", "character", "realm"}) do
+            assert(type(r[name]) == "string" and #r[name] > 0 and #r[name] <= 512)
+        end
+        for _, key in ipairs({"seconds","coins","vendor","market","costs","personal","pending","kills"}) do
+            assert(number(r[key]))
+        end
+        assert(type(r.deduct) == "boolean" and type(r.expenses) == "table")
+        for _, cost in pairs(r.expenses) do
+            assert(number(cost.amount))
+            details = details + 1
+        end
+        details = details + list(r.drops, detailLimit) + list(r.runs, detailLimit)
+        assert(details <= detailLimit)
+        for _, run in ipairs(r.runs) do
+            assert(number(run.elapsed) and number(run.coins) and number(run.kills) and type(run.key) == "string")
+        end
+        for _, d in ipairs(r.drops) do
+            assert(number(d.item) and d.item > 0 and number(d.quantity) and d.quantity > 0)
+            assert(d.price == nil or (number(d.price) and addon.PriceLabels[d.source]))
+            assert(d.name == nil or type(d.name) == "string")
+        end
+    end
+    return details
+end
+
+function addon.LoadHistory()
+    if LootFlowHistoryDB == nil then LootFlowHistoryDB = { version=1, period=0, sessions={} } end
+    local ok, count = pcall(validate, LootFlowHistoryDB)
+    if ok then return { db=LootFlowHistoryDB, details=count } end
+    return { db={period=0, sessions={}}, warning="History unavailable. Existing data kept." }
+end
+
+function addon.RecordHistory(c)
+    local h, s = c.history, c.session
+    if not h or h.warning then return end
+    local t = s.total
+    if t.coins == 0 and t.kills == 0 and #s.batches == 0 and t.costs == 0 then return end
+    local rows, count = h.db.sessions, #s.batches + #s.runs
+    for _ in pairs(s.costs) do count = count + 1 end
+    if #rows >= sessionLimit or h.details + count > detailLimit then
+        h.warning = "History full. New session not saved to history."
+        return h.warning
+    end
+    local data = addon.WriteSession(c)
+    if not data then return "Could not record this result in history." end
+    local farm = s.farm or data.zone
+    for _, run in ipairs(data.runs) do
+        local dungeon = run.key:match("^party:(.+):%d+$") or run.key:match("^raid:(.+):%d+$")
+        if dungeon then farm = dungeon break end
+    end
+    -- Copy only financial and run details. Never retain recovery event IDs.
+    for _, d in ipairs(data.batches) do
+        local info = c.options.items[d.item]
+        d.name = info and info.name
+    end
+    local r = {
+        id=#rows+1, ended=GetServerTime and GetServerTime() or time(),
+        character=UnitName("player") or "Unknown", realm=GetRealmName() or "Unknown",
+        farm=farm, zone=data.zone, seconds=data.total.elapsed, coins=t.coins, kills=t.kills,
+        vendor=t.vendor, market=t.market, personal=t.personal, pending=t.pending,
+        costs=t.costs, deduct=c.options.expenses == true, expenses=data.costs,
+        runs=data.runs, drops=data.batches,
+    }
+    rows[r.id] = r
+    h.details = h.details + count
+end
