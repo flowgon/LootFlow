@@ -10,7 +10,7 @@ local function clock(seconds)
     return (h > 0 and h .. ":" or "") .. format("%02d:%02d", m, s)
 end
 
-local function money(value, personal, pending)
+local function money(value, personal, pending, grouped)
     if value == nil then return missing end
     local abs = math.abs(value)
     local prefix = (personal and addon.PersonalMark .. " " or "") .. (value < 0 and "-" or "")
@@ -23,7 +23,11 @@ local function money(value, personal, pending)
             .. format("%02d", copper % 100) .. "|cffe09970c|r" .. suffix
     end
     local silver = floor(abs / 100 + 0.5)
-    return prefix .. floor(silver / 100) .. "|cffffc45ag|r "
+    local gold = tostring(floor(silver / 100))
+    if grouped then
+        gold = gold:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+    end
+    return prefix .. gold .. "|cffffc45ag|r "
         .. format("%02d", silver % 100) .. "|cffbec6d2s|r" .. suffix
 end
 

@@ -1,10 +1,19 @@
 local _, addon = ...
-local ui, money, clock = addon.Graphite, addon.PanelMoney, addon.PanelClock
+local ui, clock = addon.Graphite, addon.PanelClock
 local mint, muted, line = ui.mint, ui.muted, ui.line
 local white, loss, ink = {.96,.97,.99}, {1,.54,.48}, {.072,.076,.088}
 local width, height = 1016, 636
 local Dashboard = {}
 Dashboard.__index = Dashboard
+
+local function money(value, personal, pending)
+    return addon.PanelMoney(value, personal, pending, true)
+end
+
+local function duration(seconds)
+    if seconds < 3600 then return clock(seconds) end
+    return string.format("%dh %02dm",math.floor(seconds/3600),math.floor(seconds/60)%60)
+end
 
 local function label(f,x,y,w,h,size,text,color,align,strong)
     return ui.label(f,x,y,w,h,size,align,text,color,strong)
@@ -44,10 +53,17 @@ local periods = {[0]="6 months", [7]="7 days", [14]="14 days"}
 local defaults = {character="All characters",realm="All realms",farm="All farms"}
 local function filters(d)
     local f = d.frame
-    local menu = card(f,0,0,186,32)
+    local menu = CreateFrame("Frame",nil,f)
+    local edge = menu:CreateTexture(nil,"BACKGROUND")
+    edge:SetAllPoints(menu)
+    edge:SetColorTexture(unpack(line))
+    local fillMenu = ui.rect(menu,1,1,184,30,ui.surface,"BORDER")
     menu:SetFrameStrata("FULLSCREEN_DIALOG")
     menu:EnableMouse(true)
     d.menu, d.filters, d.controls = menu, {}, {}
+    menu:SetScript("OnHide",function()
+        if menu.key then d.controls[menu.key]:SetOpen(false) end
+    end)
     local choices = {}
     d.choices = choices
     local function fill()
@@ -74,22 +90,26 @@ local function filters(d)
         fill()
     end)
     for i,key in ipairs({"period","character","realm","farm"}) do
-        local x = 158+(i-1)*190
+        local x = 158+(i-1)*198
         local function open()
             if menu:IsShown() and menu.key == key then menu:Hide() return end
+            menu:Hide()
             local list = {0,7,14}
             if key ~= "period" then
                 list = {false}
                 for _, value in ipairs(d.view.choices[key]) do list[#list+1] = value end
             end
             menu.key, menu.list, menu.offset = key,list,0
-            ui.place(menu,f,x,46,186,4+28*math.min(9,#list))
+            local h = 4+28*math.min(9,#list)
+            ui.place(menu,f,x,46,186,h)
+            fillMenu:SetSize(184,h-2)
             fill()
+            d.controls[key]:SetOpen(true)
             menu:Show()
         end
-        local b = ui.action(ui.button(f,x,10,186,32,"",open))
+        local b = ui.action(ui.button(f,x,10,186,32,"",open),"filter")
         ui.place(b.caption,b,4,0,155,32)
-        ui.icon(b,"down",161,9,14,muted)
+        b.arrow = ui.icon(b,"down",161,9,14,muted)
         d.controls[key] = b
     end
     menu:Hide()
@@ -104,7 +124,7 @@ end
 local function stats(d)
     local v = d.view
     local a, p = v.current, v.prior
-    local values = {money(a.rate), money(a.profit), clock(a.seconds), tostring(#a.rows)}
+    local values = {money(a.rate), money(a.profit), duration(a.seconds), tostring(#a.rows)}
     for i,key in ipairs({"rate","profit","seconds","count"}) do
         local b = d.cards[i]
         ui.fit(b.value,23,values[i])
@@ -117,7 +137,7 @@ end
 
 local heat = {{.20,.21,.24},{.15,.30,.29},{.20,.43,.40},{.26,.57,.53},{.37,.72,.66},mint}
 local function formatMetric(d,day)
-    if d.metric == "seconds" then return clock(day.seconds) end
+    if d.metric == "seconds" then return duration(day.seconds) end
     return money(day[d.metric])
 end
 
@@ -206,7 +226,7 @@ local function highlights(d)
         r = v.richest
         if r then entry(2,"Best session",r.data.farm.."  ·  "..r.day.label,money(r.profit),r) end
         local day = v.bestDay
-        if day then entry(3,"Best day",day.label.."  ·  "..clock(day.seconds),money(day.profit),day) end
+        if day then entry(3,"Best day",day.label.."  ·  "..duration(day.seconds),money(day.profit),day) end
     elseif d.tab == "Drops" then
         for i,drop in ipairs(v.drops) do
             entry(i,drop.name,drop.row.data.farm.."  ·  "..drop.row.day.label,money(drop.price),drop.row)
@@ -273,6 +293,9 @@ end
 
 function Dashboard:Refresh()
     self.menu:Hide()
+    local filtered = next(self.filters) ~= nil
+    self.reset:SetEnabled(filtered)
+    self.reset:SetAlpha(filtered and 1 or .48)
     self.day,self.selected,self.offset = nil,nil,0
     local now = GetServerTime and GetServerTime() or time()
     self.view = addon.Overview(self.db,now,self.filters)
@@ -354,6 +377,7 @@ local function makeHighlights(d)
             elseif target.day and target.data then d:Choose(target.day,target)
             else d:Choose(target) end
         end)
+        b.hoverFill:SetColorTexture(.58,.87,.82,.10)
         ui.rect(b,5,11,2,26,mint)
         b.name = label(b,16,3,164,22,14,"",white,nil,true)
         b.sub = label(b,16,23,260,20,12,"",muted)
@@ -381,7 +405,9 @@ local function makeDetails(d)
             if d.selected == self.row then d.selected = nil else d.selected = self.row end
             details(d)
         end)
-        b.active = ui.rect(b,0,0,496,26,{.14,.24,.23})
+        if i%2 == 0 then b.stripe = ui.rect(b,0,0,496,26,{1,1,1,.035}) end
+        b.hoverFill:SetColorTexture(.58,.87,.82,.13)
+        b.active = ui.rect(b,0,0,496,26,{.14,.24,.23},"BORDER")
         b.when = label(b,6,0,59,26,12,"",muted)
         b.farm = label(b,67,0,148,26,13,"",white)
         b.player = label(b,220,0,90,26,12,"",muted)
@@ -425,29 +451,34 @@ function addon.NewDashboard(c)
     ui.rect(f,0,0,width,2,mint,"OVERLAY")
     ui.icon(f,"mark",14,15,23,mint)
     label(f,43,9,92,34,19,"LootFlow",white,nil,true)
-    ui.button(f,935,10,70,32,"Close",function() f:Hide() end)
+    d.close = ui.button(f,964,10,32,32,"",function() f:Hide() end)
+    ui.icon(d.close,"close",7,7,18,muted)
+    d.close.tip = "Close dashboard"
+    tooltip(d.close)
     local function reset()
         d.filters = {}
         d:Refresh()
     end
-    tab(f,10,69,118,36,"Overview",reset):Select(true)
-    d.settings = ui.button(f,10,110,118,34,"Settings",function()
+    d.overview = ui.withIcon(tab(f,10,69,118,36,"Overview",reset),"tracker",mint)
+    d.overview:Select(true)
+    d.settings = ui.withIcon(tab(f,10,110,118,36,"Settings",function()
         f:Hide()
         c:Action("settings")
-    end)
-    label(f,15,495,112,22,11,"TRACKER",muted)
-    ui.button(f,10,520,118,34,"Show tracker",function()
+    end),"settings")
+    ui.rect(f,10,488,118,1,line,"BORDER")
+    label(f,12,498,112,22,11,"TRACKER",muted)
+    d.showTracker = ui.withIcon(ui.action(ui.button(f,10,527,118,34,"Show tracker",function()
         c.panel.frame:Show()
         f:Hide()
-    end)
-    ui.button(f,10,557,118,34,"Unlock",function()
+    end),"primary"),"tracker",mint)
+    d.unlock = ui.withIcon(ui.action(ui.button(f,10,569,118,34,"Unlock",function()
         f:Hide()
         addon.Unlock(c.panel)
-    end)
+    end)),"unlock")
     label(f,158,61,126,37,22,"Overview",white,nil,true)
     d.range = label(f,286,65,344,30,13,"",muted)
-    d.status = label(f,609,65,277,30,12,"",muted,"RIGHT")
-    ui.button(f,898,65,98,30,"Clear filters",reset)
+    d.status = label(f,635,65,235,30,12,"",muted,"RIGHT")
+    d.reset = ui.withIcon(ui.action(ui.button(f,884,65,112,30,"Clear filters",reset)),"reset")
     filters(d)
     f:SetScript("OnHide",function() d.menu:Hide() end)
     f:SetScript("OnMouseDown",function() d.menu:Hide() end)

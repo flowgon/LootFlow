@@ -6,6 +6,47 @@ from recovery import plain_data
 
 
 class Overview(ClientFixture, unittest.TestCase):
+    def test_dashboard_formats_large_values_without_changing_tracker(self):
+        self.finish(seconds=157*3600+37*60+12, coins=172331500)
+        d = self.open_dashboard()
+        self.assertEqual(plain(d.cards[2].value), "17,233g 15s")
+        self.assertEqual(plain(d.cards[3].value), "157h 37m")
+        self.assertEqual(plain(d.recent.rows[1].time), "157:37:12")
+        self.assertEqual(plain(d.earnings["values"][5]), "17,233g 15s")
+        self.assertNotIn(",", self.c.addon.PanelMoney(172331500))
+
+    def test_filter_states_and_dashboard_actions(self):
+        self.finish()
+        d = self.open_dashboard()
+        farm = d.controls.farm
+        self.assertFalse(d.reset.enabled)
+        idle = farm.border.color[2]
+        farm.Fire(farm, "OnEnter")
+        self.assertGreater(farm.border.color[2], idle)
+        click(farm)
+        farm.Fire(farm, "OnLeave")
+        self.assertTrue(farm.open)
+        self.assertEqual(farm.arrow.tint[2], self.c.addon.Graphite.mint[2])
+        click(d.controls.period)
+        self.assertFalse(farm.open)
+        self.assertEqual(farm.border.color[2], idle)
+        click(d.choices[2])
+        self.assertFalse(d.reset.enabled)
+        click(farm)
+        click(d.choices[2])
+        self.assertTrue(d.reset.enabled)
+        click(d.reset)
+        self.assertFalse(d.reset.enabled)
+        self.assertEqual(len(d.view.days),7)
+        self.assertIsNone(d.recent.rows[1].stripe)
+        self.assertIsNotNone(d.recent.rows[2].stripe)
+        click(d.close)
+        self.assertFalse(d.frame.shown)
+        self.g.SlashCmdList.LOOTFLOW("hide")
+        click(self.open_dashboard().showTracker)
+        self.assertTrue(self.p.frame.shown)
+        self.assertFalse(d.frame.shown)
+
     def open_dashboard(self):
         self.g.SlashCmdList.LOOTFLOW("dashboard")
         return self.ctrl.dashboard

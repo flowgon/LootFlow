@@ -219,7 +219,7 @@ local function settings(b)
     box.edit = button(box, 175, 5, 116, 28, "Edit Order", function() b:EditOrder(not b.editing) end)
     ui.tab(box.inline)
     ui.tab(box.stacked)
-    ui.action(box.edit, true)
+    ui.action(box.edit, "primary")
     box:SetScript("OnHide", function() if b.editing then b:EditOrder(false) end end)
     box.count = label(box, 300, 46, 287, 28, 12, "RIGHT", "", muted)
     box.rows = {}
