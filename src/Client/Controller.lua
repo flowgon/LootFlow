@@ -238,12 +238,12 @@ function Controller:Metadata(id)
     if cached and cached.vendor ~= nil and cached.quality ~= nil then return cached end
     local get = C_Item and C_Item.GetItemInfo or GetItemInfo
     if not get then return end
-    local name, _, quality, _, _, _, _, _, equipLoc, icon, vendor, classID = get(id)
+    local name, _, quality, _, _, _, _, _, equipLoc, icon, vendor, classID, subclassID = get(id)
     if not name then return end
     local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
     if type(vendor) ~= "number" or vendor < 0 or vendor % 1 ~= 0 then vendor = nil end
     self.options.items[id] = {
-        name = name, icon = icon, vendor = vendor, quality = quality, classID = classID, equipLoc = equipLoc,
+        name = name, icon = icon, vendor = vendor, quality = quality, classID = classID, subclassID = subclassID, equipLoc = equipLoc,
         color = color and { color.r, color.g, color.b },
     }
     return self.options.items[id]
@@ -252,7 +252,7 @@ end
 function Controller:Prices(id, rule)
     local info = self:Metadata(id) or {}
     if not rule or rule[1] == "awaitQuality" then
-        rule = self.pricing.items[id] or addon.QualityRule(self.pricing, info.quality)
+        rule = self.pricing.items[id] or addon.InheritedRule(self,id,info)
     end
     if rule[1] == "awaitQuality" then return rule, {} end
     return rule, addon.PriceQuotes(id, info.vendor, rule, info.classID, info.equipLoc)
@@ -260,25 +260,46 @@ end
 
 function Controller:ChangeRule(quality, item, source, personal)
     if self.pricingLocked then return end
-    local db, s = self.pricing, self.session
-    local base = addon.QualityRule(db, quality)
+    local db = self.pricing
     if item and personal then
         if not addon.ValidMoney(personal) or personal == 0 then return end
         db.items[item] = { personal = personal }
         db.personal, self.options.personal = true, true
     elseif source then
-        local rule = addon.ToggleSource(item and db.items[item] or base, source)
+        local base = item and (db.items[item] or addon.InheritedRule(self,item,self.options.items[item] or {quality=quality}))
+            or addon.QualityRule(db, quality)
+        local rule = addon.ToggleSource(base, source)
         if not rule then return end
         if item then db.items[item] = rule else db.quality[quality] = rule end
     elseif item then
         db.items[item] = nil
     end
+    self:RepriceMatching(item,quality)
+end
+
+function Controller:ChangeCategory(category,source)
+    if self.pricingLocked or self.categoriesLocked then return end
+    local rule = self.categories[category]
+    if source then
+        local nextRule = addon.ToggleSource(rule or {},source)
+        if not nextRule or not addon.ValidCategory(category,nextRule) then return end
+        self.categories[category] = nextRule
+    elseif rule then
+        self.categories[category] = nil
+    else return end
+    self:RepriceMatching(nil,nil,category)
+end
+
+function Controller:RepriceMatching(item,quality,category)
+    local s = self.session
     if not s or s.state == "stopped" then return end
     local affected = {}
     for id in pairs(s.total.items) do
         local info = self.options.items[id]
-        if id == item or (not item and info and info.quality == quality
-                and not db.items[id] and not s.overrides[id]) then
+        local group = addon.PriceCategory(id,info)
+        local match = (category and category == group)
+            or (quality and info and info.quality == quality and not self.categories[group])
+        if id == item or (not item and match and not self.pricing.items[id] and not s.overrides[id]) then
             local rule, quotes = self:Prices(id)
             s:Reprice(id, nil, rule, quotes)
             affected[id] = true
@@ -499,6 +520,9 @@ function addon.Connect()
         serial = 0, pending = {}, generations = {},
     }, Controller)
     c.pricing, c.pricingLocked = addon.LoadPricing()
+    c.categories, c.categoriesLocked = addon.LoadCategories()
+    if c.pricingLocked then c.categories = {} end
+    if c.categoriesLocked then notice("Unknown category settings. Existing category data kept.") end
     if addon.LoadHistory then
         c.history = addon.LoadHistory()
         if c.history.warning then notice(c.history.warning) end

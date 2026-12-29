@@ -50,6 +50,69 @@ function addon.QualityRule(db, quality)
     return db.quality[quality] or { "vendor" }
 end
 
+-- The client groups ore with stone and bars, and older items can report
+-- generic trade goods. Identify raw materials by ID, independent of locale.
+addon.PriceCategories = { "Herbs", "Ore", "Skinning", "Cloth", "Enchanting", "Gear" }
+local materials = {}
+local function register(category, ids)
+    for _,id in ipairs(ids) do materials[id] = category end
+end
+
+register("Herbs", {
+    765,785,2447,2449,2450,2452,2453,3355,3356,3357,3358,3369,3818,3819,3820,3821,
+    4625,8153,8831,8836,8838,8839,8845,8846,13463,13464,13465,13466,13467,13468,
+    19726,248821,248822,248823,249274,249396,249399,249424,
+})
+register("Ore", {2770,2771,2772,2775,2776,3858,7911,10620,11370,18562,248815,249391,249425,249426})
+register("Skinning", {
+    783,2318,2319,2934,4232,4234,4235,4304,4461,5082,5784,5785,6470,6471,7072,
+    7286,7287,7392,7428,8154,8165,8167,8169,8170,8171,8368,12607,15408,15410,
+    15412,15414,15415,15416,15417,15419,15422,15423,17012,19767,19768,20381,
+    20498,20500,20501,248824,248825,249427,249428,249429,
+})
+register("Cloth", {2589,2592,4306,4338,14047,14256,266143})
+register("Enchanting", {
+    10938,10939,10940,10978,10998,11082,11083,11084,11134,11135,11137,11138,11139,
+    11174,11175,11176,11177,11178,14343,14344,16202,16203,16204,20725,
+})
+
+function addon.PriceCategory(id, info)
+    if materials[id] then return materials[id] end
+    if not info then return end
+    if addon.IsGear(info.classID,info.equipLoc) then return "Gear" end
+    if info.classID == 7 and info.subclassID == 9 then return "Herbs" end
+    if info.classID == 7 and info.subclassID == 12 then return "Enchanting" end
+end
+
+function addon.ValidCategory(key,rule)
+    for _,category in ipairs(addon.PriceCategories) do
+        if key == category and validRule(rule) then
+            for _,source in ipairs(rule) do
+                if source == "tsmDisenchant" and key ~= "Gear" then return false end
+            end
+            return true
+        end
+    end
+    return false
+end
+
+-- Keep new rules separate so older clients can still read their pricing DB.
+function addon.LoadCategories()
+    if LootFlowCategoryDB == nil then LootFlowCategoryDB = {} end
+    if type(LootFlowCategoryDB) ~= "table" then return {},true end
+    for key,rule in pairs(LootFlowCategoryDB) do
+        if not addon.ValidCategory(key,rule) then return {},true end
+    end
+    return LootFlowCategoryDB,false
+end
+
+function addon.InheritedRule(c,id,info)
+    local category = addon.PriceCategory(id,info)
+    local rule = c.categories and c.categories[category]
+    if rule then return rule,category end
+    return addon.QualityRule(c.pricing,info and info.quality)
+end
+
 function addon.ToggleSource(rule, key)
     local selected, result = {}, {}
     for _, source in ipairs(rule) do selected[source] = true end

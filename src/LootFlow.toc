@@ -2,7 +2,7 @@
 ## Title: LootFlow
 ## Notes: Gold Farming & Profit Tracker
 ## SavedVariablesPerCharacter: LootFlowSessionDB, LootFlowEntriesDB, LootFlowLayoutDB, LootFlowItemLinksDB
-## SavedVariables: LootFlowPricingDB, LootFlowHistoryDB
+## SavedVariables: LootFlowPricingDB, LootFlowHistoryDB, LootFlowCategoryDB
 ## OptionalDeps: Auctionator, TradeSkillMaster
 ## Author: flowgon
 ## Version: 0.1.2-dev

@@ -54,7 +54,7 @@ function Editor:Refresh()
     end
     self.status:SetText(addon.MarketStatus())
     self.help:SetText(id and "Unit prices   /   The winning source is highlighted."
-        or "Select sources by quality. The highest available price wins. Vendor is the fallback.")
+        or "Set quality defaults here. For category rules, open Dashboard > Settings > Pricing.")
     self.matrix:SetShown(not id)
     self.detail:SetShown(id ~= nil)
     self.hint:SetText(c.pricingLocked and "Unrecognised settings. Editing disabled."
@@ -72,7 +72,8 @@ function Editor:Refresh()
     local info = c.options.items[id] or {}
     ui.fit(self.title, 16, info.name or "Item " .. id)
     self.quality = info.quality
-    local rule = db.items[id] or addon.QualityRule(db, self.quality)
+    local inherited, category = addon.InheritedRule(c,id,info)
+    local rule = db.items[id] or inherited
     local prices, status = addon.PriceQuotes(id, info.vendor, addon.PriceSources, info.classID, info.equipLoc)
     local price, chosen = addon.SelectPrice(rule, prices)
     if rule[1] == "awaitQuality" then price, chosen = nil, nil end
@@ -84,7 +85,10 @@ function Editor:Refresh()
         row.amount:SetText(money(prices[key]))
         row.note:SetText(status[key] or "")
     end
-    self.inherit.caption:SetText(db.items[id] and "Use quality defaults" or "Using quality defaults")
+    local origin = category and (category.." rule") or "quality defaults"
+    ui.fit(self.inherit.caption,13,(db.items[id] and "Use " or "Using ")..origin)
+    local group = addon.PriceCategory(id,info)
+    if group then self.help:SetText(group.."   /   Unit prices   /   The winning source is highlighted.") end
     self.inherit:SetEnabled(db.items[id] ~= nil)
     self.inherit:SetAlpha(db.items[id] and 1 or .6)
     local label = chosen and addon.PriceLabels[chosen] or "Pending"

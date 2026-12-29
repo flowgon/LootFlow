@@ -160,6 +160,150 @@ class Pricing(ClientFixture, unittest.TestCase):
         click(self.p.rows[1])
         self.assertIn("TSM Disenchant", self.ctrl.editor.winner.text)
 
+    def category_page(self):
+        self.g.SlashCmdList.LOOTFLOW("settings")
+        s = self.ctrl.dashboard.preferences
+        click(s.tabs.Pricing)
+        self.assertTrue(s.qualityGrid.shown)
+        click(s.categoryTab)
+        self.assertFalse(s.qualityGrid.shown)
+        self.assertTrue(s.categoryGrid.shown)
+        return s
+
+    def test_category_grid_reprices_across_runs_and_resets_to_quality(self):
+        self.providers()
+        self.enter()
+        click(self.p.play)
+        self.loot(1)
+        click(self.p.nextRun)
+        self.loot(2, "x2")
+        click(self.p.play)
+        session = self.ctrl.session
+        page = self.category_page()
+        cells = page.categoryCells.Skinning
+        self.assertFalse(page.resets.Skinning.enabled)
+        self.assertIsNone(cells.tsmDisenchant)
+        click(cells.tsmMin)
+        self.assertTrue(cells.tsmMin.check.shown)
+        self.assertFalse(cells.vendor.check.shown)
+        self.assertEqual((session.total.market, session.current.market), (6000, 4000))
+        self.assertEqual(session.batches[1].observedPrice, 2500)
+        click(cells.vendor)
+        self.assertEqual(session.total.vendor, 7500)
+        click(cells.tsmMarket)
+        self.assertEqual(session.total.market, 13200)
+        click(page.qualityTab)
+        self.g.market = 5200
+        click(page.matrix[1].auctionator)
+        self.assertEqual(session.total.market, 13200)
+        click(page.categoryTab)
+        click(page.resets.Skinning)
+        self.assertFalse(page.resets.Skinning.enabled)
+        self.assertEqual(session.total.market, 9600)
+        self.assertIsNone(self.g.LootFlowCategoryDB.Skinning)
+
+    def test_item_editor_inherits_and_restores_category(self):
+        self.providers()
+        click(self.p.play)
+        self.loot(1)
+        c = self.ctrl
+        c.ChangeCategory(c, "Skinning", "tsmMin")
+        click(self.p.rows[1])
+        e = c.editor
+        self.assertEqual(e.inherit.caption.text, "Using Skinning rule")
+        click(e.offers.auctionator)
+        self.assertTrue(e.offers.tsmMin.check.shown)
+        self.assertFalse(e.offers.vendor.check.shown)
+        c.ChangeCategory(c, "Skinning", "tsmMarket")
+        self.assertEqual(c.session.total.market, 3200)
+        e.personal.Set(e.personal, 12345)
+        click(e.apply)
+        c.ChangeCategory(c, "Skinning", "vendor")
+        self.assertEqual(c.session.total.personal, 12345)
+        click(e.inherit)
+        self.assertEqual(c.session.total.market, 4400)
+        click(self.p.stop)
+        c.ChangeCategory(c, "Skinning", None)
+        self.assertEqual(c.session.total.market, 4400)
+        click(self.p.play)
+        self.loot(2)
+        self.assertEqual(c.session.total.vendor, 2500)
+
+    def test_categories_recognize_materials_and_leave_other_items_alone(self):
+        self.c.lua.execute("""
+            C_Item.GetItemInfo = function(id)
+                local sub = ({[505]=9, [506]=12, [2840]=7, [2835]=7})[id] or 0
+                return "Material",nil,id==13468 and 2 or 1,nil,nil,nil,nil,nil,
+                    id==507 and "INVTYPE_FINGER" or nil,123,100,id==508 and 2 or 7,sub
+            end
+            TSM_API = { GetCustomPriceValue = function(key) return key=="Destroy" and 800 or 400 end }
+        """)
+        click(self.p.play)
+        c = self.ctrl
+        for group in ("Herbs", "Ore", "Skinning", "Cloth", "Enchanting", "Gear"):
+            c.ChangeCategory(c, group, "tsmDisenchant" if group=="Gear" else "tsmMarket")
+        groups = {
+            "Herbs": [13468, 13463, 248821, 505], "Ore": [2770, 10620, 248815],
+            "Skinning": [8170, 249429, 15412], "Cloth": [14047], "Enchanting": [16204, 506],
+            "Gear": [507, 508], None: [2840, 2835, 12363, 2996, 12662],
+        }
+        for group, ids in groups.items():
+            for item in ids:
+                with self.subTest(item=item):
+                    self.api.emit("CHAT_MSG_LOOT", f"You receive loot: |Hitem:{item}|h[Material]|h.")
+                    batch = c.session.batches[len(c.session.batches)]
+                    self.assertEqual(self.c.addon.PriceCategory(item,c.options["items"][item]), group)
+                    self.assertEqual(batch.price, 800 if group=="Gear" else 400 if group else 100)
+        c.ChangeCategory(c, "Herbs", None)
+        self.assertEqual(c.session.batches[1].price, 100)
+        self.assertFalse(c.session.batches[5].edited)
+
+    def test_late_metadata_and_history_use_the_right_rule(self):
+        self.login(categories={"Herbs":["tsmMarket"]})
+        self.c.lua.execute("""
+            C_Item.GetItemInfo = function()
+                if ready then return "Herb",nil,2,nil,nil,nil,nil,nil,nil,123,100,7,9 end
+            end
+            TSM_API = { GetCustomPriceValue = function(key)
+                if key=="DBMarket" then return market end
+            end }
+            market = 500
+        """)
+        click(self.p.play)
+        self.api.emit("CHAT_MSG_LOOT", "You receive loot: |Hitem:505|h[Herb]|h.")
+        total = self.ctrl.session.total
+        self.assertEqual(total.pending, 1)
+        self.g.ready = True
+        self.api.emit("GET_ITEM_INFO_RECEIVED", 505, True)
+        self.assertEqual((total.market, total.pending), (500, 0))
+        self.api.advance(10)
+        click(self.p.stop)
+        drop = self.g.LootFlowHistoryDB.sessions[1].drops[1]
+        self.ctrl.ChangeCategory(self.ctrl, "Herbs", None)
+        self.g.market = 900
+        self.assertEqual(self.c.addon.CurrentQuote(self.ctrl, self.c.lua.table(), drop), 900)
+        self.assertEqual((drop.source, drop.price, total.market), ("tsmMarket", 500, 500))
+
+    def test_category_reload_missing_provider_and_unknown_settings(self):
+        self.login(categories={"Skinning": ["tsmMin"]})
+        click(self.p.play)
+        self.loot(1)
+        self.assertEqual(self.ctrl.session.total.vendor, 2500)
+        self.api.emit("PLAYER_LOGOUT")
+        self.login(plain_data(self.g.LootFlowSessionDB), categories=plain_data(self.g.LootFlowCategoryDB))
+        self.api.emit("PLAYER_ENTERING_WORLD",False,True)
+        self.providers()
+        self.loot(2)
+        self.assertEqual(self.ctrl.session.total.market, 2000)
+        for bad in ({"Herbs":["tsmDisenchant"]}, {"Unknown":["vendor"]}, {"Cloth":[]}):
+            self.login(categories=bad)
+            self.assertTrue(self.ctrl.categoriesLocked)
+            self.assertFalse(self.ctrl.pricingLocked)
+            page = self.category_page()
+            self.assertFalse(page.categoryCells.Herbs.vendor.enabled)
+            self.ctrl.ChangeCategory(self.ctrl,"Herbs","vendor")
+            self.assertEqual(plain_data(self.g.LootFlowCategoryDB), plain_data(self.c.lua.table_from(bad,recursive=True)))
+
     def test_quality_matrix_highest_and_snapshot(self):
         self.providers()
         click(self.p.play)

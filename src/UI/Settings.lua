@@ -28,7 +28,7 @@ end
 
 -- Fixed time and quotes make different layout and pricing choices comparable.
 local drops = {
-    {10634,"Mindseye Circle",1,3,8399,201099,133352},
+    {10634,"Mindseye Circle",1,3,8399,201099,133352,4},
     {15416,"Black Dragonscale",5,1,1000,21600,134309},
     {8170,"Rugged Leather",35,1,500,1300,134251},
     {4304,"Thick Leather",45,1,300,480,134257},
@@ -48,10 +48,10 @@ local function sample(c,opts,cost)
     s:Record("kills","kills",72)
     s:SetExpense(1,cost*10000)
     for _,drop in ipairs(drops) do
-        local id,name,n,q,v,m,icon = unpack(drop)
+        local id,name,n,q,v,m,icon,classID = unpack(drop)
         local tint = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
         opts.items[id] = {name=name,icon=icon,color=tint and {tint.r,tint.g,tint.b}}
-        local rule = c.pricing.items[id] or addon.QualityRule(c.pricing,q)
+        local rule = c.pricing.items[id] or addon.InheritedRule(c,id,{quality=q,classID=classID})
         if id == 12662 and not c.pricing.items[id] then rule = {personal=100000} end
         s:Record(id,"loot",n,id,rule,{vendor=v,auctionator=m,tsmMin=m,
             tsmMarket=math.floor(m*1.05),tsmDisenchant=q==3 and 9650 or nil,fallback=v})
@@ -412,30 +412,67 @@ function Settings:ItemReady(id,success)
     else self.message:SetText("Item not found. Check the ID or try a bag link.") end
 end
 
-local function pricing(s,f)
-    heading(f,10,"PRICE SOURCES")
-    s.status = note(f,43,"")
-    note(f,67,"Highest selected quote wins. Vendor is the fallback.")
-    s.matrix = {}
+local descriptions = {
+    Herbs = "Gathered herbs including Dreamfoil, Black Lotus and Demonsage.",
+    Ore = "Raw ore including Heavy Thorium. Bars, stone and gems are separate.",
+    Skinning = "Raw leather, hides, scales and chitin, including Pristine Scale.",
+    Cloth = "Loose cloth such as Runecloth and Felcloth. Excludes bolts.",
+    Enchanting = "Enchanting dusts, essences, shards and Nexus Crystals.",
+    Gear = "Weapons and armor of every quality, including rings, necklaces and trinkets.",
+}
+
+local function sourceGrid(s,f,categories)
+    local grid = frame(f,0,95,838,228)
     local names = {"Poor","Common","Uncommon","Rare","Epic","Legendary"}
-    local column = (f:GetWidth()-158)/#addon.PriceSources
-    label(f,16,95,120,26,13,"Quality",muted)
+    local column = (f:GetWidth()-(categories and 264 or 158))/#addon.PriceSources
+    label(grid,16,0,120,26,13,categories and "Category" or "Quality",muted)
     for i,key in ipairs(addon.PriceSources) do
-        label(f,142+(i-1)*column,95,column,26,13,addon.PriceLabels[key],muted,"CENTER")
+        local title = label(grid,142+(i-1)*column,0,column,26,13,"",muted,"CENTER")
+        ui.fit(title,13,addon.PriceLabels[key])
     end
-    for q=0,5 do
-        local y = 124+q*33
-        local tint = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
-        label(f,16,y,120,29,14,names[q+1],tint and {tint.r,tint.g,tint.b} or muted)
-        s.matrix[q] = {}
-        for i,key in ipairs(addon.PriceSources) do
-            local b = ui.button(f,144+(i-1)*column,y,column-4,29,"",function()
-                s.c:ChangeRule(q,nil,key)
+    for i,name in ipairs(categories and addon.PriceCategories or names) do
+        local q,y = i-1,29+(i-1)*33
+        local cells = {}
+        if categories then
+            local title = ui.button(grid,16,y,120,29,name,function() end)
+            title.caption:SetJustifyH("LEFT")
+            title.tip,title.note = name,descriptions[name]
+            ui.dashboard.tooltip(title)
+            s.categoryCells[name] = cells
+            s.resets[name] = ui.action(ui.button(grid,720,y,102,29,"",function()
+                s.c:ChangeCategory(name)
                 s:Refresh()
-            end)
-            s.matrix[q][key] = ui.option(b,true)
+            end))
+        else
+            local tint = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
+            label(grid,16,y,120,29,14,name,tint and {tint.r,tint.g,tint.b} or muted)
+            s.matrix[q] = cells
+        end
+        for j,key in ipairs(addon.PriceSources) do
+            local x = 144+(j-1)*column
+            if categories and key=="tsmDisenchant" and name~="Gear" then
+                label(grid,x,y,column-4,29,13,"—",muted,"CENTER")
+            else
+                local b = ui.button(grid,x,y,column-4,29,"",function()
+                    if categories then s.c:ChangeCategory(name,key)
+                    else s.c:ChangeRule(q,nil,key) end
+                    s:Refresh()
+                end)
+                cells[key] = ui.option(b,true)
+            end
         end
     end
+    return grid
+end
+
+local function pricing(s,f)
+    s.qualityTab = tab(f,15,10,124,32,"Quality",function() s.byCategory=false s:Refresh() end)
+    s.categoryTab = tab(f,143,10,124,32,"Categories",function() s.byCategory=true s:Refresh() end)
+    s.status = label(f,278,10,544,32,12,"",mint,"RIGHT")
+    s.ruleHelp = note(f,55,"")
+    s.matrix,s.categoryCells,s.resets = {},{},{}
+    s.qualityGrid = sourceGrid(s,f,false)
+    s.categoryGrid = sourceGrid(s,f,true)
     heading(f,330,"ITEM OVERRIDES")
     local box = frame(f,16,368,323,32)
     ui.framed(box,0,0,323,32,ui.line,ui.surface)
@@ -546,12 +583,29 @@ function Settings:Refresh()
     end
     if self.tab=="Pricing" then
         self.status:SetText(addon.MarketStatus())
-        for q,cells in pairs(self.matrix) do
-            local active = {}
-            for _,key in ipairs(addon.QualityRule(c.pricing,q)) do active[key]=true end
+        local categories = self.byCategory==true
+        self.qualityTab:Select(not categories)
+        self.categoryTab:Select(categories)
+        self.qualityGrid:SetShown(not categories)
+        self.categoryGrid:SetShown(categories)
+        local locked = c.pricingLocked or (categories and c.categoriesLocked)
+        self.ruleHelp:SetText(categories and "Select sources to replace quality pricing. Reset restores it. Item overrides always win."
+            or "Highest selected quote wins. Vendor is the fallback. Category and item rules take priority.")
+        for row,cells in pairs(categories and self.categoryCells or self.matrix) do
+            local active,rule = {}
+            if categories then
+                rule = c.categories[row]
+                local reset = self.resets[row]
+                reset.caption:SetText(rule and "Reset" or "By quality")
+                reset:SetEnabled(rule~=nil and not locked)
+                reset:SetAlpha(rule and 1 or .5)
+            else
+                rule = addon.QualityRule(c.pricing,row)
+            end
+            for _,key in ipairs(rule or {}) do active[key]=true end
             for key,b in pairs(cells) do
                 b:Select(active[key]==true)
-                b:SetEnabled(not c.pricingLocked)
+                b:SetEnabled(not locked)
             end
         end
         self.ids = {}
@@ -559,7 +613,7 @@ function Settings:Refresh()
         table.sort(self.ids)
         self.index = math.min(self.index or 1,math.max(1,#self.ids))
         self:ShowOverride()
-        self.message:SetText(c.pricingLocked and "Editing disabled. Unrecognized pricing data."
+        self.message:SetText(locked and "Editing disabled for these rules. Unrecognized settings have been preserved."
             or "Changes reprice active loot and leave history intact.")
     end
     local running = c.session and c.session.state=="running"

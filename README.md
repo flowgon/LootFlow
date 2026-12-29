@@ -28,7 +28,7 @@ Click **Start** to begin. Click the mint diamond on any tracker to open the dash
 
 LootFlow adds looted coins and the value of acquired items, then divides by active session time in hours. Time between runs counts. Paused and offline time do not. Selling tracked loot to a vendor adds no extra income.
 
-- **Pricing** — Vendor is the default. Choose several sources per quality to use the highest available quote. Vendor is the fallback. Auction estimates can differ from actual sale proceeds.
+- **Pricing** — Item overrides take priority over category rules, then quality defaults. The highest available quote within the winning rule applies. Vendor is the fallback. Auction estimates can differ from actual sale proceeds.
 - **Item overrides** — Click a loot row to compare unit prices and the recorded price. For example, select TSM Min Buyout for Rugged Leather while leaving other Common items at vendor value. Pricing edits apply to the active session immediately.
 - **Disenchanting** — Select TSM Disenchant alongside Vendor to compare estimates on eligible gear, including rings, necklaces and trinkets.
 - **Personal value** — Assign a per-item amount to personal drops. It replaces that item's financial price. Toggle inclusion in **Setup → Session**.
@@ -41,7 +41,8 @@ Open **Settings** from the dashboard or type `/lf settings`. Changes apply immed
 - **Tracking** controls dungeon entry and personal value.
 - **Appearance** controls tracker visibility, layout, scale and opacity. Change the Panel loot list height or choose Bar blocks and labels. Switch between a sample backdrop and the game behind the preview.
 - **Font** in Appearance changes LootFlow text for this character. Open the list and type to search WoW fonts and fonts registered by loaded addons through LibSharedMedia. Press Enter to select the first visible match or Escape to cancel. Use **Default** to restore Barlow Semi Condensed. If a provider is missing, LootFlow uses Barlow until the font is available again on login or reload.
-- **Pricing** sets sources by quality. To edit an item before farming, enter its ID, drag it from a bag or focus the field and Shift-click an item where supported. Choose **Edit item**.
+- **Pricing → Quality** sets default sources by rarity. To edit an item before farming, enter its ID, drag it from a bag or focus the field and Shift-click an item where supported. Choose **Edit item**.
+- **Pricing → Categories** lets you price Herbs, Ore, Skinning, Cloth, Enchanting and Gear across qualities. Choose the sources you want, for example Vendor and TSM Min Buyout for Herbs. **Reset** returns that row to quality pricing. Hover a category name for examples.
 - **Expenses** lets you try a sample cost. Use **Manage expenses** during a running session for real costs.
 
 After **Stop**, choose **Clear** to return to an empty tracker. In Bar, use the cross that replaces Stop. In Compact, the cross replaces Next Run after a session ends. Clearing keeps recorded history and instance entry counts.

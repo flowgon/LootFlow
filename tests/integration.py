@@ -13,7 +13,7 @@ class ClientFixture:
         self.login()
 
     def login(self, saved=None, offline=0, price=2500, pricing=None, entries=None, combat=False,
-              unavailable=None, restricted=False, layout=None, before_login="", history=None):
+              unavailable=None, restricted=False, layout=None, before_login="", history=None, categories=None):
         self.c = Client(self.source)
         self.api = self.c.api
         self.g = self.c.lua.globals()
@@ -58,6 +58,8 @@ class ClientFixture:
             self.g.LootFlowSessionDB = self.c.lua.table_from(saved, recursive=True)
         if history is not None:
             self.g.LootFlowHistoryDB = self.c.lua.table_from(history, recursive=True)
+        if categories is not None:
+            self.g.LootFlowCategoryDB = self.c.lua.table_from(categories, recursive=True)
         if pricing is not None:
             self.g.LootFlowPricingDB = self.c.lua.table_from(pricing, recursive=True)
         self.api.advance(offline)

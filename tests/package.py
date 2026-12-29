@@ -83,7 +83,7 @@ class Package(unittest.TestCase):
             self.assertIn("## Interface: 16001", toc)
             self.assertIn("## Title: LootFlow", toc)
             self.assertIn("## SavedVariablesPerCharacter: LootFlowSessionDB, LootFlowEntriesDB, LootFlowLayoutDB, LootFlowItemLinksDB", toc)
-            self.assertIn("## SavedVariables: LootFlowPricingDB, LootFlowHistoryDB", toc)
+            self.assertIn("## SavedVariables: LootFlowPricingDB, LootFlowHistoryDB, LootFlowCategoryDB", toc)
             self.assertIn("## OptionalDeps: Auctionator, TradeSkillMaster", toc)
             loaded = ["LootFlow/" + line.strip() for line in toc if line.strip() and not line.startswith("#")]
             self.assertCountEqual(loaded, [path for path in EXPECTED if path.endswith(".lua")])
