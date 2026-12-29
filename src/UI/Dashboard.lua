@@ -49,6 +49,8 @@ local function tooltip(b)
     b:SetScript("OnHide", dismiss)
 end
 
+ui.dashboard = {label=label,card=card,tab=tab,wheel=wheel,money=money,tooltip=tooltip}
+
 local periods = {[0]="6 months", [7]="7 days", [14]="14 days"}
 local defaults = {character="All characters",farm="All farms"}
 local function filters(d)
@@ -308,16 +310,32 @@ function Dashboard:Refresh()
     for k,b in pairs(self.controls) do
         ui.fit(b.caption,13,k == "period" and periods[self.db.period] or self.filters[k] or defaults[k])
     end
+    if self.inSessions then return self.sessions:Refresh() end
     stats(self)
     plot(self)
     highlights(self)
     details(self)
 end
 
-function Dashboard:Open()
+function Dashboard:Page(sessions)
+    self.inSessions = sessions
+    self.title:SetText(sessions and "Sessions" or "Overview")
+    self.overview:Select(not sessions)
+    self.sessionsButton:Select(sessions)
+    for _,box in ipairs(self.cards) do box:SetShown(not sessions) end
+    for _,box in ipairs({self.graph,self.highlights,self.recent,self.earnings}) do box:SetShown(not sessions) end
+    if sessions and not self.sessions then self.sessions = addon.NewSessions(self) end
+    if self.sessions then
+        self.sessions.frame:SetShown(sessions)
+        if sessions and self.selected then self.sessions.record = self.selected.data end
+    end
+    self:Refresh()
+end
+
+function Dashboard:Open(sessions)
     self.frame:SetScale(math.min(1,(UIParent:GetWidth()-20)/width,(UIParent:GetHeight()-20)/height))
     self.frame:Show()
-    self:Refresh()
+    self:Page(sessions == true)
 end
 
 local function makeGraph(d)
@@ -461,9 +479,10 @@ function addon.NewDashboard(c)
         d.filters = {}
         d:Refresh()
     end
-    d.overview = ui.withIcon(tab(f,10,69,118,36,"Overview",reset),"tracker",mint)
+    d.overview = ui.withIcon(tab(f,10,69,118,36,"Overview",function() d:Page(false) end),"tracker",mint)
     d.overview:Select(true)
-    d.settings = ui.withIcon(tab(f,10,110,118,36,"Settings",function()
+    d.sessionsButton = ui.withIcon(tab(f,10,110,118,36,"Sessions",function() d:Page(true) end),"swap")
+    d.settings = ui.withIcon(tab(f,10,151,118,36,"Settings",function()
         f:Hide()
         c:Action("settings")
     end),"settings")
@@ -477,7 +496,7 @@ function addon.NewDashboard(c)
         f:Hide()
         addon.Unlock(c.panel)
     end)),"unlock")
-    label(f,158,61,126,37,22,"Overview",white,nil,true)
+    d.title = label(f,158,61,126,37,22,"Overview",white,nil,true)
     d.range = label(f,286,65,344,30,13,"",muted)
     d.status = label(f,635,65,235,30,12,"",muted,"RIGHT")
     d.reset = ui.withIcon(ui.action(ui.button(f,884,65,112,30,"Clear filters",reset)),"reset")

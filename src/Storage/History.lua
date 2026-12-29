@@ -1,5 +1,5 @@
 local _, addon = ...
--- Append only. Stop recording at the budget instead of silently evicting results.
+-- Stop recording at the budget instead of silently evicting results.
 local sessionLimit, detailLimit = 2000, 50000
 local function list(t, limit)
     assert(type(t) == "table" and #t <= limit)
@@ -52,6 +52,19 @@ function addon.LoadHistory()
     local ok, count = pcall(validate, LootFlowHistoryDB)
     if ok then return { db=LootFlowHistoryDB, details=count } end
     return { db={period=0, sessions={}}, warning="History unavailable. Existing data kept." }
+end
+
+function addon.DeleteHistory(h, record)
+    if not h.details or not record then return end
+    local rows = h.db.sessions
+    if rows[record.id] ~= record then return end
+    table.remove(rows, record.id)
+    -- In version 1 IDs are array positions. Selection uses record identity.
+    for i=record.id,#rows do rows[i].id = i end
+    h.details = h.details - #record.drops - #record.runs
+    for _ in pairs(record.expenses) do h.details = h.details - 1 end
+    h.warning = nil
+    return true
 end
 
 function addon.RecordHistory(c)

@@ -14,6 +14,7 @@ Core/Lockouts.lua
 Storage/Session.lua
 Storage/History.lua
 Core/Overview.lua
+Core/Inspection.lua
 Pricing/Providers.lua
 Pricing/Rules.lua
 UI/PanelModel.lua
@@ -24,6 +25,7 @@ UI/Unlock.lua
 UI/PriceEditor.lua
 UI/Values.lua
 UI/Dashboard.lua
+UI/Sessions.lua
 Client/Messages.lua
 Client/Kills.lua
 Client/Controller.lua

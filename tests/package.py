@@ -12,7 +12,7 @@ VERSION = "0.1.1-dev"
 PACKAGE = ROOT / "dist" / f"LootFlow-{VERSION}-forever.zip"
 EXPECTED = [
     "LootFlow/BRANDING.txt", "LootFlow/Bootstrap.lua", "LootFlow/Client/Controller.lua", "LootFlow/Client/Kills.lua",
-    "LootFlow/Client/Messages.lua", "LootFlow/Core/Clock.lua", "LootFlow/Core/Lockouts.lua", "LootFlow/Core/Overview.lua",
+    "LootFlow/Client/Messages.lua", "LootFlow/Core/Clock.lua", "LootFlow/Core/Inspection.lua", "LootFlow/Core/Lockouts.lua", "LootFlow/Core/Overview.lua",
     "LootFlow/Core/Session.lua",
     "LootFlow/Core/Valuation.lua", "LootFlow/LICENSE.txt", "LootFlow/LootFlow.toc",
     "LootFlow/Media/BarlowSemiCondensed-Medium.ttf", "LootFlow/Media/BarlowSemiCondensed-SemiBold.ttf",
@@ -20,7 +20,7 @@ EXPECTED = [
     "LootFlow/Pricing/Providers.lua", "LootFlow/Pricing/Rules.lua",
     "LootFlow/Storage/History.lua", "LootFlow/Storage/Session.lua",
     "LootFlow/UI/Bar.lua", "LootFlow/UI/Dashboard.lua", "LootFlow/UI/Minimap.lua", "LootFlow/UI/Panel.lua", "LootFlow/UI/PanelModel.lua", "LootFlow/UI/PriceEditor.lua",
-    "LootFlow/UI/Unlock.lua", "LootFlow/UI/Values.lua",
+    "LootFlow/UI/Sessions.lua", "LootFlow/UI/Unlock.lua", "LootFlow/UI/Values.lua",
 ]
 
 
@@ -154,6 +154,10 @@ class PackagedPricing(Extracted, run.Pricing):
 
 
 class PackagedTracking(Extracted, run.Tracking):
+    pass
+
+
+class PackagedSessions(Extracted, run.Sessions):
     pass
 
 
