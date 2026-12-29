@@ -20,7 +20,7 @@ Click **Play** to begin. Kill, loot, skin or gather as usual. Hover **GOLD / H**
 | --- | --- |
 | **Next Run** · mint skip icon | Starts a new run while keeping the session going. With no kills, coins or items, it restarts only the current run timer. An outdoor run started manually continues into the next instance. |
 | **Reset** · circular arrow | Immediately requests an instance reset when outside. Re-enter after a confirmed reset to begin the next run automatically. |
-| **Stop** | Ends the session and leaves the result visible. Starting another session replaces that result. |
+| **Stop** | Ends the session and leaves the result visible. Starting another session replaces the tracker display. Recorded sessions remain in the dashboard. |
 
 **Setup → Session** offers an optional entry reminder and automatic dungeon start. Both start off. Auto-start takes priority over the reminder.
 
@@ -36,9 +36,9 @@ LootFlow adds looted coins and the value of acquired items, then divides by acti
 
 ## Tracker controls
 
-In the development build, left-click the mint diamond on the minimap to show or hide the tracker. Right-click to open the dashboard. Drag the button around the minimap to move it. Each character remembers the position and visibility.
+Left-click the mint diamond on the minimap to show or hide the tracker. Right-click to open the dashboard. Drag the button around the minimap to move it. Each character remembers the position and visibility.
 
-The same update adds `/lf` as a shortcut for any command below. If another addon already uses `/lf` at login, use `/lootflow`.
+Use `/lf` as a shortcut for any command below. If another addon already uses `/lf` at login, use `/lootflow`.
 
 Click the mint window icon on any tracker to choose **Panel**, **Compact**, **Bar** or **Unlock mode**. A check mark shows the current layout. Find the installed version below **Unlock** in the dashboard sidebar when reporting a bug.
 
@@ -63,13 +63,13 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 
 Drag either panel header to move it. On Bar, drag the left grip to move or the right grip to resize. In Unlock Mode, use the lower-right grip for width, Snap for 10-unit steps and Nudge for one-unit adjustments.
 
-## What to expect in v0.1.0
+## What to expect in v0.1.1
 
 Designed for solo farming. Normal logout and reload save one recovery slot per character. Pricing preferences and history are shared across the account.
 
-### Dashboard in the development build
+### Dashboard and history
 
-Stop a session with loot, coins, kills or expenses to record it. History starts with this build. The first dungeon determines the farm, falling back to the starting zone for outdoor sessions. A session counts on the local day it ended. Recorded profit uses the expense setting at stop and excludes personal value. Unpriced drops contribute zero and are flagged. Combined GOLD / H divides recorded profit by total active hours.
+Stop a session with loot, coins, kills or expenses to record it. History starts with v0.1.1. Earlier results are not imported. The first dungeon determines the farm, falling back to the starting zone for outdoor sessions. A session counts on the local day it ended. Recorded profit uses the expense setting at stop and excludes personal value. Unpriced drops contribute zero and are flagged. Combined GOLD / H divides recorded profit by total active hours.
 
 The calendar covers this month and the preceding five months. Switch to 7 or 14 days for daily bars. LootFlow remembers the period. Comparisons use the preceding equal number of days. Select a day to see its sessions, scroll the list and click a session for its earnings. Highlights link to records, individual drops by unit value and farms by GOLD / H.
 
@@ -97,7 +97,7 @@ History pauses with a warning at 2,000 sessions or 50,000 combined loot batches,
 
 Hourly slots follow the current or most recent dungeon. Daily slots cover this character's observed entries over 24 hours. Earlier entries and missed resets can affect counts. Nearby deaths can contribute to kills. Some group or localized loot messages may be missed, and disenchant output detection is approximate.
 
-[Release notes](docs/releases/v0.1.0.md) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
+[Release notes](docs/releases/v0.1.1.md) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
 
 ## Build and test
 
