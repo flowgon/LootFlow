@@ -57,7 +57,7 @@ Search farms by name or location. Long farm, preset and run lists support search
 
 Right-click **GOLD / H** on the Panel or open **Setup → Session → Expense ledger** from the tracker. Correct quantities, remove entries or add a manual cost to a run or the session. Recorded unit costs stay fixed when prices or presets change. These are planned costs. LootFlow does not detect consumption.
 
-Enabling automatic charges or adding costs manually turns on deductions. Switching deductions off keeps the ledger and shows gross earnings. Stop freezes the session. Back up your saved variables before downgrading, as older versions do not save presets.
+Enabling automatic charges or adding costs manually turns on deductions. Switching deductions off keeps the ledger and shows gross earnings. Stop freezes the session.
 
 After **Stop**, choose **Clear** to return to an empty tracker. In Bar, use the cross that replaces Stop. In Compact, the cross replaces Next Run after a session ends. Clearing keeps recorded history and instance entry counts.
 
@@ -91,13 +91,13 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 
 Drag either panel header to move it. On Bar, drag the left grip to move or the right grip to resize. In Unlock Mode, use the lower-right grip for width, Snap for 10-unit steps and Nudge for one-unit adjustments.
 
-## What to expect in v0.1.4
+## What to expect in v0.1.5
 
-Designed for solo farming. Normal logout and reload save one recovery slot per character. Each character has its own tracker layout and font. Pricing preferences, category membership and history are shared across the account.
+Designed for solo farming. Normal logout and reload save one recovery slot per character. Each character has its own tracker layout and font. Pricing preferences, category membership, expense presets and history are shared across the account.
 
-Upgrading keeps your saved sessions, pricing rules and tracker layouts. If a missing realm name made your dashboard show **History unavailable**, open `/lf dashboard` after updating. Saved sessions reappear automatically. LootFlow cannot reconstruct sessions it skipped while the warning was active.
+Upgrading from v0.1.4 keeps your saved sessions, pricing rules and tracker layouts. Automatic charges are off until you enable them for a farm. You can still enter costs by hand without creating a preset.
 
-Before downgrading, close all clients and back up your LootFlow saved variables. Versions before v0.1.2 do not save category rules or membership changes.
+Before downgrading, close all clients and back up your LootFlow saved variables. Versions before v0.1.5 do not save expense presets. Versions before v0.1.2 do not save category rules or membership changes.
 
 ### Dashboard and history
 
@@ -129,7 +129,7 @@ History pauses with a warning at 2,000 sessions or 50,000 combined loot batches,
 
 Hourly slots follow the current or most recent dungeon. Daily slots cover this character's observed entries over 24 hours. Earlier entries and missed resets can affect counts. Nearby deaths can contribute to kills. Some group or localized loot messages may be missed, and disenchant output detection is approximate.
 
-[Release notes](docs/releases/v0.1.4.md) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
+[Release notes](docs/releases/v0.1.5.md) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
 
 ## Build and test
 
