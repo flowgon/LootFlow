@@ -2,10 +2,10 @@
 ## Title: LootFlow
 ## Notes: Gold Farming & Profit Tracker
 ## SavedVariablesPerCharacter: LootFlowSessionDB, LootFlowEntriesDB, LootFlowLayoutDB, LootFlowItemLinksDB
-## SavedVariables: LootFlowPricingDB, LootFlowHistoryDB, LootFlowCategoryDB, LootFlowMembershipDB
+## SavedVariables: LootFlowPricingDB, LootFlowHistoryDB, LootFlowCategoryDB, LootFlowMembershipDB, LootFlowExpenseDB
 ## OptionalDeps: Auctionator, TradeSkillMaster
 ## Author: flowgon
-## Version: 0.1.4
+## Version: 0.1.5-dev
 
 Core/Clock.lua
 Core/Valuation.lua
@@ -19,6 +19,7 @@ Core/Farms.lua
 Core/Loot.lua
 Pricing/Providers.lua
 Pricing/Rules.lua
+Core/Expenses.lua
 UI/PanelModel.lua
 UI/Panel.lua
 UI/Minimap.lua
@@ -31,6 +32,7 @@ UI/Sessions.lua
 UI/Farms.lua
 UI/Loot.lua
 UI/CategoryBrowser.lua
+UI/Expenses.lua
 UI/Settings.lua
 Client/Messages.lua
 Client/Kills.lua

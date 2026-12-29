@@ -65,6 +65,16 @@ function Controller:Ask(name, key)
     self.prompt:Offer(name, key)
 end
 
+function Controller:ChargeSupplies(phase)
+    local s = self.session
+    if not s or s.state~="running" then return end
+    local p = addon.Expenses.Match(self.expenseDB,s,true)
+    if not p then return end
+    local n,reason = addon.Expenses.Apply(self,s,p,s.current and s.current.index,phase)
+    if not n then notice(reason.." Check Settings > Expenses.")
+    elseif n>0 then notice(p.name.."  ·  Recorded "..addon.PanelMoney(n).." in expenses.") end
+end
+
 function Controller:Start()
     self:DismissPrompt()
     self.stoppedZone = nil
@@ -75,6 +85,7 @@ function Controller:Start()
     self.session.profileDungeon = self.instance ~= nil
     self.pending = {}
     self.panel:SetSession(self.session)
+    self:ChargeSupplies("start")
     if self.editor and self.editor.sessionPage then self.editor:OpenSession() end
 end
 
@@ -97,11 +108,13 @@ function Controller:Zone(initial, reload)
         self.instance = key
         local dungeon = key and key:match("^party:")
         if dungeon and self.ledger then self.ledger:Enter(name) end
+        local before = self.session and #self.session.runs
         if self.session then self.session:Location(key) end
         if key and self.session and not self.session.profileDungeon then
             self:PickProfile(name)
             self.session.profileDungeon = true
         end
+        if before and #self.session.runs>before then self:ChargeSupplies("run") end
         if key and not self.readOnly and not (initial and self.options.layout.cleared) and
             (not self.session or (self.session.state == "stopped" and not initial)) then
             if dungeon and self.options.autoStart then
@@ -177,6 +190,15 @@ end
 
 function Controller:Action(action, item)
     if action == "dashboard" then return openDashboard(self, "overview") end
+    if action == "expenses" then
+        openDashboard(self,"settings")
+        local settings = self.dashboard and self.dashboard.preferences
+        if settings then
+            settings:SelectTab("Expenses")
+            settings.expenseView:ShowPage("Ledger")
+        end
+        return
+    end
     if self.recovery then return end
     local s = self.session
     if action == "play" and (not s or s.state == "stopped") then
@@ -214,6 +236,7 @@ function Controller:Action(action, item)
         self.panel:SetSession(nil)
     elseif action == "nextRun" and s and s.state ~= "stopped" then
         if s:NextRun(self.instance) then
+            self:ChargeSupplies("run")
             self.panel.whole = false
             if self.panel.bar then self.panel.bar.loot.whole = false end
         end
@@ -235,8 +258,11 @@ end
 
 function Controller:Metadata(id)
     local cached = self.options.items[id]
-    if cached and cached.vendor ~= nil and cached.quality ~= nil then return cached end
     local get = C_Item and C_Item.GetItemInfo or GetItemInfo
+    if cached and cached.vendor ~= nil and cached.quality ~= nil then
+        if not cached.icon and get then cached.icon = select(10,get(id)) end
+        return cached
+    end
     if not get then return end
     local name, _, quality, _, _, _, _, _, equipLoc, icon, vendor, classID, subclassID = get(id)
     if not name then return end
@@ -557,6 +583,8 @@ function addon.Connect()
         serial = 0, pending = {}, generations = {},
     }, Controller)
     c.pricing, c.pricingLocked = addon.LoadPricing()
+    c.expenseDB,c.expensesLocked = addon.Expenses.Load()
+    if c.expensesLocked then notice("Unknown expense presets. Existing data kept.") end
     c.categories, c.categoriesLocked = addon.LoadCategories()
     c.membership, c.membershipLocked = addon.LoadMembership()
     if c.membershipLocked then notice("Unknown category membership. Existing data kept.") end

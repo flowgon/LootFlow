@@ -42,6 +42,8 @@ local function inputs(parent, x, y)
     return boxes
 end
 
+ui.moneyInputs = inputs
+
 local function breakdown(editor)
     local s, opts = editor.controller.session, editor.controller.options
     if not s then return "Start a session to record expenses.", "" end
@@ -70,17 +72,12 @@ local function changeCost(e, remove)
         return
     end
     local id = e.selected
-    if not id then
-        if remove then return end
-        id = 1
-        while s.costs[id] do id = id + 1 end
+    if remove and not id then return end
+    local row = id and {id=id,amount=s.costs[id] and s.costs[id].amount}
+    if not addon.Expenses.Change(e.controller,s,row,amount) then
+        e.hint:SetText("Cannot change that expense. Check the session and amount.")
+        return
     end
-    s:SetExpense(id, amount)
-    if not remove then
-        e.controller.options.expenses = true
-        e.controller.pricing.expenses = true
-    end
-    e.controller.panel:Refresh()
     selectCost(e, nil)
 end
 
@@ -133,8 +130,11 @@ function addon.AttachValues(e)
     ui.rect(f, 15, 50, 3, 66, ui.mint, "BORDER")
     e.summary = ui.label(f, 29, 55, 580, 26, 14, "LEFT", "", nil, true)
     e.extra = ui.label(f, 29, 83, 580, 26, 13, "LEFT", "", ui.muted)
-    ui.label(f, 18, 128, 300, 25, 12, "LEFT", "SESSION EXPENSES", ui.mint, true)
-    ui.rect(f, 162, 140, 453, 1, ui.line)
+    ui.label(f, 18, 128, 144, 25, 12, "LEFT", "MANUAL COSTS", ui.mint, true)
+    ui.rect(f, 162, 140, 280, 1, ui.line)
+    e.ledger = ui.action(ui.button(f,465,125,150,29,"Expense ledger",function()
+        c:Action("expenses")
+    end),"primary")
     e.previous = ui.button(f, 15, 159, 84, 30, "Previous", function() e:Browse(-1) end)
     e.entry = ui.label(f, 100, 159, 180, 30, 13, "CENTER")
     e.next = ui.button(f, 280, 159, 75, 30, "Next", function() e:Browse(1) end)
@@ -153,7 +153,7 @@ function addon.AttachValues(e)
         if not s or s ~= self.owner then return end
         local ids = {}
         for id, cost in pairs(s.costs) do
-            if not cost.run then ids[#ids + 1] = id end
+            if not cost.run and not addon.Expenses.Details(id,cost) then ids[#ids + 1] = id end
         end
         if #ids == 0 then return end
         table.sort(ids, function(a, b) return tostring(a) < tostring(b) end)

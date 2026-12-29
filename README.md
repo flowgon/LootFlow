@@ -44,7 +44,20 @@ Open **Settings** from the dashboard or type `/lf settings`. Changes apply immed
 - **Pricing → Quality** sets default sources by rarity. To edit an item before farming, enter its ID, drag it from a bag or focus the field and Shift-click an item where supported. Choose **Edit item**.
 - **Pricing → Categories** lets you price Herbs, Ore, Skinning, Cloth, Enchanting and Gear across qualities. Choose the sources you want, for example Vendor and TSM Min Buyout for Herbs. **Reset** returns that row to quality pricing.
 - **Click a category name** to search its items, exclude a default or restore an exclusion. Gear lists known items. **Add item** accepts a known item, ID or bag link. If another category owns the item, confirm the move so only one category sets its price. **Remove** undoes a custom assignment. **Restore defaults** resets membership for the selected category, including moves, and keeps price sources and individual overrides. These changes apply across characters and leave recorded sessions intact.
-- **Expenses** lets you try a sample cost. Use **Manage expenses** during a running session for real costs.
+- **Expenses** has a preset library, a session ledger and an **Options** tab with a sample calculation.
+
+### Consumables and expenses
+
+1. In **Settings → Expenses → Preset library**, choose **New preset** and name your supplies. Presets are shared across your account.
+2. Enter an item ID or Shift-click a bag item, then choose **Add item**. Adjust the quantity and click the swap arrows to switch between **Session** and **Each run**. Open **Unit cost** to compare TSM Min Buyout, Auctionator, TSM Market and Vendor prices or enter a fixed cost. **No quote** blocks the charge until a price is available or you choose another source.
+3. In **Session ledger**, choose the preset and run. **To add** previews the new charges. Hover over it for the full list and individual costs. **After Apply** shows projected expenses and net profit. Changing the selection leaves recorded charges intact. Click **Apply** while running to recheck prices and add only missing charges. Session items are charged once. **Session only** skips run items.
+4. Optionally assign the preset to a farm and turn on **Charge automatically**. One preset can run automatically per farm. Starting a session books session supplies and the first run's supplies if inside. New runs book only their own supplies. Pauses, profile switches and empty timer restarts never backfill charges.
+
+Search farms by name or location. Long farm, preset and run lists support search, the mouse wheel and a draggable scrollbar. **Unassigned** and **Session only** stay at the top of their lists.
+
+Right-click **GOLD / H** on the Panel or open **Setup → Session → Expense ledger** from the tracker. Correct quantities, remove entries or add a manual cost to a run or the session. Recorded unit costs stay fixed when prices or presets change. These are planned costs. LootFlow does not detect consumption.
+
+Enabling automatic charges or adding costs manually turns on deductions. Switching deductions off keeps the ledger and shows gross earnings. Stop freezes the session. Back up your saved variables before downgrading, as older versions do not save presets.
 
 After **Stop**, choose **Clear** to return to an empty tracker. In Bar, use the cross that replaces Stop. In Compact, the cross replaces Next Run after a session ends. Clearing keeps recorded history and instance entry counts.
 

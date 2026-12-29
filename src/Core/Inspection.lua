@@ -32,6 +32,10 @@ function addon.InspectSession(row, current)
             vendor=0,market=0,quantity=0}
         v.between = math.max(0,v.between-run.elapsed)
     end
+    for _,entry in pairs(r.expenses or {}) do
+        local run = v.runs[entry.run]
+        if run then run.costs = (run.costs or 0)+entry.amount end
+    end
     for _,drop in ipairs(r.drops) do
         local id, qty, price, source = drop.item, drop.quantity, drop.price, drop.source
         local personal = source == "personal"
