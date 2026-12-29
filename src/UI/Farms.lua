@@ -177,13 +177,14 @@ local function picker(s)
     layer:SetScript("OnClick",function() layer:Hide() end)
     layer:Hide()
     s.dropdown = layer
-    local menu = card(layer,0,0,315,1)
+    local menu = CreateFrame("Frame",nil,layer)
+    local edge = ui.framed(menu,0,0,315,36,ui.line,ui.surface)
     local scroll = scrollbar(menu,309,3,240)
     local choices = {}
     local function fill()
         local n = #s.list
-        layer.offset = clamp(layer.offset,n,8)
-        scroll(layer.offset,n,8)
+        layer.offset = clamp(layer.offset,n,#choices)
+        scroll(layer.offset,n,#choices)
         for i,b in ipairs(choices) do
             b.index = i+layer.offset
             local g = s.list[b.index]
@@ -214,7 +215,9 @@ local function picker(s)
         layer.key,layer.offset = key,s[key]-1
         menu:ClearAllPoints()
         menu:SetPoint("TOPLEFT",button,"BOTTOMLEFT",0,-3)
-        menu:SetSize(315,6+30*math.min(#s.list,8))
+        local height = 6+30*math.min(#s.list,#choices)
+        menu:SetSize(315,height)
+        ui.place(edge,menu,0,0,315,height)
         fill()
         layer:Show()
     end

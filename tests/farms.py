@@ -6,6 +6,28 @@ from recovery import plain_data
 
 
 class Farms(ClientFixture, unittest.TestCase):
+    def test_compare_picker_backdrop_covers_visible_choices(self):
+        for i in range(10):
+            self.enter("Farm " + str(i))
+            click(self.p.play)
+            self.finish()
+            if i + 1 not in (2, 7, 10):
+                continue
+            s = self.open()
+            click(s.tabs.Compare)
+            for side in (1, 2):
+                click(s.pair[side].choose)
+                menu = s.dropdown.choices[1].parent
+                height = 6 + 30 * min(i + 1, 8)
+                self.assertEqual((menu.w, menu.h), (315, height))
+                textures = [t for t in menu.children.values() if t.kind == "texture" and t.shown]
+                sizes = {(t.layer, t.w, t.h) for t in textures}
+                self.assertIn(("BACKGROUND", menu.w, height), sizes)
+                self.assertIn(("BORDER", menu.w - 2, height - 2), sizes)
+                click(s.dropdown)
+                self.assertFalse(s.dropdown.shown)
+            self.ctrl.dashboard.frame.Hide(self.ctrl.dashboard.frame)
+
     def test_sort_scroll_and_compare_picker(self):
         for i in range(10):
             self.enter("Farm "+str(i))
