@@ -71,7 +71,8 @@ class Panel(unittest.TestCase):
         click(p.switch)
         p.list.Fire(p.list, "OnMouseWheel", -1)
         top = p.rows[1].item
-        click(p.minimise)
+        click(p.layoutButton)
+        click(self.p.layoutMenu.choices.compact)
         self.assertEqual((c.frame.w, c.frame.h), (266, 136))
         self.assertEqual((plain(c.rate), plain(c.total)), ("128g 75s", "79g 22s"))
         self.assertEqual((c.run.text, c.runTime.text, c.time.text), ("Run 4", "08:42", "36:55"))
@@ -85,7 +86,8 @@ class Panel(unittest.TestCase):
         c.frame.Fire(c.frame, "OnUpdate", 3600)
         self.assertEqual(c.time.text, "1:36:55")
         self.assertFalse(c.time.IsTruncated(c.time))
-        click(c.expand)
+        click(c.layoutButton)
+        click(self.p.layoutMenu.choices.panel)
         self.assertTrue(p.full.shown and p.whole)
         self.assertFalse(c.frame.shown)
         self.assertEqual(p.rows[1].item, top)
@@ -94,7 +96,8 @@ class Panel(unittest.TestCase):
 
     def test_bar_reference_segments_hover_and_loot(self):
         p = self.p
-        click(p.barButton)
+        click(p.layoutButton)
+        click(self.p.layoutMenu.choices.bar)
         b = p.bar
         self.assertTrue(b.frame.shown and not p.full.shown)
         self.assertEqual((b.active, b.frame.h), (7, 52))
@@ -139,7 +142,8 @@ class Panel(unittest.TestCase):
 
     def test_bar_configuration_and_sizing(self):
         p = self.p
-        click(p.barButton)
+        click(p.layoutButton)
+        click(self.p.layoutMenu.choices.bar)
         b = p.bar
         click(b.settings)
         e = b.editor
@@ -167,7 +171,7 @@ class Panel(unittest.TestCase):
                 cell = b.cells[b.cfg.order[i]]
                 self.assertGreaterEqual(cell.x, end)
                 end = cell.x + cell.w
-            self.assertLessEqual(end, b.settings.x)
+            self.assertLessEqual(end, b.layoutButton.x)
             self.assertLessEqual(b.reset.x + b.reset.w, b.resize.x)
         for i in range(1, 11):
             click(e.rows[i])

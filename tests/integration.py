@@ -238,7 +238,8 @@ class Integration(ClientFixture, unittest.TestCase):
     def test_unplaced_layouts_ignore_rightmost_panel_position(self):
         self.login(layout={"version": 1, "mode": "panel", "panel": {"x": 1300, "y": -80}})
         p = self.p
-        click(p.barButton)
+        click(p.layoutButton)
+        click(self.p.layoutMenu.choices.bar)
         b = p.bar
         self.assertEqual((b.frame.anchor, b.frame.x, b.frame.y), ("TOP", 0, 32))
         click(b.editor.inline)
@@ -339,12 +340,44 @@ class Integration(ClientFixture, unittest.TestCase):
         self.assertEqual(plain(self.p.fields.total), "1g 25s")
         self.assertTrue(self.p.full.shown)
 
+    def test_shared_layout_menu(self):
+        p = self.p
+        for current, target in (("panel", "compact"), ("compact", "bar"), ("bar", "panel")):
+            owner = p if current == "panel" else p[current]
+            self.assertEqual(owner.layoutButton.symbolIcon.symbol, "tracker")
+            click(owner.layoutButton)
+            menu = p.layoutMenu
+            self.assertTrue(menu.shown and menu.clamped)
+            self.assertEqual([k for k, row in menu.choices.items() if row.check.shown], [current])
+            click(menu.choices[target])
+            self.assertFalse(menu.shown)
+            self.assertEqual(p.layout.mode, target)
+        click(p.layoutButton)
+        click(p.layoutButton)
+        self.assertFalse(menu.shown)
+        click(p.layoutButton)
+        self.g.IsMouseButtonDown = lambda key: key == "LeftButton"
+        menu.IsMouseOver = lambda widget: False
+        p.layoutButton.IsMouseOver = lambda widget: False
+        menu.Fire(menu, "OnUpdate", .1)
+        self.assertFalse(menu.shown)
+        click(p.layoutButton)
+        p.frame.Hide(p.frame)
+        self.assertFalse(menu.shown)
+        p.frame.Show(p.frame)
+        click(p.layoutButton)
+        click(menu.unlock)
+        self.assertTrue(p.tools.box.shown and not menu.shown)
+        click(p.tools.cancel)
+        self.assertEqual(len(self.api.actions), 0)
+
     def test_compact_outdoor_and_stopped(self):
         self.enter(None)
         p = self.p
-        p.minimise.Fire(p.minimise, "OnEnter")
-        self.assertEqual(self.g.GameTooltip.title, "Compact mode")
-        click(p.minimise)
+        p.layoutButton.Fire(p.layoutButton, "OnEnter")
+        self.assertEqual(self.g.GameTooltip.title, "Switch tracker layout")
+        click(p.layoutButton)
+        click(self.p.layoutMenu.choices.compact)
         c = p.compact
         self.assertFalse(self.g.GameTooltip.visible)
         self.assertEqual((c.status.text, c.runTime.text), ("Idle", "—"))
@@ -352,9 +385,11 @@ class Integration(ClientFixture, unittest.TestCase):
         self.api.advance(120)
         self.loot(1)
         self.assertEqual((c.time.text, c.runTime.text), ("02:00", "—"))
-        click(c.expand)
+        click(c.layoutButton)
+        click(self.p.layoutMenu.choices.panel)
         click(p.stop)
-        click(p.minimise)
+        click(p.layoutButton)
+        click(self.p.layoutMenu.choices.compact)
         self.assertEqual((c.status.text, plain(c.total)), ("Stopped", "25s 00c"))
         self.assertEqual(len(self.api.actions), 0)
 

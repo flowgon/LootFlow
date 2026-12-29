@@ -40,6 +40,8 @@ In the development build, left-click the mint diamond on the minimap to show or 
 
 The same update adds `/lf` as a shortcut for any command below. If another addon already uses `/lf` at login, use `/lootflow`.
 
+Click the mint window icon on any tracker to choose **Panel**, **Compact**, **Bar** or **Unlock mode**. A check mark shows the current layout. Find the installed version below **Unlock** in the dashboard sidebar when reporting a bug.
+
 Layout commands always show the selected layout. For example, typing `/lf compact` twice leaves Compact visible. Use `/lf toggle` to hide it and bring it back.
 
 | Command | Use it to |

@@ -170,7 +170,8 @@ class Recovery(ClientFixture, unittest.TestCase):
         self.assertEqual(plain_data(self.g.LootFlowLayoutDB), before)
         self.assertEqual((p.frame.w, p.frame.scale, p.fields.time.text), (320, .88, "20:10"))
         self.assertEqual(p.rows[1].count, 4)
-        click(p.barButton)
+        click(p.layoutButton)
+        click(self.p.layoutMenu.choices.bar)
         click(p.bar.editor.inline)
         self.assertFalse(self.g.LootFlowLayoutDB.segments.stacked)
 
@@ -331,7 +332,8 @@ class Recovery(ClientFixture, unittest.TestCase):
                 {"order": {i: "rate" for i in range(1, 11)}, "stacked": True, "hidden": {}}}
         self.login(layout=data)
         self.assertTrue(self.p.full.shown)
-        click(self.p.barButton)
+        click(self.p.layoutButton)
+        click(self.p.layoutMenu.choices.bar)
         self.assertEqual(self.p.bar.active, 7)
         self.assertEqual(plain_data(self.g.LootFlowLayoutDB), data)
 
@@ -340,7 +342,8 @@ class Recovery(ClientFixture, unittest.TestCase):
         p = self.p
         p.full.center = 300
         p.full.Fire(p.full, "OnDragStop")
-        click(p.minimise)
+        click(p.layoutButton)
+        click(self.p.layoutMenu.choices.compact)
         c = p.compact
         c.frame.center = 1400
         c.frame.Fire(c.frame, "OnDragStop")
@@ -355,7 +358,8 @@ class Recovery(ClientFixture, unittest.TestCase):
         self.assertTrue(c.frame.shown and not self.p.full.shown)
         self.assertEqual(c.frame.x, layout["compact"]["x"])
         self.assertEqual((c.status.text, c.time.text, plain(c.total)), ("Paused", "20:00", "2g 75s"))
-        click(c.expand)
+        click(c.layoutButton)
+        click(self.p.layoutMenu.choices.panel)
         self.assertEqual(self.p.frame.x, layout["panel"]["x"])
         self.assertEqual(self.p.play.caption.text, "Resume")
 
@@ -363,7 +367,8 @@ class Recovery(ClientFixture, unittest.TestCase):
         for layout in ({"version": 2}, {"version": 1, "compact": {"x": "bad"}}):
             self.login(layout=layout)
             self.assertTrue(self.p.full.shown)
-            click(self.p.minimise)
+            click(self.p.layoutButton)
+            click(self.p.layoutMenu.choices.compact)
             self.assertEqual(plain_data(self.g.LootFlowLayoutDB), layout)
 
     def save(self):

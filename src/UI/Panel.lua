@@ -126,16 +126,6 @@ local function iconButton(parent, x, name, hint, action, y)
     if name == "nextRun" then
         icon(b, "play", 5, 8, 16, mint)
         rect(b, 19, 10, 2, 12, mint, "OVERLAY")
-    elseif name == "bar" then
-        rect(b, 6, 12, 18, 8, muted)
-        rect(b, 7, 13, 16, 6, bar, "BORDER")
-        rect(b, 12, 13, 1, 6, mint, "ARTWORK")
-    elseif name == "compact" then
-        rect(b, 8, 11, 14, 10, muted)
-        rect(b, 9, 14, 12, 6, bar, "BORDER")
-    elseif name == "expand" then
-        rect(b, 9, 15, 13, 2, mint)
-        rect(b, 15, 10, 2, 12, mint)
     else
         b.symbolIcon = icon(b, name, 7, 8, 16)
     end
@@ -146,6 +136,73 @@ local function iconButton(parent, x, name, hint, action, y)
     end)
     b:SetScript("OnLeave", function() if GameTooltip:IsOwned(b) then GameTooltip:Hide() end end)
     return b
+end
+
+local function newLayoutMenu(p)
+    local ui = addon.Graphite
+    local menu = CreateFrame("Frame", "LootFlowLayoutMenu", p.parent)
+    menu:Hide()
+    menu:SetSize(174, 148)
+    menu:SetFrameStrata("FULLSCREEN_DIALOG")
+    menu:SetClampedToScreen(true)
+    menu:EnableMouse(true)
+    if UISpecialFrames then table.insert(UISpecialFrames, "LootFlowLayoutMenu") end
+    rect(menu, 0, 0, 174, 148, ui.line)
+    rect(menu, 1, 1, 172, 146, surface, "BORDER")
+    menu.choices = {}
+    for i, mode in ipairs({ "panel", "compact", "bar" }) do
+        local row = button(menu, 5, 5 + (i-1)*34, 164, 33, mode:gsub("^.", string.upper), function()
+            menu:Hide()
+            if p.layout.mode ~= mode then p:SetLayout(mode) end
+        end)
+        ui.tab(row)
+        place(row.caption, row, 34, 0, 105, 33)
+        row.caption:SetJustifyH("LEFT")
+        local w = i == 3 and 18 or 14
+        local h = ({ 18, 12, 6 })[i]
+        local x, y = 18-w/2, 16-h/2
+        rect(row, x, y, w, h, muted, "ARTWORK")
+        rect(row, x+1, y+2, w-2, h-3, surface, "OVERLAY")
+        row.check = icon(row, "check", 139, 8, 16, mint)
+        menu.choices[mode] = row
+    end
+    rect(menu, 9, 109, 156, 1, ui.line, "ARTWORK")
+    menu.unlock = ui.withIcon(button(menu, 5, 112, 164, 31, "Unlock mode", function()
+        menu:Hide()
+        addon.Unlock(p)
+    end), "unlock")
+    -- Dismiss without capturing clicks intended for the game.
+    menu:SetScript("OnUpdate", function()
+        if IsMouseButtonDown and (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton"))
+            and not menu:IsMouseOver() and not menu.owner:IsMouseOver() then menu:Hide() end
+    end)
+    return menu
+end
+
+function addon.Graphite.layoutButton(p, f, x, y)
+    local owner
+    owner = iconButton(f, x, "tracker", "Switch tracker layout", function()
+        if not p.layoutMenu then p.layoutMenu = newLayoutMenu(p) end
+        local menu = p.layoutMenu
+        if menu:IsShown() then menu:Hide() return end
+        if p.bar then p.bar:Close() end
+        menu.owner = owner
+        for mode, row in pairs(menu.choices) do
+            row:Select(mode == p.layout.mode)
+            row.check:SetShown(mode == p.layout.mode)
+        end
+        local _, center = owner:GetCenter()
+        local _, middle = p.parent:GetCenter()
+        local below = center * f:GetScale() > middle
+        menu:ClearAllPoints()
+        menu:SetPoint(below and "TOP" or "BOTTOM", owner, below and "BOTTOM" or "TOP", 0, below and -5 or 5)
+        menu:Show()
+    end, y)
+    owner.symbolIcon:SetVertexColor(unpack(mint))
+    f:HookScript("OnHide", function()
+        if p.layoutMenu and p.layoutMenu.owner == owner then p.layoutMenu:Hide() end
+    end)
+    return owner
 end
 
 local function nextRunButton(p, f, x, y)
@@ -291,7 +348,7 @@ local function compactPanel(parent, p)
     c.play = iconButton(f, 169, "play", "Play", function() play(p) end, 2)
     c.play.symbolIcon:SetVertexColor(unpack(mint))
     c.reset = iconButton(f, 200, "reset", "Reset instances", function() p:Send("reset") end, 2)
-    c.expand = iconButton(f, 231, "expand", "Expand panel", function() p:SetLayout("panel") end, 2)
+    c.layoutButton = addon.Graphite.layoutButton(p, f, 231, 2)
     label(f, 12, 41, 126, 18, 11, "LEFT", "GOLD / H", mint, true)
     c.rate = label(f, 12, 58, 128, 34, 26, "LEFT", "", white, true)
     c.run = label(f, 156, 45, 44, 20, 11, "LEFT", "", muted)
@@ -356,6 +413,7 @@ function Panel:Home()
 end
 
 function Panel:SetLayout(mode)
+    if self.layoutMenu then self.layoutMenu:Hide() end
     if mode == "bar" and not self.bar then
         if not addon.NewBar then
             DEFAULT_CHAT_FRAME:AddMessage("LootFlow  Restart Forever to load Bar mode.")
@@ -395,10 +453,9 @@ function addon.NewPanel(parent, options, dispatch)
         p.fields[key] = label(f, x, y, w, size + 8, size, align, "", color, not color)
     end
     p.mark = icon(f, "mark", 12, 12, 21, mint)
-    field("zone", 39, 10, 146, 16)
-    p.profile = button(f,39,10,146,24,"",function() p:Send("profile") end)
-    p.barButton = iconButton(f, 189, "bar", "Bar mode", function() p:SetLayout("bar") end)
-    p.minimise = iconButton(f, 220, "compact", "Compact mode", function() p:SetLayout("compact") end)
+    field("zone", 39, 10, 177, 16)
+    p.profile = button(f,39,10,177,24,"",function() p:Send("profile") end)
+    p.layoutButton = addon.Graphite.layoutButton(p, f, 220)
     p.settings = iconButton(f, 251, "settings", "Setup", function() p:Send("settings") end)
     p.hide = iconButton(f, 282, "hide", "Hide panel  ·  /lootflow to reopen", function() f:Hide() end)
     p.rateTitle = label(f, 14, 53, 190, 18, 12, "LEFT", "GOLD / H", mint, true)

@@ -393,7 +393,8 @@ function addon.NewBar(p)
     b.stop = ui.iconButton(f, 0, "stop", "Stop session", function() p:Send("stop") end)
     b.reset = ui.iconButton(f, 0, "reset", "Reset instances", function() p:Send("reset") end)
     b.nextRun = ui.nextRunButton(p, f, 0, 0)
-    b.controls = { b.settings, b.play, b.nextRun, b.stop, b.reset }
+    b.layoutButton = ui.layoutButton(p, f, 0)
+    b.controls = { b.layoutButton, b.settings, b.play, b.nextRun, b.stop, b.reset }
     for _, control in ipairs(b.controls) do hint(b, control) end
     b.marker = rect(f, 0, 0, 3, 1, mint, "OVERLAY")
     b.marker:Hide()
@@ -425,7 +426,7 @@ function addon.NewBar(p)
     end
     b.resize:SetScript("OnDragStop", endResize)
     b.resize:SetScript("OnHide", function(handle) handle:SetScript("OnUpdate", nil) end)
-    f:SetScript("OnHide", function() f:StopMovingOrSizing() b:Close() end)
+    f:HookScript("OnHide", function() b:Close() end)
     b:Arrange()
     return b
 end
