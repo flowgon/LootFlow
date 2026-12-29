@@ -16,7 +16,7 @@ FILES = (
     "Pricing/Providers.lua", "Pricing/Rules.lua", "UI/PriceEditor.lua",
     "UI/Values.lua", "UI/Bar.lua", "UI/Unlock.lua", "UI/Minimap.lua",
     "Core/Lockouts.lua", "Client/Kills.lua",
-    "Media/Graphite.tga", "Media/OFL.txt",
+    "Media/Brilliant.tga", "Media/Graphite.tga", "Media/OFL.txt",
     "Media/BarlowSemiCondensed-Medium.ttf", "Media/BarlowSemiCondensed-SemiBold.ttf",
 )
 

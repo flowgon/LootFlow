@@ -42,6 +42,7 @@ function GameTooltip:SetPoint(anchor, owner, relative, x, y)
     self.anchor, self.relative, self.y = anchor, relative, y
 end
 function Widget:GetHeight() return self.h or 1080 end
+function Widget:GetParent() return self.parent end
 function Widget:GetLeft() return self.x or 0 end
 function Widget:GetWidth() return self.w or 1920 end
 function Widget:SetScale(scale) self.scale = scale end

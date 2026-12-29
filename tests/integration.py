@@ -98,7 +98,7 @@ class Integration(ClientFixture, unittest.TestCase):
         self.login(before_login=self.MAP)
         self.enter()
         b = self.ctrl.minimap
-        self.assertEqual(b.mark.symbol, "mark")
+        self.assertEqual(b.icon.icon, r"Interface\AddOns\LootFlow\Media\Brilliant.tga")
         self.assertEqual(b.clicks[2], "RightButtonUp")
         b.Fire(b, "OnEnter")
         self.assertEqual(self.g.GameTooltip.title, "LootFlow")
@@ -110,6 +110,26 @@ class Integration(ClientFixture, unittest.TestCase):
         self.assertFalse(self.p.frame.shown)
         b.Fire(b, "OnClick", "LeftButton")
         self.assertTrue(self.p.frame.shown)
+
+    def test_drawer_owns_icon_crop_and_button_position(self):
+        self.login(before_login=self.MAP)
+        b, m = self.ctrl.minimap, self.g.Minimap
+        b.parent = self.g.UIParent
+        b.icon.SetTexCoord(b.icon, .05, .95, .05, .95)
+        b.x, b.y = 42, 18
+        b.Fire(b, "OnShow")
+        m.Fire(m, "OnSizeChanged")
+        b.Fire(b, "OnDragStart")
+        self.assertIsNone(b.scripts.OnUpdate)
+        self.assertEqual((b.x, b.y), (42, 18))
+        self.assertEqual(b.icon.coords[1], .05)
+        b.Fire(b, "OnEnter")
+        self.assertNotIn("Drag", self.g.GameTooltip.hint)
+        b.Fire(b, "OnClick", "LeftButton")
+        self.assertFalse(self.p.frame.shown)
+        b.parent = m
+        b.Fire(b, "OnShow")
+        self.assertLess(b.x, 0)
 
     def test_minimap_drag_and_visibility_recover(self):
         self.login(layout={"version": 1, "minimapAngle": "invalid"}, before_login=self.MAP)

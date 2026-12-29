@@ -1,5 +1,4 @@
 local _, addon = ...
-local ui = addon.Graphite
 
 local function dismiss(button)
     if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
@@ -20,13 +19,18 @@ function addon.NewMinimapButton(layout, command)
     rim:SetTexture(136430) -- MiniMap-TrackingBorder
     rim:SetSize(54, 54)
     rim:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
-    b.mark = ui.icon(b, "mark", 6, 6, 20, ui.mint)
+    -- Drawers commonly replace the icon's texture coordinates and anchors.
+    b.icon = b:CreateTexture(nil, "OVERLAY")
+    b.icon:SetTexture("Interface\\AddOns\\LootFlow\\Media\\Brilliant.tga")
+    b.icon:SetSize(22, 22)
+    b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
 
     local angle = layout.minimapAngle
     if type(angle) ~= "number" or not (math.abs(angle) <= math.pi) then
         angle = math.rad(-150)
     end
     local function position()
+        if b:GetParent() ~= Minimap then return end
         local x, y = math.cos(angle), math.sin(angle)
         if GetMinimapShape and GetMinimapShape() == "SQUARE" then
             local edge = math.max(math.abs(x), math.abs(y))
@@ -37,6 +41,7 @@ function addon.NewMinimapButton(layout, command)
             y * (Minimap:GetHeight()/2 + 5))
     end
     local function drag()
+        if b:GetParent() ~= Minimap then return end
         local cx, cy = Minimap:GetCenter()
         if not cx or not cy then return end
         local mx, my = GetCursorPosition()
@@ -50,6 +55,7 @@ function addon.NewMinimapButton(layout, command)
         dismiss(b)
     end
     b:SetScript("OnDragStart", function()
+        if b:GetParent() ~= Minimap then return end
         dismiss(b)
         b:SetScript("OnUpdate", drag)
     end)
@@ -60,9 +66,11 @@ function addon.NewMinimapButton(layout, command)
     b:SetScript("OnEnter", function()
         GameTooltip:SetOwner(b, "ANCHOR_LEFT")
         GameTooltip:SetText("LootFlow")
-        GameTooltip:AddLine("Left-click to show or hide the tracker")
-        GameTooltip:AddLine("Right-click for Setup")
-        GameTooltip:AddLine("Drag to move  ·  /lootflow minimap to hide")
+        GameTooltip:AddLine("Left-click: Toggle tracker")
+        GameTooltip:AddLine("Right-click: Setup")
+        if b:GetParent() == Minimap then
+            GameTooltip:AddLine("Drag to move")
+        end
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", dismiss)

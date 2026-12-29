@@ -16,7 +16,7 @@ EXPECTED = [
     "LootFlow/Core/Session.lua",
     "LootFlow/Core/Valuation.lua", "LootFlow/LICENSE.txt", "LootFlow/LootFlow.toc",
     "LootFlow/Media/BarlowSemiCondensed-Medium.ttf", "LootFlow/Media/BarlowSemiCondensed-SemiBold.ttf",
-    "LootFlow/Media/Graphite.tga", "LootFlow/Media/OFL.txt",
+    "LootFlow/Media/Brilliant.tga", "LootFlow/Media/Graphite.tga", "LootFlow/Media/OFL.txt",
     "LootFlow/Pricing/Providers.lua", "LootFlow/Pricing/Rules.lua",
     "LootFlow/Storage/Session.lua",
     "LootFlow/UI/Bar.lua", "LootFlow/UI/Minimap.lua", "LootFlow/UI/Panel.lua", "LootFlow/UI/PanelModel.lua", "LootFlow/UI/PriceEditor.lua",
@@ -45,6 +45,17 @@ class Package(unittest.TestCase):
         self.assertEqual(sum(on and not prev for prev, on in zip([False]+bands, bands)), 3)
         self.assertFalse(bands[0] or bands[-1])
 
+    def test_drawer_crop_preserves_entire_mint_mark(self):
+        with ZipFile(PACKAGE) as z:
+            data = z.read("LootFlow/Media/Brilliant.tga")
+        self.assertEqual(len(data), 18 + 64 * 64 * 4)
+        alpha = data[21::4]
+        for i, a in enumerate(alpha):
+            if a:
+                self.assertTrue(4 <= i % 64 < 60 and 4 <= i // 64 < 60)
+        centre = [a >= 128 for a in alpha[32::64]]
+        self.assertEqual(sum(on and not prev for prev, on in zip([False]+centre, centre)), 3)
+
     def test_distribution_notices(self):
         with ZipFile(PACKAGE) as z:
             self.assertIn(b"MIT License", z.read("LootFlow/LICENSE.txt"))
@@ -54,6 +65,7 @@ class Package(unittest.TestCase):
         icons = runpy.run_path(str(ROOT / "scripts/icons.py"))
         with ZipFile(PACKAGE) as z:
             self.assertEqual(z.read("LootFlow/Media/Graphite.tga"), icons["sheet"]())
+            self.assertEqual(z.read("LootFlow/Media/Brilliant.tga"), icons["minimap"]())
             self.assertIn(b"SIL OPEN FONT LICENSE", z.read("LootFlow/Media/OFL.txt"))
             for entry in EXPECTED:
                 if entry.endswith(".ttf"):
