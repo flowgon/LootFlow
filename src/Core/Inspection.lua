@@ -2,6 +2,16 @@ local _, addon = ...
 
 -- Requote the original winning source once per item/source pair. Missing
 -- quotes retain the recorded batch value and flag the estimate as partial.
+function addon.CurrentQuote(provider,cache,drop)
+    if not drop.price or not drop.source then return end
+    local code = drop.item..":"..drop.source
+    if cache[code] == nil then
+        local _,quotes = provider:Prices(drop.item,{drop.source})
+        cache[code] = quotes[drop.source] or false
+    end
+    return cache[code]
+end
+
 function addon.InspectSession(row, current)
     local r = row.data
     local v = {runs={}, loot={}, vendor=0, market=0, personal=0, between=r.seconds, quantity=0}
@@ -27,12 +37,8 @@ function addon.InspectSession(row, current)
         end
         item.link = link or item.link
         if current and not personal and source then
-            local code = id..":"..source
-            if cache[code] == nil then
-                local _,quotes = current:Prices(id,{source})
-                cache[code] = quotes[source] or false
-            end
-            if cache[code] then price = cache[code] else item.fallback,v.partial = true,true end
+            local quote = addon.CurrentQuote(current,cache,drop)
+            if quote then price = quote else item.fallback,v.partial = true,true end
         end
         if not price then item.pending,v.partial = true,true end
         local amount = qty*(price or 0)
@@ -73,7 +79,7 @@ function addon.SessionSummary(row, dungeon)
     local duration = string.format("%dm %02ds",math.floor(seconds/60),seconds%60)
     if seconds >= 3600 then duration = addon.PanelClock(seconds) end
     local runs = dungeon and (" | "..#r.runs..(#r.runs == 1 and " run" or " runs")) or ""
-    local name = r.farm:gsub("[|%c]","")
+    local name = row.farm:gsub("[|%c]","")
     local tail = " | "..plain(row.rate).."/h | "..plain(row.profit).." | "..duration..runs
     if #name+#tail > 210 then name = "Session" end
     return "[LootFlow] "..name..tail

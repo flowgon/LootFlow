@@ -48,7 +48,7 @@ function addon.PanelSummary(session, options)
     local t = session and figures(session.total)
     local r = run and figures(run)
     return {
-        zone = options.zone or "LootFlow",
+        zone = options.profile or options.zone or "LootFlow",
         state = session and session.state or "idle",
         rate = t and t.rate or missing, total = t and t.total or missing,
         label = options.expenses and "Net profit" or "Gold total",

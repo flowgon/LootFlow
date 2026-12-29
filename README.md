@@ -50,6 +50,7 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 | `/lootflow setup` | Open pricing and session settings. |
 | `/lootflow dashboard` or `/lf overview` | Open the Overview and browse completed sessions. |
 | `/lf sessions` | Inspect individual sessions, runs, loot and earnings. |
+| `/lf farms` | Rank farms, compare two results and manage profiles by location. |
 | `/lootflow minimap` | Hide or restore the minimap button. |
 | `/lootflow panel` | Browse scrollable loot sorted by combined value, with item tooltips and pricing controls. |
 | `/lootflow compact` | Keep both timers, income and entry counts in a small window. |
@@ -63,7 +64,7 @@ Drag either panel header to move it. On Bar, drag the left grip to move or the r
 
 Designed for solo farming. Normal logout and reload save one recovery slot per character. Pricing preferences and history are shared across the account.
 
-### Overview and Sessions in the development build
+### Overview, Sessions and Farms in the development build
 
 Stop a session with loot, coins, kills or expenses to record it. History starts with this build. The first dungeon determines the farm, falling back to the starting zone for outdoor sessions. A session counts on the local day it ended. Recorded profit uses the expense setting at stop and excludes personal value. Unpriced drops contribute zero and are flagged. Combined GOLD / H divides recorded profit by total active hours.
 
@@ -76,6 +77,10 @@ Sessions shares the Overview filters. Sort the recorded list by date, gold per h
 Hover a row in **Loot** for the game tooltip. New drops keep their item reference through reloads. Older records use the base item when the original variant is unknown.
 
 **Share** prepares a chat draft with recorded financial results. Check the destination and press Enter to send it. **Delete** permanently removes the selected session after confirmation, including its runs and loot. It leaves the active tracker and instance limits alone.
+
+**Farms** ranks results by recorded net profit divided by total hours. Filter by dungeon or outdoor farming. Select a row to see the largest item price changes, then use Compare to see two farms side by side. A star marks an estimate with missing quotes. Percentage change is shown for positive recorded rates.
+
+**Manage farms** lists the current location and locations in history or saved profiles. Each location has an automatic farm. Add custom profiles to separate activities at the same location. Set a default for future sessions or click the location on the active tracker to cycle profiles for that session. Renaming a custom farm updates its label across history. Only farms with completed results appear in rankings.
 
 History pauses with a warning at 2,000 sessions or 50,000 combined loot batches, runs and expense entries. Existing results stay intact. Back up saved variables before returning to an older build without history support.
 

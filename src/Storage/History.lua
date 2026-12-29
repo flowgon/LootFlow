@@ -19,9 +19,18 @@ end
 local function validate(db)
     assert(db.version == 1 and (db.period == 7 or db.period == 14 or db.period == 0))
     list(db.sessions, sessionLimit)
+    if db.profiles ~= nil then
+        list(db.profiles,500)
+        for _,p in ipairs(db.profiles) do
+            assert(type(p.place) == "string" and #p.place > 0 and #p.place <= 512)
+            assert(type(p.name) == "string" and #p.name > 0 and #p.name <= 160 and not p.name:find("[|%c]"))
+            assert(p.default == nil or type(p.default) == "boolean")
+        end
+    end
     local details = 0
     for i, r in ipairs(db.sessions) do
         assert(r.id == i and number(r.ended) and r.ended >= 946684800 and r.ended < 4102444800)
+        if r.profile then assert(db.profiles[r.profile].place == r.farm) end
         for _, name in ipairs({"farm", "character", "realm"}) do
             assert(type(r[name]) == "string" and #r[name] > 0 and #r[name] <= 512)
         end
@@ -100,5 +109,6 @@ function addon.RecordHistory(c)
         runs=data.runs, drops=data.batches,
     }
     rows[r.id] = r
+    if s.profilePlace == farm and s.profile and s.profile > 0 then r.profile = s.profile end
     h.details = h.details + count
 end
