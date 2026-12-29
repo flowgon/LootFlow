@@ -310,7 +310,7 @@ function Bar:Arrange(width)
     if width then cfg.width = w end
     f:SetSize(w, height)
     self.outline(w, height)
-    self.body:SetSize(w-2, height-2)
+    place(self.body, f, 0, 0, w, height)
     place(self.accent,f,0,0,w,2)
     local x, used = start, 0
     for _, key in ipairs(cfg.order) do
@@ -382,7 +382,7 @@ function addon.NewBar(p)
     p.layout.segments = cfg
     local b = setmetatable({ frame=f, panel=p, cfg=cfg, cells={} }, Bar)
     b.outline = ui.outline(f, edge)
-    b.body = rect(f, 1, 1, 4, 4, ui.surface, "BORDER")
+    b.body = ui.band(f, 0, 4, 4, ui.surface)
     b.accent = rect(f, 0, 0, 1, 2, mint, "OVERLAY")
     for _, key in ipairs(keys) do b.cells[key] = segment(b, key) end
     b.loot, b.editor = lootWindow(b), settings(b)

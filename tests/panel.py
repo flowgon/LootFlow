@@ -54,6 +54,52 @@ class Panel(unittest.TestCase):
         p.Refresh(p)
         self.assertEqual(p.fields.zone.fontPath, "test")
 
+    def test_panel_total_keeps_clear_of_label_and_divider(self):
+        p = self.p
+        for expenses in (False, True):
+            p.options.expenses = expenses
+            for width in (300, 310, 320, 480, 300):
+                p.layout.geometry = self.c.lua.table(panel=self.c.lua.table(width=width))
+                p.ApplyGeometry(p)
+                label, total = p.fields.label, p.fields.total
+                self.assertEqual(label.text, "Net profit" if expenses else "Gold total")
+                self.assertEqual(total.x - (label.x + label.w), 6)
+                self.assertEqual(total.x + total.w, width - 105)
+
+    def test_tracker_fills_meet_at_shared_pixel_edges(self):
+        p = self.p
+        self.c.lua.execute("function GetPhysicalScreenSize() return 3440, 1440 end")
+        for mode in ("panel", "compact", "bar"):
+            for scale, opacity in ((90, 100), (125, 50), (100, 75)):
+                p.layout.geometry = self.c.lua.table()
+                p.layout.geometry[mode] = self.c.lua.table(scale=scale, opacity=opacity)
+                p.SetLayout(p, mode)
+                if mode == "panel":
+                    click(p.toggle)
+                    bands = [p.backgrounds[i] for i in range(1, 5)]
+                elif mode == "compact":
+                    bands = [p.compact.header, p.compact.body, p.compact.footer]
+                else:
+                    bands = [p.bar.body]
+                frame = p.frame
+                factor = frame.GetEffectiveScale(frame) * 1440 / 1080
+                top = 0
+                for band in bands:
+                    self.assertEqual(band.x, 0)
+                    self.assertAlmostEqual(band.y, top)
+                    self.assertAlmostEqual(band.w * factor, int(frame.w * factor + .5))
+                    self.assertAlmostEqual(band.alpha, opacity / 100)
+                    top = band.y + band.h
+                self.assertAlmostEqual(top * factor, int(frame.h * factor + .5))
+                edges = [child for child in frame.children.values()
+                         if child.kind == "texture" and child.layer == "OVERLAY"]
+                sides = [e for e in edges if abs(e.h - top) < .001]
+                self.assertEqual(len(sides), 2)
+                self.assertEqual(min(e.x for e in sides), 0)
+                self.assertAlmostEqual(max(e.x + e.w for e in sides), bands[0].w)
+                self.assertTrue(any(abs(e.y + e.h - top) < .001 and e.w == bands[0].w
+                                    for e in edges))
+
     def test_currency_and_scoped_coin(self):
         for amount, expected in [(0, "0c"), (9, "9c"), (99, "99c"), (100, "1s 00c"),
                                  (6500, "65s 00c"), (-1307, "-13s 07c"),
