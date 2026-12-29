@@ -1,0 +1,78 @@
+name: LootFlow release
+run-name: LootFlow ${{ inputs.version }} · ${{ inputs.mode }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version from the manifest (N.N.N)
+        type: string
+        required: true
+      mode:
+        description: Preview or publish to GitHub and CurseForge
+        type: choice
+        options: [preview, publish]
+        default: preview
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lootflow-stable-release
+  cancel-in-progress: false
+
+env:
+  RELEASE_VERSION: ${{ inputs.version }}
+  PYTHONUTF8: '1'
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 'flowgon/LootFlow' && github.ref == 'refs/heads/main' &&
+      github.actor == 'flowgon' && github.triggering_actor == 'flowgon'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.preview.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - name: Test source, package and release automation
+        run: |
+          python -m pip install --only-binary=:all: --require-hashes -r requirements-dev.txt
+          python tests/run.py
+          python scripts/package.py
+          python tests/package.py
+          python tests/release_pipeline.py
+      - id: preview
+        run: python scripts/release.py "$RELEASE_VERSION"
+
+  publish:
+    needs: verify
+    if: inputs.mode == 'publish' && github.run_attempt == '1'
+    environment: release
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.13'
+      - name: Rebuild from the same commit on a clean runner
+        run: python scripts/package.py
+      - name: Publish to GitHub, verify the download and submit to CurseForge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          RELEASE_MODE: ${{ inputs.mode }}
+          VERIFIED_DIGEST: ${{ needs.verify.outputs.digest }}
+        run: python scripts/release.py "$RELEASE_VERSION" --publish

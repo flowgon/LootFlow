@@ -129,6 +129,26 @@ Run these commands from the repository root in a Python virtual environment.
 
 The installable ZIP is written to dist/.
 
+### Release checks
+
+Run `python tests/release_pipeline.py` to simulate publication offline. For a stable build,
+run `python scripts/release.py N.N.N` with the manifest version after packaging. This
+prints the ZIP checksum and CurseForge changelog without connecting to either service.
+
+The maintainer runs **LootFlow release** from **Actions** on `main`. Choose **preview**
+to run the tests and inspect the release notes. A separate **publish** run repeats the
+checks, rebuilds the ZIP on a fresh runner and verifies that the checksums match.
+The release environment supplies the CurseForge upload credential, `CF_API_TOKEN`.
+
+Publication creates a new stable GitHub tag and release, checks the published notes
+and downloads the ZIP again. Only the verified download goes to CurseForge for
+moderation. The CurseForge changelog omits the final GitHub link block.
+
+If publication stops after creating the tag, inspect both services before recovery.
+Keep the existing tag. If GitHub succeeded and the file is absent from CurseForge,
+verify the GitHub download against the preview checksum and submit it manually.
+Check for pending files first to avoid duplicate uploads.
+
 ## Licensing
 
 LootFlow code is available under the [MIT license](LICENSE). The Original Brilliant logo has [separate branding terms](BRANDING.txt). Barlow Semi Condensed is bundled under the [SIL Open Font License](src/Media/OFL.txt).
