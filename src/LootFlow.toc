@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: LootFlow
 ## Notes: Gold Farming & Profit Tracker
-## SavedVariablesPerCharacter: LootFlowSessionDB, LootFlowEntriesDB, LootFlowLayoutDB
+## SavedVariablesPerCharacter: LootFlowSessionDB, LootFlowEntriesDB, LootFlowLayoutDB, LootFlowItemLinksDB
 ## SavedVariables: LootFlowPricingDB, LootFlowHistoryDB
 ## OptionalDeps: Auctionator, TradeSkillMaster
 ## Author: flowgon

@@ -86,7 +86,8 @@ function addon.RecordHistory(c)
         if dungeon then farm = dungeon break end
     end
     -- Copy only financial and run details. Never retain recovery event IDs.
-    for _, d in ipairs(data.batches) do
+    for i, d in ipairs(data.batches) do
+        d.link = addon.ItemReference(d.item,s.batches[i].link)
         local info = c.options.items[d.item]
         d.name = info and info.name
     end

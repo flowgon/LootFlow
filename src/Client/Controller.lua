@@ -91,6 +91,7 @@ function Controller:Save()
     if self.readOnly or self.recovery or not self.session then return end
     local data = addon.WriteSession(self)
     if data then
+        LootFlowItemLinksDB = addon.SaveItemLinks(self.session)
         LootFlowSessionDB = data
     else
         notice("Unable to save this session. Previous data left intact.")
@@ -104,6 +105,7 @@ function Controller:EnterWorld(reload)
     if not saved then return self:Zone(initial, reload) end
     self.recovery = nil
     self.session, self.pending = saved.session, saved.pending
+    addon.RestoreItemLinks(self.session,LootFlowItemLinksDB)
     self.session.farm = saved.zone
     if self.session.state == "stopped" then self.stoppedZone = saved.zone end
     self.generations, self.lastDungeon = saved.generations, saved.lastDungeon
@@ -339,7 +341,8 @@ function Controller:Chat(event, text, line)
         end
         local rule, quotes = self:Prices(id, s.overrides[id])
         if not s:Record(key, "loot", count, id, rule, quotes) then return end
-        -- Group by ID as before. Keep the latest variant per scope for this login.
+        -- Preserve the actual drop for history, even across a reload.
+        s.events[key].link = link
         s.total.items[id].link = link
         if s.current then s.current.items[id].link = link end
         -- A fresh drop can populate the cache even when the earlier item

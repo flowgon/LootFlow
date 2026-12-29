@@ -73,6 +73,8 @@ Sessions shares the Overview filters. Sort the recorded list by date, gold per h
 
 **Today's prices** estimates the selected result using the original winning source for each batch. Missing quotes keep their recorded value. Check Loot for changes and partial estimates. History and expenses stay unchanged.
 
+Hover a row in **Loot** for the game tooltip. New drops keep their item reference through reloads. Older records use the base item when the original variant is unknown.
+
 **Share** prepares a chat draft with recorded financial results. Check the destination and press Enter to send it. **Delete** permanently removes the selected session after confirmation, including its runs and loot. It leaves the active tracker and instance limits alone.
 
 History pauses with a warning at 2,000 sessions or 50,000 combined loot batches, runs and expense entries. Existing results stay intact. Back up saved variables before returning to an older build without history support.

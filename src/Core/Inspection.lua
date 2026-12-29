@@ -15,14 +15,19 @@ function addon.InspectSession(row, current)
     for _,drop in ipairs(r.drops) do
         local id, qty, price, source = drop.item, drop.quantity, drop.price, drop.source
         local personal = source == "personal"
+        local link = addon.ItemReference(id,drop.link)
+        -- Distinguish random suffixes without splitting stacks by unique ID.
+        local suffix = link and link:match("^item:%d+:%d*:%d*:%d*:%d*:%d*:([%-0-9]+)")
         local key = tostring(id)..(personal and ":personal" or "")
+        if tonumber(suffix) and tonumber(suffix) ~= 0 then key = key..":"..suffix end
         local item = grouped[key]
         if not item then
             item = {id=id,name=drop.name or ("Item "..id),quantity=0,value=0,original=0,personal=personal}
             grouped[key],v.loot[#v.loot+1] = item,item
         end
+        item.link = link or item.link
         if current and not personal and source then
-            local code = key..":"..source
+            local code = id..":"..source
             if cache[code] == nil then
                 local _,quotes = current:Prices(id,{source})
                 cache[code] = quotes[source] or false
@@ -48,6 +53,7 @@ function addon.InspectSession(row, current)
     table.sort(v.loot,function(a,b)
         if a.value ~= b.value then return a.value > b.value end
         if a.id ~= b.id then return a.id < b.id end
+        if a.personal == b.personal then return (a.link or "") < (b.link or "") end
         return b.personal and not a.personal
     end)
     v.maxGross = 0

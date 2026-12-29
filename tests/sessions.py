@@ -18,6 +18,56 @@ class Sessions(ClientFixture, unittest.TestCase):
         self.g.SlashCmdList.LOOTFLOW("sessions")
         return self.ctrl.dashboard.sessions
 
+    def test_history_hover_scroll_and_late_item_cache(self):
+        self.record()
+        r = self.g.LootFlowHistoryDB.sessions[1]
+        self.assertEqual(r.drops[1].link, "item:8170:::::::::")
+        for i in range(2, 10):
+            r.drops[i] = self.c.lua.table(item=i, quantity=1, price=100-i, source="vendor",
+                                           link="item:8170", name="Saved")
+        s = self.open()
+        b, tip = s.lines[1], self.g.GameTooltip
+        b.Fire(b, "OnEnter")
+        self.assertEqual(tip.link, "item:8170:::::::::")
+        self.assertEqual(tip.left, "LootFlow  x2")
+        b.Fire(b, "OnMouseWheel", -1)
+        self.assertEqual(tip.link, "item:2")
+        self.assertEqual(b.icon.icon, 134400)
+        self.assertEqual(plain(b.name), "Saved")
+        self.c.lua.execute("""
+            ITEM_QUALITY_COLORS[3] = {r=0,g=.44,b=1}
+            C_Item.GetItemInfo = function(id)
+                if id == 2 then return "Ring",nil,3,nil,nil,nil,nil,nil,nil,12345 end
+            end
+        """)
+        self.api.emit("GET_ITEM_INFO_RECEIVED", 2, True)
+        self.assertEqual(b.icon.icon, 12345)
+        self.assertEqual(plain(b.name), "Ring")
+        self.assertEqual(b.name.color[2], .44)
+        click(s.tabs.Earnings)
+        self.assertFalse(tip.visible)
+        self.assertFalse(b.icon.shown)
+
+    def test_reload_preserves_suffixes_outside_v1_snapshot(self):
+        self.enter()
+        click(self.p.play)
+        for i in (1, 2):
+            self.api.emit("CHAT_MSG_LOOT", f"You receive loot: |Hitem:8170::::::-{i}:123|h[Gear]|h.", *([None]*9), i)
+        self.api.advance(10)
+        self.api.emit("PLAYER_LOGOUT")
+        saved = plain_data(self.g.LootFlowSessionDB)
+        links = plain_data(self.g.LootFlowItemLinksDB)
+        self.assertNotIn("link", saved["batches"][1])
+        self.login(saved=saved)
+        self.g.LootFlowItemLinksDB = self.c.lua.table_from(links)
+        self.enter()
+        click(self.p.stop)
+        s = self.open()
+        click(s.tabs.Loot)
+        self.assertEqual(len(s.value.loot), 2)
+        self.assertEqual(s.lines[1].link, "item:8170::::::-1:123")
+        self.assertEqual(s.lines[2].link, "item:8170::::::-2:123")
+
     def test_runs_estimate_and_recorded_chat(self):
         self.enter()
         self.record()
@@ -75,7 +125,7 @@ class Sessions(ClientFixture, unittest.TestCase):
         self.assertFalse(s.tabs.Runs.shown)
         self.assertEqual(s.page, "Loot")
         click(s.tabs.Earnings)
-        self.assertEqual(plain(s.lines[6].amount), "55s 00c")
+        self.assertEqual(plain(s.lines[6].price), "55s 00c")
         self.c.lua.execute("function ChatFrame_OpenChat(text) draft = text end")
         click(s.share)
         self.assertNotIn(" run", self.g.draft)

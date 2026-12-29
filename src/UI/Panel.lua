@@ -192,18 +192,23 @@ local function showItem(row)
     GameTooltip:SetOwner(row, right and "ANCHOR_RIGHT" or "ANCHOR_LEFT")
     GameTooltip:SetHyperlink(row.link)
     GameTooltip:AddDoubleLine("LootFlow  x" .. row.count, row.amount, .51, .88, .78, 1, 1, 1)
-    GameTooltip:AddLine("Click to edit pricing", .73, .78, .85)
+    if not row.history then GameTooltip:AddLine("Click to edit pricing", .73, .78, .85) end
     GameTooltip:Show()
 end
+
+local function itemHover(b)
+    b:SetScript("OnEnter", showItem)
+    b:SetScript("OnLeave", closeItem)
+    b:SetScript("OnHide", closeItem)
+end
+addon.Graphite.itemHover, addon.Graphite.showItem, addon.Graphite.closeItem = itemHover, showItem, closeItem
 
 local function makeRow(parent, index, panel)
     local b = button(parent, 0, (index - 1) * rowHeight, 312, rowHeight, "", function(self)
         closeItem(self)
         if self.item then panel:Send("item", self.item) end
     end)
-    b:SetScript("OnEnter", showItem)
-    b:SetScript("OnLeave", closeItem)
-    b:SetScript("OnHide", closeItem)
+    itemHover(b)
     b.icon = place(b:CreateTexture(nil, "ARTWORK"), b, 10, 1, 18, 18)
     b.title = label(b, 33, 0, 141, rowHeight, 12)
     b.quantity = label(b, 175, 0, 42, rowHeight, 11, "RIGHT", "", muted)

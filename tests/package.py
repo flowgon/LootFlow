@@ -81,7 +81,7 @@ class Package(unittest.TestCase):
             self.assertFalse(any("development build" in line for line in toc))
             self.assertIn("## Interface: 16001", toc)
             self.assertIn("## Title: LootFlow", toc)
-            self.assertIn("## SavedVariablesPerCharacter: LootFlowSessionDB, LootFlowEntriesDB, LootFlowLayoutDB", toc)
+            self.assertIn("## SavedVariablesPerCharacter: LootFlowSessionDB, LootFlowEntriesDB, LootFlowLayoutDB, LootFlowItemLinksDB", toc)
             self.assertIn("## SavedVariables: LootFlowPricingDB, LootFlowHistoryDB", toc)
             self.assertIn("## OptionalDeps: Auctionator, TradeSkillMaster", toc)
             loaded = ["LootFlow/" + line.strip() for line in toc if line.strip() and not line.startswith("#")]

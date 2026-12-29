@@ -40,22 +40,47 @@ function Sessions:List()
     for key,b in pairs(self.sorts) do b:Select(key == self.sort) end
 end
 
-local function runLine(run,i,open)
-    local text = "Run "..i.."     "..clock(run.elapsed).."     "..run.kills.." kills     "..run.quantity.." items"
+local function runLine(b,run,i,open)
+    local text = "Run "..i
+    ui.fit(b.time,13,clock(run.elapsed))
+    ui.fit(b.kills,13,run.kills.." kills")
+    ui.fit(b.items,13,run.quantity.." items")
     if not open then return "+   "..text,money(run.gross) end
     return "−   "..text,money(run.gross),"Coin  "..money(run.coins).."      Vendor  "..money(run.vendor)..
         "      Market  "..money(run.market)
 end
 
-local function lootLine(item,today)
+local function lootLine(b,item,today)
+    local get = C_Item and C_Item.GetItemInfo or GetItemInfo
+    local name,quality,icon
+    if get then
+        local title,_,q,_,_,_,_,_,_,texture = get(item.link or item.id)
+        name,quality,icon = title,q,texture
+    end
+    local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+    if color then b.name:SetTextColor(color.r,color.g,color.b) end
+    b.item,b.link,b.count = item.id,item.link or "item:"..item.id,item.quantity
+    b.waiting = not name or not icon or quality == nil
+    b.icon:SetTexture(icon or 134400)
+    b.quantity:SetText("×"..item.quantity)
+    b.amount = money(item.value,item.personal)
     local sub
     if item.personal then sub = "Personal value excluded"
     elseif item.pending then sub = "Unpriced at stop"
     elseif today then
+        local delta = item.value-item.original
+        local sign = delta < 0 and "|cffff8a7a" or delta > 0 and "|cff94ded0+" or ""
         sub = (item.fallback and "Missing quote  ·  Recorded  " or "Recorded  ")..money(item.original)
-            .."     Change  "..money(item.value-item.original)
+            .."     Change  "..sign..money(delta).."|r"
     end
-    return item.name.."    ×"..item.quantity,money(item.value,item.personal),sub
+    return name or item.name,b.amount,sub
+end
+
+function Sessions:ItemReady(id)
+    if self.page ~= "Loot" or not self.record then return end
+    for _,b in ipairs(self.lines) do
+        if b.item == id and b.waiting then return self:Details() end
+    end
 end
 
 function Sessions:Details()
@@ -63,7 +88,7 @@ function Sessions:Details()
     local earnings = {
         {"Coins",r.coins},{"Vendor loot",v.vendor},{"Market loot",v.market},
         {"Gross",v.gross},{r.deduct and "Expenses" or "Expenses disabled",-self.row.deducted},
-        {"Net profit",v.profit},{"Personal value excluded",v.personal},
+        {"Net profit",v.profit},{"Personal value",v.personal},
     }
     local runs = page == "Runs"
     local data = runs and v.runs or page == "Loot" and v.loot or earnings
@@ -80,21 +105,36 @@ function Sessions:Details()
     for k,b in ipairs(self.lines) do
         local i = k+self.start
         local entry = data[i]
+        local loot = page == "Loot" and entry ~= nil
+        b.icon:SetShown(loot)
+        b.quantity:SetShown(loot)
+        b.item,b.waiting = nil,nil
+        if not loot then ui.closeItem(b) end
         b:SetShown(entry ~= nil)
         if entry then
             local name,amount,sub
-            if runs then name,amount,sub = runLine(entry,i,i == self.expanded)
-            elseif page == "Loot" then name,amount,sub = lootLine(entry,self.today)
+            local net = page == "Earnings" and i == 6
+            b.name:SetTextColor(unpack(net and mint or white))
+            b.sub:SetTextColor(unpack(loot and muted or mint))
+            if runs then name,amount,sub = runLine(b,entry,i,i == self.expanded)
+            elseif loot then name,amount,sub = lootLine(b,entry,self.today)
             else name,amount = entry[1],money(entry[2]) end
             b.index = i
             local bar = runs and entry.gross > 0
             b.bar:SetShown(bar)
-            if bar then b.bar:SetSize(math.max(1,494*entry.gross/v.maxGross),1) end
-            b.hoverFill:SetColorTexture(1,1,1,runs and .07 or 0)
-            ui.place(b.name,b,9,0,320,sub and 18 or 34)
+            b.track:SetShown(runs)
+            if bar then b.bar:SetSize(math.max(1,494*entry.gross/v.maxGross),2) end
+            for j,column in ipairs({b.time,b.kills,b.items}) do
+                column:SetShown(runs)
+                if runs then ui.place(column,b,86+(j-1)*86,0,82,sub and 17 or 33) end
+            end
+            b.hoverFill:SetColorTexture(1,1,1,(runs or loot) and .07 or 0)
+            ui.place(b.name,b,loot and 43 or 9,0,loot and 255 or runs and 75 or 320,sub and 17 or 33)
+            ui.place(b.sub,b,loot and 43 or 9,16,loot and 255 or 320,17)
             ui.fit(b.name,13,name)
-            ui.fit(b.amount,14,amount)
+            ui.fit(b.price,14,amount)
             ui.fit(b.sub,11,sub or "")
+            if loot and GameTooltip:IsOwned(b) then ui.showItem(b) end
         end
     end
     local note = runs and ("Gross per run     ·     Time outside runs  "..clock(v.between)) or
@@ -261,9 +301,17 @@ function addon.NewSessions(d)
             s:Details()
         end)
         if i%2 == 1 then ui.rect(b,0,0,494,35,{1,1,1,.035}) end
-        b.bar = ui.rect(b,0,34,1,1,mint,"BORDER")
+        b.track = ui.rect(b,0,33,494,2,ui.line,"BORDER")
+        b.bar = ui.rect(b,0,33,1,2,{.36,.71,.65},"ARTWORK")
+        b.time = label(b,86,0,82,33,13,"",white)
+        b.kills = label(b,172,0,82,33,13,"",white)
+        b.items = label(b,258,0,82,33,13,"",white)
         b.name = label(b,9,0,320,34,13,"",white)
-        b.amount = label(b,337,0,147,34,14,"",white,"RIGHT",true)
+        b.history = true
+        ui.itemHover(b)
+        b.icon = ui.place(b:CreateTexture(nil,"ARTWORK"),b,8,4,27,27)
+        b.quantity = label(b,303,0,54,34,12,"",muted,"RIGHT")
+        b.price = label(b,361,0,123,34,14,"",white,"RIGHT",true)
         b.sub = label(b,9,17,320,18,11,"",mint)
         wheel(b,scroll)
         s.lines[i] = b
