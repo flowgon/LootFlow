@@ -278,6 +278,7 @@ local function compactPanel(parent, p)
     icon(f, "mark", 10, 9, 18, mint)
     c.nextRun = nextRunButton(p, f, 138, 2)
     c.zone = label(f, 33, 5, 102, 25, 14, "LEFT", "", white, true)
+    c.profile = button(f,33,5,102,25,"",function() p:Send("profile") end)
     c.play = iconButton(f, 169, "play", "Play", function() play(p) end, 2)
     c.play.symbolIcon:SetVertexColor(unpack(mint))
     c.reset = iconButton(f, 200, "reset", "Reset instances", function() p:Send("reset") end, 2)
@@ -386,6 +387,7 @@ function addon.NewPanel(parent, options, dispatch)
     end
     p.mark = icon(f, "mark", 12, 12, 21, mint)
     field("zone", 39, 10, 146, 16)
+    p.profile = button(f,39,10,146,24,"",function() p:Send("profile") end)
     p.barButton = iconButton(f, 189, "bar", "Bar mode", function() p:SetLayout("bar") end)
     p.minimise = iconButton(f, 220, "compact", "Compact mode", function() p:SetLayout("compact") end)
     p.settings = iconButton(f, 251, "settings", "Setup", function() p:Send("settings") end)
@@ -531,6 +533,8 @@ end
 function Panel:Refresh()
     if not self.frame:IsShown() then return end
     if self.options.updateEntries then self.options.updateEntries() end
+    self.profile:SetShown(self.options.canSwitch == true)
+    self.compact.profile:SetShown(self.options.canSwitch == true)
     local data = addon.PanelSummary(self.session, self.options)
     local advance = self.layout.mode == "bar" and self.bar.nextRun
         or self.layout.mode == "compact" and self.compact.nextRun or self.nextRun

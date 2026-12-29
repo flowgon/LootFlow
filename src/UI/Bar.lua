@@ -253,7 +253,9 @@ local function segment(b, key)
     local cell = button(b.frame, 0, 0, 1, 1, "", function(owner)
         if b.editing then return end
         dismiss(owner)
-        if key == "loot" then
+        if key == "zone" and b.panel.options.canSwitch then
+            b.panel:Send("profile")
+        elseif key == "loot" then
             b:Toggle(b.loot.box, owner)
         elseif key == "rate" or key == "total" or key == "runGold" then
             b:Close()

@@ -69,6 +69,7 @@ function Widget:SetTextColor(...) self.color = {...} end
 function Widget:SetColorTexture(...) self.color = {...} end
 function Widget:SetTexture(icon) self.icon = icon end
 function Widget:SetTexCoord(...) self.coords = {...} end
+function Widget:SetRotation(value) self.rotation = value end
 function Widget:SetVertexColor(...) self.tint = {...} end
 function Widget:SetJustifyH(align) self.align = align end
 function Widget:SetWordWrap(value) self.wrap = value end

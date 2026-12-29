@@ -226,14 +226,14 @@ local function highlights(d)
     end
     if d.tab == "Records" then
         local r = v.fastest
-        if r then entry(1,"Best GOLD / H",r.data.farm.."  ·  "..r.day.label,money(r.rate),r) end
+        if r then entry(1,"Best GOLD / H",r.farm.."  ·  "..r.day.label,money(r.rate),r) end
         r = v.richest
-        if r then entry(2,"Best session",r.data.farm.."  ·  "..r.day.label,money(r.profit),r) end
+        if r then entry(2,"Best session",r.farm.."  ·  "..r.day.label,money(r.profit),r) end
         local day = v.bestDay
         if day then entry(3,"Best day",day.label.."  ·  "..duration(day.seconds),money(day.profit),day) end
     elseif d.tab == "Drops" then
         for i,drop in ipairs(v.drops) do
-            entry(i,drop.name,drop.row.data.farm.."  ·  "..drop.row.day.label,money(drop.price),drop.row)
+            entry(i,drop.name,drop.row.farm.."  ·  "..drop.row.day.label,money(drop.price),drop.row)
         end
     else
         for i=1,math.min(3,#v.farms) do
@@ -263,12 +263,12 @@ local function details(d)
             local r = row.data
             b.row = row
             b.when:SetText(date(d.day and "%H:%M" or "%b %d",r.ended))
-            ui.fit(b.farm,13,r.farm)
+            ui.fit(b.farm,13,row.farm)
             ui.fit(b.player,12,r.character)
             ui.fit(b.time,12,clock(r.seconds))
             ui.fit(b.value,14,money(row.profit,nil,r.pending>0))
             b.tip = r.character.."  ·  "..date("%b %d, %H:%M",r.ended)
-            b.note = r.farm.."   ·   "..money(row.rate).." / h   ·   "..r.kills.." kills"
+            b.note = row.farm.."   ·   "..money(row.rate).." / h   ·   "..r.kills.." kills"
             b.active:SetShown(row == d.selected)
         end
     end
@@ -311,19 +311,25 @@ function Dashboard:Refresh()
         ui.fit(b.caption,13,k == "period" and periods[self.db.period] or self.filters[k] or defaults[k])
     end
     if self.inSessions then return self.sessions:Refresh() end
+    if self.inFarms then return self.farms:Refresh() end
     stats(self)
     plot(self)
     highlights(self)
     details(self)
 end
 
-function Dashboard:Page(sessions)
-    self.inSessions = sessions
-    self.title:SetText(sessions and "Sessions" or "Overview")
-    self.overview:Select(not sessions)
+function Dashboard:Page(page)
+    local sessions,farms = page == "sessions",page == "farms"
+    local overview = not sessions and not farms
+    self.inSessions,self.inFarms = sessions,farms
+    self.title:SetText(sessions and "Sessions" or farms and "Farms" or "Overview")
+    self.overview:Select(overview)
+    self.farmsButton:Select(farms)
+    if farms and not self.farms then self.farms = addon.NewFarms(self) end
+    if self.farms then self.farms.frame:SetShown(farms) end
     self.sessionsButton:Select(sessions)
-    for _,box in ipairs(self.cards) do box:SetShown(not sessions) end
-    for _,box in ipairs({self.graph,self.highlights,self.recent,self.earnings}) do box:SetShown(not sessions) end
+    for _,box in ipairs(self.cards) do box:SetShown(overview) end
+    for _,box in ipairs({self.graph,self.highlights,self.recent,self.earnings}) do box:SetShown(overview) end
     if sessions and not self.sessions then self.sessions = addon.NewSessions(self) end
     if self.sessions then
         self.sessions.frame:SetShown(sessions)
@@ -332,10 +338,10 @@ function Dashboard:Page(sessions)
     self:Refresh()
 end
 
-function Dashboard:Open(sessions)
+function Dashboard:Open(page)
     self.frame:SetScale(math.min(1,(UIParent:GetWidth()-20)/width,(UIParent:GetHeight()-20)/height))
     self.frame:Show()
-    self:Page(sessions == true)
+    self:Page(page)
 end
 
 local function makeGraph(d)
@@ -479,10 +485,11 @@ function addon.NewDashboard(c)
         d.filters = {}
         d:Refresh()
     end
-    d.overview = ui.withIcon(tab(f,10,69,118,36,"Overview",function() d:Page(false) end),"tracker",mint)
+    d.overview = ui.withIcon(tab(f,10,69,118,36,"Overview",function() d:Page("overview") end),"tracker",mint)
     d.overview:Select(true)
-    d.sessionsButton = ui.withIcon(tab(f,10,110,118,36,"Sessions",function() d:Page(true) end),"swap")
-    d.settings = ui.withIcon(tab(f,10,151,118,36,"Settings",function()
+    d.sessionsButton = ui.withIcon(tab(f,10,110,118,36,"Sessions",function() d:Page("sessions") end),"swap")
+    d.farmsButton = ui.withIcon(tab(f,10,151,118,36,"Farms",function() d:Page("farms") end),"mark")
+    d.settings = ui.withIcon(tab(f,10,192,118,36,"Settings",function()
         f:Hide()
         c:Action("settings")
     end),"settings")

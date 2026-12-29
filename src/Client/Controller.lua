@@ -14,8 +14,29 @@ local function location()
     return GetZoneText() or "LootFlow"
 end
 
+function Controller:PickProfile(place)
+    local s = self.session
+    if not self.history or not s or s.state == "stopped" then return end
+    local _,default = addon.FarmChoices(self.history.db,place)
+    s.profilePlace,s.profile = place,default
+end
+
+function Controller:ProfileLabel()
+    local s,db = self.session,self.history and self.history.db
+    self.options.canSwitch = false
+    if not db or not db.profiles or not s or s.state == "stopped" then return end
+    if s.profilePlace ~= self.options.zone then return end
+    for _,p in ipairs(db.profiles) do
+        if p.place == s.profilePlace then
+            self.options.canSwitch = true
+            return addon.FarmName(db,s.profilePlace,s.profile)
+        end
+    end
+end
+
 function Controller:UpdateEntries()
     local options = self.options
+    options.profile = self:ProfileLabel()
     options.hourly, options.daily, options.nextSeconds = nil, nil, nil
     if not self.ledger then return end
     local hourly, daily, wait = self.ledger:Remaining(self.lastDungeon)
@@ -49,6 +70,8 @@ function Controller:Start()
     self.stoppedZone = nil
     self.session = addon.StartSession(GetTime, self.instance)
     self.session.farm = self.options.zone
+    self:PickProfile(self.options.zone)
+    self.session.profileDungeon = self.instance ~= nil
     self.pending = {}
     self.panel:SetSession(self.session)
     if self.editor and self.editor.sessionPage then self.editor:OpenSession() end
@@ -74,6 +97,10 @@ function Controller:Zone(initial, reload)
         local dungeon = key and key:match("^party:")
         if dungeon and self.ledger then self.ledger:Enter(name) end
         if self.session then self.session:Location(key) end
+        if key and self.session and not self.session.profileDungeon then
+            self:PickProfile(name)
+            self.session.profileDungeon = true
+        end
         if key and not self.readOnly and
             (not self.session or (self.session.state == "stopped" and not initial)) then
             if dungeon and self.options.autoStart then
@@ -92,6 +119,7 @@ function Controller:Save()
     local data = addon.WriteSession(self)
     if data then
         LootFlowItemLinksDB = addon.SaveItemLinks(self.session)
+        LootFlowItemLinksDB.profile = self.session.profile
         LootFlowSessionDB = data
     else
         notice("Unable to save this session. Previous data left intact.")
@@ -107,6 +135,15 @@ function Controller:EnterWorld(reload)
     self.session, self.pending = saved.session, saved.pending
     addon.RestoreItemLinks(self.session,LootFlowItemLinksDB)
     self.session.farm = saved.zone
+    local place = saved.zone
+    for _,run in ipairs(LootFlowSessionDB.runs) do
+        local dungeon = run.key:match("^party:(.+):%d+$") or run.key:match("^raid:(.+):%d+$")
+        if dungeon then place,self.session.profileDungeon = dungeon,true break end
+    end
+    local id = type(LootFlowItemLinksDB) == "table" and LootFlowItemLinksDB.profile
+    local profiles = self.history and self.history.db.profiles
+    self.session.profilePlace = place
+    self.session.profile = profiles and profiles[id] and profiles[id].place == place and id or 0
     if self.session.state == "stopped" then self.stoppedZone = saved.zone end
     self.generations, self.lastDungeon = saved.generations, saved.lastDungeon
     -- A new login may reuse line IDs. Only carry them through a UI reload.
@@ -131,6 +168,12 @@ function Controller:Action(action, item)
         self.worldReady = true
         self:Zone(true)
         if self.session == s then self:Start() end
+    elseif action == "profile" and self:ProfileLabel() then
+        local ids = addon.FarmChoices(self.history.db,s.profilePlace)
+        for i,id in ipairs(ids) do
+            if id == s.profile then s.profile = ids[i%#ids+1] break end
+        end
+        notice("Current session  ·  "..self:ProfileLabel())
     elseif action == "pause" and s then
         s:Pause()
     elseif action == "resume" and s then
@@ -391,6 +434,7 @@ local function showHelp()
     line(" bar", "Show the horizontal bar")
     line(" setup", "Open pricing and session settings")
     line(" sessions", "Browse completed sessions")
+    line(" farms", "Rank, compare and manage farms")
     line(" dashboard", "Open history (also /lootflow overview)")
     line(" unlock", "Move, resize or adjust opacity")
     line(" home", "Restore this layout's default position")
@@ -464,14 +508,14 @@ function addon.Connect()
             return
         end
         if tools and tools.original then tools:Finish(false) end
-        if mode == "dashboard" or mode == "overview" or mode == "sessions" then
+        if mode == "dashboard" or mode == "overview" or mode == "sessions" or mode == "farms" then
             if not (c.history and addon.NewDashboard and addon.Overview) then
                 notice("Restart Forever to load the dashboard.")
                 return
             end
             if c.editor then c.editor.frame:Hide() end
             c.dashboard = c.dashboard or addon.NewDashboard(c)
-            c.dashboard:Open(mode == "sessions")
+            c.dashboard:Open(mode)
         elseif mode == "setup" then
             c:Action("settings")
         elseif mode == "toggle" then

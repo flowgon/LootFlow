@@ -48,9 +48,10 @@ function addon.Overview(db, now, filters)
     local groups, seen = {}, {character={}, farm={}}
     for i=#db.sessions,1,-1 do
         local r = db.sessions[i]
+        local farm = addon.FarmName(db,r.farm,r.profile)
         local match = true
         for key, values in pairs(view.choices) do
-            local value = r[key]
+            local value = key == "farm" and farm or r[key]
             if not seen[key][value] then
                 values[#values+1], seen[key][value] = value, true
             end
@@ -61,7 +62,7 @@ function addon.Overview(db, now, filters)
         if match and (day or (key >= previous and key < first)) then
             local costs = r.deduct and r.costs or 0
             local profit = r.coins + r.vendor + r.market - costs
-            local row = {data=r, day=day, profit=profit, seconds=r.seconds, deducted=costs,
+            local row = {farm=farm,data=r, day=day, profit=profit, seconds=r.seconds, deducted=costs,
                 rate=addon.Hourly(profit, r.seconds)}
             if day then
                 if #day.rows == 0 then view.active = view.active + 1 end
@@ -69,13 +70,13 @@ function addon.Overview(db, now, filters)
                 add(view.current, row)
                 view.fastest = best(view.fastest, row, "rate")
                 view.richest = best(view.richest, row, "profit")
-                if not groups[r.farm] then
+                if not groups[farm] then
                     local group = bucket()
-                    group.name = r.farm
-                    groups[r.farm] = group
+                    group.name = farm
+                    groups[farm] = group
                     view.farms[#view.farms+1] = group
                 end
-                add(groups[r.farm], row)
+                add(groups[farm], row)
                 -- Rank individual items, not stack totals. Keep just three.
                 for _, drop in ipairs(r.drops) do
                     if drop.price and drop.price > 0 and drop.source ~= "personal" then
