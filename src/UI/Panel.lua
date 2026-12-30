@@ -577,6 +577,9 @@ function Panel:SetLayout(mode)
 end
 
 -- Browsing is local to the panel. Never change which run receives drops.
+local historyTint = { mint[1], mint[2], mint[3], .13 }
+local detailHeight = rowHeight + 2
+
 local function browse(p, page)
     if not p.session then return end
     if type(page) == "number" then
@@ -584,9 +587,17 @@ local function browse(p, page)
         if not run then return end
         if run == p.session.current then page = "current" end
     end
+    if page == "runs" and type(p.browse) == "number" then
+        -- Arrows may have taken us beyond the old window. Scroll only as
+        -- far as needed on return, then let the player scroll freely.
+        p.inspected = p.browse
+        local position = #p.session.runs - p.inspected
+        local visible = math.max(1,p.count-2)
+        p.runOffset = math.min(position,math.max(p.runOffset,position-visible+1))
+    end
     p.whole = page == "session"
     p.browse = (page == "runs" or type(page) == "number") and page or nil
-    if not p.browse then p.runOffset = 0 end
+    if not p.browse then p.inspected, p.runOffset = nil, 0 end
     if p.closed then p.closed, p.layout.collapsed = false, false end
     p:Refresh()
 end
@@ -631,16 +642,21 @@ local function runBrowser(p, f)
     end)
     local detail = CreateFrame("Frame", nil, f)
     p.detail = detail
+    detail.fill = rect(detail,0,0,width-2,detailHeight,historyTint)
+    detail.line = rect(detail,0,detailHeight,width-2,1,{mint[1],mint[2],mint[3],.35},"BORDER")
+    strokes[detail.line].bottom = true
     runColumns(detail)
     detail.name:SetTextColor(unpack(mint))
-    local function arrow(text, step)
-        local b = button(detail,0,0,24,rowHeight,text,function()
+    detail.kills:SetJustifyH("LEFT")
+    local function arrow(step)
+        local b = button(detail,0,0,26,detailHeight,"",function()
             if type(p.browse) == "number" then browse(p,p.browse+step) end
         end)
-        b.caption:SetTextColor(unpack(mint))
+        b.arrow = icon(b,"right",4,2,18,mint)
+        if step < 0 then b.arrow:SetRotation(math.pi) end
         return b
     end
-    detail.prev,detail.next = arrow("<",-1),arrow(">",1)
+    detail.prev,detail.next = arrow(-1),arrow(1)
 end
 
 local function runRow(p)
@@ -648,6 +664,7 @@ local function runRow(p)
         if self.index then browse(p,self.index) end
     end)
     runColumns(b)
+    b.inspected = rect(b,1,0,width-9,rowHeight,historyTint)
     b.arrow = icon(b,"right",0,3,14,mint)
     b.current = rect(b,3,2,2,rowHeight-4,mint,"BORDER")
     return b
@@ -779,7 +796,7 @@ end
 
 function Panel:SetSession(session)
     self.session, self.whole = session, false
-    self.browse, self.runOffset, self.runCount = nil, 0, 0
+    self.browse, self.inspected, self.runOffset, self.runCount = nil, nil, 0, 0
     self:Refresh()
 end
 
@@ -837,7 +854,7 @@ local function showFigures(row, run, options, detail)
     local data = addon.PanelFigures(run, options)
     fit(row.name,12,"Run "..run.index)
     fit(row.duration,12,data.time)
-    local suffix = detail and not options.unknownKills and " kills" or ""
+    local suffix = detail and not options.unknownKills and (data.kills == "1" and " kill" or " kills") or ""
     fit(row.kills,12,data.kills..suffix)
     fit(row.gold,12,data.total)
 end
@@ -857,6 +874,7 @@ local function drawRuns(p, w, visible)
         local run = i <= visible and s.runs[count-p.runOffset-i+1]
         row.index = run and run.index or nil
         row:SetShown(not not run)
+        row.inspected:SetShown(row.index ~= nil and row.index == p.inspected)
         if run then
             local current = s.current == run and s.state ~= "stopped"
             row.current:SetShown(current)
@@ -876,15 +894,30 @@ local function layoutRuns(p, w, slots)
     for i,row in ipairs(list.rows) do
         place(row,list,0,i*rowHeight,w-8,rowHeight)
         row.hoverFill:SetSize(w-8,rowHeight)
+        row.inspected:SetSize(w-9,rowHeight)
         arrangeColumns(row,w-16,12)
         place(row.arrow,row,w-24,3,14,14)
     end
     local bottom = (slots-1)*rowHeight
     place(list.average,list,12,bottom,w*.4,rowHeight)
     place(list.best,list,w*.45,bottom,w*.55-12,rowHeight)
-    place(p.detail,p.full,0,289,w-2,rowHeight)
-    arrangeColumns(p.detail,w-2,27)
-    place(p.detail.next,p.detail,w-26,0,24,rowHeight)
+    -- Use the space above the first loot row without moving the footer.
+    local d, space = p.detail, w-60
+    place(d,p.full,1,289+rowHeight-detailHeight,w-2,detailHeight)
+    d.fill:SetSize(w-2,detailHeight)
+    place(d.line,d,0,detailHeight,w-2,1)
+    place(d.next,d,w-28,0,26,detailHeight)
+    local function column(field,x,span)
+        place(field,d,29+x,0,span,detailHeight)
+        field.lastText = nil
+    end
+    local fieldWidth = math.floor(space*.215)
+    local kills = 2*fieldWidth + 12
+    local gold = kills + fieldWidth + 4
+    column(d.name,0,fieldWidth-2)
+    column(d.duration,fieldWidth,fieldWidth)
+    column(d.kills,kills,fieldWidth)
+    column(d.gold,gold,space-gold)
 end
 
 local function refreshBrowser(p)
@@ -892,8 +925,9 @@ local function refreshBrowser(p)
     local count = s and #s.runs or 0
     local current = s and s.current
     if p.runCount ~= count or (current and p.browse == current.index) then
-        p.runCount, p.browse, p.runOffset = count, nil, 0
+        p.runCount, p.browse, p.inspected, p.runOffset = count, nil, nil, 0
     end
+    if current and p.inspected == current.index then p.inspected = nil end
     local listing = p.browse == "runs"
     local selected = type(p.browse) == "number" and s.runs[p.browse]
     p.lootTitle:SetShown(not current)
@@ -904,7 +938,6 @@ local function refreshBrowser(p)
     p.runsTab:Select(not not p.browse)
     if current then fit(p.runTab.caption,13,"Run "..current.index) end
     if selected then
-        showFigures(p.detail,selected,p.options,true)
         p.detail.prev:SetEnabled(selected.index > 1)
         p.detail.prev:SetAlpha(selected.index > 1 and 1 or .3)
         p.detail.next:SetEnabled(selected.index < count)
@@ -921,7 +954,7 @@ local function refreshBrowser(p)
     p.list:SetShown(not p.closed and not listing)
     p.runList:SetShown(not p.closed and listing)
     p.detail:SetShown(not p.closed and not not selected)
-    return slots, visible, selected and rowHeight or 0
+    return slots, visible, selected
 end
 
 function Panel:Refresh()
@@ -963,7 +996,8 @@ function Panel:Refresh()
         if sizes[key] then fit(font, sizes[key], data[key]) else font:SetText(data[key]) end
     end
     fit(self.play.caption, 13, data.actionLabel)
-    local slots, visible, inset = refreshBrowser(self)
+    local slots, visible, inspected = refreshBrowser(self)
+    local inset = inspected and rowHeight or 0
     tile(self.chevron, self.closed and "right" or "down")
     local height = self.closed and 0 or slots * rowHeight + 6
     local w = self.width or width
@@ -987,6 +1021,7 @@ function Panel:Refresh()
     end
     if self.closed then return end
     if self.browse == "runs" then return drawRuns(self,w,slots-2) end
+    if inspected then showFigures(self.detail,inspected,self.options,true) end
     addon.DrawLoot(self,visible)
 end
 

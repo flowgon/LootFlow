@@ -149,6 +149,76 @@ class Panel(unittest.TestCase):
         self.assertEqual(p.rows[1].item, 999)
         self.assertEqual((s.current.index,len(s.runs),len(self.events)), (4,4,0))
 
+    def test_history_header_spacing_and_chevrons(self):
+        p = self.p
+        click(p.runsTab)
+        height = p.frame.h
+        click(p.runList.rows[3])
+        d = p.detail
+        self.assertEqual(p.frame.h, height)
+        self.assertEqual((d.prev.arrow.symbol,d.next.arrow.symbol), ("right","right"))
+        self.assertAlmostEqual(d.prev.arrow.rotation, 3.14159265)
+        self.assertIsNone(d.next.arrow.rotation)
+        self.assertGreater(d.prev.arrow.w, p.runList.rows[1].arrow.w)
+        self.assertLess(d.fill.color[4], d.line.color[4])
+        self.c.lua.execute("function GetPhysicalScreenSize() return 3440, 1440 end")
+        for width,scale in ((300,90),(320,100),(480,125),(300,100)):
+            p.layout.geometry = self.c.lua.table(panel=self.c.lua.table(width=width,scale=scale))
+            p.ApplyGeometry(p)
+            self.assertEqual((d.fill.w,d.fill.h), (width-2,d.h))
+            self.assertAlmostEqual(d.line.h*d.GetEffectiveScale(d)*1440/1080, 1)
+            self.assertGreaterEqual(d.kills.x-(d.duration.x+d.duration.w), 12)
+            for left,right in zip((d.prev,d.name,d.duration,d.kills,d.gold),
+                                  (d.name,d.duration,d.kills,d.gold,d.next)):
+                self.assertLessEqual(left.x+left.w, right.x)
+            for field in (d.name,d.duration,d.kills,d.gold):
+                self.assertFalse(field.IsTruncated(field))
+            self.assertEqual(d.y+d.h, p.list.y)
+            self.assertEqual(p.list.h, (p.count-1)*20)
+        click(d.prev)
+        self.assertFalse(d.prev.enabled)
+        self.assertLess(d.prev.alpha,d.next.alpha)
+        self.s.runs[1].kills = 1
+        p.Refresh(p)
+        self.assertEqual(d.kills.text,"1 kill")
+
+    def test_history_highlight_follows_arrows_and_allows_free_scrolling(self):
+        p, s = self.p, self.s
+        p.SetRows(p,4)
+        click(p.runsTab)
+        runs = p.runList
+        def marked():
+            return [r.index for r in runs.rows.values() if r.shown and r.inspected.shown]
+        self.assertEqual(marked(), [])
+        self.assertTrue(runs.rows[1].current.shown)
+        click(runs.rows[2])
+        click(p.runsTab)
+        self.assertEqual(marked(), [3])
+        self.assertTrue(runs.rows[1].current.shown)
+        self.assertFalse(runs.rows[2].current.shown)
+        click(runs.rows[2])
+        click(p.detail.prev)
+        click(p.detail.prev)
+        click(p.runsTab)
+        self.assertEqual((p.runOffset,marked()), (2,[1]))
+        runs.Fire(runs,"OnMouseWheel",1)
+        p.Refresh(p)
+        self.assertEqual((p.runOffset,marked()), (1,[]))
+        click(runs.rows[2])
+        click(p.detail.next)
+        click(p.runsTab)
+        self.assertEqual((p.runOffset,marked()), (1,[3]))
+        click(p.sessionTab)
+        click(p.runsTab)
+        self.assertEqual((p.runOffset,marked()), (0,[]))
+        click(runs.rows[2])
+        click(p.runsTab)
+        s.Location(s,5)
+        p.Refresh(p)
+        self.assertTrue(p.runTab.underline.shown)
+        click(p.runsTab)
+        self.assertEqual(marked(), [])
+
     def test_history_scroll_resize_and_return_to_list(self):
         p, s = self.p, self.s
         for i in range(5,20):
