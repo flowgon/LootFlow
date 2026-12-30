@@ -14,7 +14,7 @@ Prefer a manual install? Download the asset ending in **`-forever.zip`** from [G
 
 ## Your first farm
 
-Click **Start** to begin. Click the mint diamond on any tracker to open the dashboard overview. Kill, loot, skin or gather as usual. Hover **GOLD / H** in Panel mode for a breakdown. Click **Pause** for breaks. Hiding the tracker leaves the session running.
+Click **Start** to begin. Click the mint and gold diamond on any tracker to open the dashboard overview. Kill, loot, skin or gather as usual. Hover **GOLD / H** in Panel mode for a breakdown. Click **Pause** for breaks. Hiding the tracker leaves the session running.
 
 | Control | What happens |
 | --- | --- |
@@ -89,7 +89,7 @@ After **Stop**, choose **Clear** to return to an empty tracker. In Bar, use the 
 
 ## Tracker controls
 
-Left-click the mint diamond on the minimap to show or hide the tracker. Right-click to open the dashboard. Drag the button around the minimap to move it. Each character remembers the position and visibility.
+Left-click the mint and gold diamond on the minimap to show or hide the tracker. Right-click to open the dashboard. Drag the button around the minimap to move it. Each character remembers the position and visibility.
 
 Use `/lf` as a shortcut for any command below. If another addon already uses `/lf` at login, use `/lootflow`.
 

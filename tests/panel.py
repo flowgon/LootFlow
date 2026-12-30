@@ -36,7 +36,7 @@ class Panel(unittest.TestCase):
         self.assertEqual(p.mark.symbol, "mark")
         self.assertEqual((p.mark.w, p.mark.h), (21, 21))
         self.assertEqual([p.mark.coords[i] for i in range(1, 5)], [0, .25, 0, .25])
-        self.assertEqual([round(p.mark.tint[i]*255) for i in range(1, 4)], [148, 222, 208])
+        self.assertIsNone(p.mark.tint)
         self.assertEqual((p.mark.layer, p.live.layer), ("OVERLAY", "OVERLAY"))
         self.assertEqual((p.rows[1].title.size, p.rows[1].quantity.size, p.rows[1].price.size),
                          (13, 12, 13))

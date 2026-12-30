@@ -30,13 +30,16 @@ def outline(path):
 
 
 def brilliant(size=32):
-    """Union the facets before downsampling so their seams stay solid in mint."""
+    """Rasterize the original silhouette in straight-alpha BGRA for the TGA."""
+    mint = (208, 222, 148)
+    gold = (114, 202, 255)
     master = Path(__file__).resolve().parents[1] / "brand/Brilliant.svg"
     paths = ET.parse(master).findall("{http://www.w3.org/2000/svg}path")
     samples = size * 8
     scale = samples / 100
     mask = [bytearray(samples) for _ in range(samples)]
     for path in paths:
+        ink = 2 if path.attrib["fill"] == "#ffca72" else 1
         points = outline(path)
         edges = [(a*scale, b*scale) for a, b in zip(points, points[1:])]
         for i, row in enumerate(mask):
@@ -44,9 +47,18 @@ def brilliant(size=32):
             xs = sorted(math.ceil(a.real + (y-a.imag)*(b.real-a.real)/(b.imag-a.imag) - .5)
                         for a, b in edges if (a.imag > y) != (b.imag > y))
             for left, right in zip(xs[::2], xs[1::2]):
-                row[left:right] = bytes([1]) * (right-left)
-    return [[round(sum(sum(row[x:x+8]) for row in mask[y:y+8])*255/64)
-             for x in range(0, samples, 8)] for y in range(0, samples, 8)]
+                row[left:right] = bytes([ink]) * (right-left)
+
+    def pixel(x, y):
+        area = b"".join(row[x:x+8] for row in mask[y:y+8])
+        covered = 64 - area.count(0)
+        # Opacity depends only on the union of paths. Average the colours
+        # of covered samples so translucent edges retain their full colour.
+        blend = area.count(2) / covered if covered else 0
+        bgr = tuple(round(m + (g-m)*blend) for m, g in zip(mint, gold))
+        return (*bgr, round(covered*255/64))
+
+    return [[pixel(x, y) for x in range(0, samples, 8)] for y in range(0, samples, 8)]
 
 
 def stroke(*points, width=1.9):
@@ -109,7 +121,7 @@ def raster(shapes, height, mark=None):
         for x in range(128):
             tile = y//32*4 + x//32
             if tile == 0 and mark is not None:
-                pixels.extend((255, 255, 255, mark[y][x]))
+                pixels.extend(mark[y][x])
                 continue
             hits = 0
             if tile < len(shapes):
@@ -127,8 +139,7 @@ def minimap():
     pixels = bytearray(struct.pack("<BBB9xHHBB", 0, 0, 2, 64, 64, 32, 8))
     for y in reversed(range(64)):
         for x in range(64):
-            alpha = mark[y-4][x-4] if 4 <= x < 60 and 4 <= y < 60 else 0
-            pixels.extend((208, 222, 148, alpha))
+            pixels.extend(mark[y-4][x-4] if 4 <= x < 60 and 4 <= y < 60 else (208, 222, 148, 0))
     return bytes(pixels)
 
 

@@ -159,7 +159,8 @@ local function icon(parent, name, x, y, size, color)
     -- The header and summary fills also use ARTWORK. Keep symbols above them.
     local t = parent:CreateTexture(nil, "OVERLAY")
     t:SetTexture(media .. "Graphite.tga")
-    t:SetVertexColor(unpack(color or muted))
+    -- The Brilliant tile already carries the mint and gold from the artwork.
+    if name ~= "mark" then t:SetVertexColor(unpack(color or muted)) end
     tile(t, name)
     return place(t, parent, x, y, size, size)
 end
@@ -259,7 +260,6 @@ function addon.Graphite.dashboardButton(p, f, x, y, size)
         p:Send("dashboard")
     end, y)
     place(b.symbolIcon, b, (30-size)/2, (32-size)/2, size, size)
-    b.symbolIcon:SetVertexColor(unpack(mint))
     return b
 end
 
@@ -347,7 +347,7 @@ function addon.NewEntryPrompt(accept, returning, decline)
     f:EnableMouse(true)
     framed(f, 0, 0, 368, 158, edge, surface)
     rect(f, 1, 1, 366, 38, bar, "ARTWORK")
-    f.mark = icon(f, "mark", 13, 10, 19, mint)
+    f.mark = icon(f, "mark", 13, 10, 19)
     label(f, 39, 5, 68, 28, 13, "LEFT", "LootFlow", mint, true)
     local zone = label(f, 110, 5, 241, 28, 13, "RIGHT", "", muted)
     label(f, 18, 48, 332, 24, 16, "LEFT", returning and "Did your party reset the dungeon?" or "No session is running.")

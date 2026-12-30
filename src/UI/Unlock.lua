@@ -247,7 +247,7 @@ local function createTools(p)
     box:SetClampedToScreen(true)
     ui.framed(box,0,0,W,H,{.26,.28,.31},ui.surface)
     rect(box,0,0,W,2,mint,"ARTWORK")
-    ui.icon(box,"mark",12,13,16,mint)
+    ui.icon(box,"mark",12,13,16)
     label(box,34,8,100,26,15,"LEFT","Unlock Mode",nil,true)
     self.position = label(box,131,8,142,26,12,"RIGHT","",muted)
     for i, mode in ipairs(modes) do
