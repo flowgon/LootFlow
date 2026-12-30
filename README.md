@@ -130,13 +130,13 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 
 Drag either panel header to move it. On Bar, drag the left grip to move or the right grip to resize. In Unlock Mode, use the lower-right grip for width, Snap for 10-unit steps and Nudge for one-unit adjustments.
 
-## What to expect in v0.1.7
+## What to expect in v0.1.8
 
 Designed for solo farming. Normal logout and reload save one recovery slot per character. Each character has its own tracker layout and font. Pricing preferences, category membership, expense presets and history are shared across the account.
 
-Upgrading from v0.1.6 keeps your sessions, recorded entries, expense presets and tracker layouts. You may see fewer hourly entries remaining because the tracker now counts visits to every dungeon in the past hour.
+Upgrading from v0.1.7 keeps your sessions, recorded entries, expense presets and tracker layouts. Existing presets keep their schedules. LootFlow uses the entry time for older visits without a recorded exit, so the hourly estimate may be early while those visits are still active.
 
-Before downgrading, close all clients and back up your LootFlow saved variables. Versions before v0.1.5 do not save expense presets. Versions before v0.1.2 do not save category rules or membership changes.
+Before downgrading, close all clients and back up your LootFlow saved variables. Versions before v0.1.8 cannot edit presets with custom intervals. Versions before v0.1.5 do not save expense presets. Versions before v0.1.2 do not save category rules or membership changes.
 
 ### Dashboard and history
 
@@ -168,7 +168,7 @@ History pauses with a warning at 2,000 sessions or 50,000 combined loot batches,
 
 Entry counts are based on what LootFlow observes. Missed entries or resets can affect them. Nearby deaths can contribute to kills. Some group or localized loot messages may be missed, and disenchant output detection is approximate.
 
-[Release notes](docs/releases/v0.1.7.md) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
+[Release notes](docs/releases/v0.1.8.md) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
 
 ## Build and test
 
