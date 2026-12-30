@@ -57,7 +57,7 @@ function addon.PanelSummary(session, options)
         run = run and "RUN " .. run.index or "RUN", runTime = r and r.time or missing,
         runKills = r and r.kills or missing, runGold = r and r.total or missing,
         hourly = options.hourly or missing, daily = options.daily or missing,
-        nextEntry = clock(options.nextSeconds),
+        nextEntry = options.afterExit and "1h from exit" or clock(options.nextSeconds),
     }
 end
 

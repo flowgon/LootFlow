@@ -38,12 +38,14 @@ function Controller:UpdateEntries()
     local options = self.options
     options.profile = self:ProfileLabel()
     options.hourly, options.daily, options.nextSeconds = nil, nil, nil
+    options.afterExit = nil
     if not self.ledger then return end
     local hourly, daily, wait = self.ledger:Remaining()
     if hourly then
         options.hourly = hourly .. " / 5"
         options.daily = daily .. " / 30"
         options.nextSeconds = wait
+        options.afterExit = hourly<5 and not wait
     end
 end
 
@@ -131,10 +133,13 @@ function Controller:Zone(initial, reload, priorKey)
     if key ~= self.instance then
         self:DismissPrompt()
         self:EndReturn()
+        if self.ledger and self.instance then self.ledger:Leave() end
         local dungeon = key and key:match("^party:")
         -- Reloading or resuming inside the same run is not an entry. Party
         -- resets during logout are counted separately on confirmation.
-        if dungeon and self.ledger and not reload and key ~= priorKey then
+        if dungeon and self.ledger and (reload or key == priorKey) then
+            self.ledger:Resume(name)
+        elseif dungeon and self.ledger then
             local counted = self.ledger:Enter(name)
             local s = self.session
             if counted and s and s.state ~= "stopped" and s.byInstance[key] then
@@ -164,11 +169,20 @@ function Controller:Zone(initial, reload, priorKey)
     self.panel:Refresh()
 end
 
+function Controller:SaveExits()
+    if not self.ledger or not self.worldReady then return end
+    local exits = self.ledger:SaveExits()
+    if LootFlowItemLinksDB==nil and exits then LootFlowItemLinksDB={} end
+    if type(LootFlowItemLinksDB)=="table" then LootFlowItemLinksDB.hourlyExits=exits end
+end
+
 function Controller:Save()
     if self.readOnly or self.recovery or not self.session then return end
     local data = addon.WriteSession(self)
     if data then
-        LootFlowItemLinksDB = addon.SaveItemLinks(self.session)
+        local links = addon.SaveItemLinks(self.session)
+        if type(LootFlowItemLinksDB)=="table" then links.hourlyExits=LootFlowItemLinksDB.hourlyExits end
+        LootFlowItemLinksDB = links
         LootFlowItemLinksDB.profile = self.session.profile
         if addon.Resets then addon.Resets.Save(self,LootFlowItemLinksDB) end
         LootFlowSessionDB = data
@@ -179,6 +193,9 @@ end
 
 function Controller:EnterWorld(reload)
     local initial = not self.worldReady
+    if initial and self.ledger and type(LootFlowItemLinksDB)=="table" then
+        self.ledger:RestoreExits(LootFlowItemLinksDB.hourlyExits)
+    end
     self.worldReady = true
     local saved = self.recovery
     if not saved then return self:Zone(initial, reload) end

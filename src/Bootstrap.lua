@@ -42,6 +42,7 @@ events:SetScript("OnEvent", function(self, event, ...)
         addon.CombatEvent(c)
     elseif event == "PLAYER_LOGOUT" then
         c:Save()
+        c:SaveExits()
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         local unit, _, spell = ...
         if unit == "player" and spell == 13262 then c:Disenchanted() end

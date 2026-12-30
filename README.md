@@ -54,9 +54,11 @@ Keep using **Reset** outside the dungeon for normal exit and re-entry. **Next Ru
 
 ## Dungeon entries
 
-The tracker shares **5 hourly** and **30 daily** entries across all dungeons for this character. Each entry frees its hourly slot after 60 minutes and its daily slot after 24 hours, including time offline. **Next entry** takes both limits into account.
+The tracker estimates **5 hourly** and **30 daily** entries across all dungeons for this character. Both counters show slots remaining. A fresh entry uses one slot immediately. The hourly slot frees 60 minutes after you leave that copy. The daily estimate still uses 24 hours from entry. Both clocks include offline time.
 
-LootFlow counts the entry when you go in, even if you decline the session prompt. Starting, stopping or clearing a session leaves both counters alone. Returning to the same dungeon within the hour uses another slot only after a confirmed reset. Once the hour expires, the next entry counts again. Staying inside or reloading the UI doesn’t start another run.
+**Next entry** shows when a slot frees up, taking both limits into account. If only your current visit is active, it shows **1h from exit**. For a party reset while offline, LootFlow uses your logout time for the previous copy. Logging back into the same copy or reloading does not add another entry. Older visits without a recorded exit fall back to their entry time.
+
+Declining the session prompt, starting, stopping or clearing a session leaves both counters alone. Returning to the same dungeon within an hour of leaving uses another slot only after a confirmed reset. After that hour, the next entry counts again.
 
 ## Dashboard settings
 
