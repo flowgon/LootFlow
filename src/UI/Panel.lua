@@ -444,7 +444,13 @@ local function trackerFrame(parent, p, mode)
         end
     end
     f:SetScript("OnDragStop", finish)
-    f:SetScript("OnHide", function() f:StopMovingOrSizing() end)
+    local function visibilityChanged()
+        if p.frame == f and p.onVisibilityChanged then p.onVisibilityChanged(f:IsShown()) end
+    end
+    f:SetScript("OnHide", function()
+        f:StopMovingOrSizing()
+        visibilityChanged()
+    end)
     local elapsed = 0
     f:SetScript("OnUpdate", function(_, delta)
         elapsed = elapsed + delta
@@ -453,7 +459,10 @@ local function trackerFrame(parent, p, mode)
             p:Refresh()
         end
     end)
-    f:SetScript("OnShow", function() p:Refresh() end)
+    f:SetScript("OnShow", function()
+        p:Refresh()
+        visibilityChanged()
+    end)
     return f, finish
 end
 
@@ -533,6 +542,11 @@ function Panel:ApplyGeometry()
     end
     positionTracker(f, self.parent, mode, self.layout[mode])
     self:Refresh()
+end
+
+function Panel:ToggleVisibility()
+    self.layout.hidden = self.frame:IsShown()
+    self.frame:SetShown(not self.layout.hidden)
 end
 
 function Panel:Home()

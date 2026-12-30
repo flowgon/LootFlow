@@ -36,6 +36,8 @@ LootFlow adds looted coins and the value of acquired items, then divides by acti
 
 ## Dashboard settings
 
+Use **Show tracker** or **Hide tracker** in the sidebar to toggle the tracker while keeping the dashboard open. Your session keeps running.
+
 Open **Settings** from the dashboard or type `/lf settings`. Changes apply immediately. The live preview on **Appearance** renders a separate Sunken Temple example with sample prices, loot and expenses.
 
 - **Tracking** controls dungeon entry and personal value.
