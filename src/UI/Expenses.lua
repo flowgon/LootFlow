@@ -74,11 +74,38 @@ local function frequency(r)
     return r.perRun and "Each run" or "Session"
 end
 
+local timings = {"At session start","At each run start","From Run 1","Active session time"}
+
+local function intervalValue(field)
+    local n = tonumber(field:GetText():match("^%s*(%d+)%s*$") or "")
+    if not n or n<1 or n>999 then return nil,"Enter a whole number from 1 to 999." end
+    return n
+end
+
+function View:Schedule()
+    if self.intervalRuns==nil then return end
+    local n,err = intervalValue(self.interval)
+    ui.fit(self.error,12,err or "")
+    self.schedule:SetShown(n~=nil)
+    local runs = self.intervalRuns
+    local unit = runs and "run" or "minute"
+    ui.fit(self.intervalHelp,13,unit..(n==1 and "" or "s")..(runs and "" or " of active session time"))
+    if not n then return end
+    local times = {}
+    for i=0,3 do
+        times[i+1] = runs and "Run "..(1+i*n) or (i==0 and "Start" or (i*n).." min")
+    end
+    ui.fit(self.schedule,13,table.concat(times,"    ·    ").."    …")
+end
+
 local function clamp(offset,n,limit)
     return math.max(0,math.min(offset,n-limit))
 end
 
 function View:Close()
+    self.intervalRuns,self.timings = nil,nil
+    self.tip.owner=nil
+    self.tip:Hide()
     self.modal:Hide()
     self.name:ClearFocus()
     self.interval:ClearFocus()
@@ -118,7 +145,10 @@ function View:Choices(offset)
             b:Select(active)
             b.check:SetShown(active)
             ui.fit(b.caption,13,self.choices[k])
-            if self.priceRow then
+            if self.timings then
+                b.price:SetTextColor(unpack(muted))
+                ui.fit(b.price,12,timings[k])
+            elseif self.priceRow then
                 local key = E.sources[k]
                 local cost = E.Quote(self.c,{item=self.priceRow.item,source=key,fixed=self.priceRow.fixed})
                 local text = cost and money(cost) or "No quote"
@@ -156,22 +186,26 @@ function View:FilterChoices()
     self:Choices(query=="" and center or 0)
 end
 
-function View:Prompt(title,kind,fn,value)
+function View:Prompt(title,kind,fn,value,runs)
     self:Close()
     self.modal:Show()
     self.menu:SetShown(kind=="menu")
     self.dialog:SetShown(kind~="menu")
     self.confirm = fn
     ui.fit(self.title,15,title)
-    self.error:SetText("")
+    ui.fit(self.error,12,"")
     self.save.caption:SetText(kind=="delete" and "Delete" or "Save")
     self.name.holder:SetShown(kind=="name")
     self.interval.holder:SetShown(kind=="interval")
+    self.intervalPrefix:SetShown(kind=="interval")
     self.intervalHelp:SetShown(kind=="interval")
+    self.schedule:Hide()
     self.amountFrame:SetShown(kind=="money")
     self.warning:SetShown(kind=="delete")
     if kind=="interval" then
+        self.intervalRuns = runs
         self.interval:SetText(tostring(value))
+        self:Schedule()
         self.interval:SetFocus()
         self.interval:HighlightText()
     elseif kind=="money" then self.amount:Set(value)
@@ -182,6 +216,7 @@ function View:Choose(kind,title,choices,selected,fn,priceRow)
     self:Prompt(title,"menu")
     self.search:SetText("")
     self.pick,self.choices,self.selected,self.priceRow = fn,choices,selected,priceRow
+    self.timings = kind=="frequency"
     self.pinned = (kind=="farms" or kind=="runs") and 1 or 0
     self.searchable = (kind=="farms" and #choices>1) or #choices>#self.buttons
     local rows = math.min(#choices,#self.buttons)
@@ -201,8 +236,9 @@ function View:Choose(kind,title,choices,selected,fn,priceRow)
     ui.fit(self.menuTitle,15,title)
     for i,b in ipairs(self.buttons) do
         place(b,m,12,top+(i-1)*rowHeight,355,34)
-        place(b.caption,b,29,0,priceRow and 192 or 318,34)
-        b.price:SetShown(priceRow~=nil)
+        place(b.caption,b,29,0,self.timings and 158 or priceRow and 192 or 318,34)
+        place(b.price,b,self.timings and 192 or 225,0,self.timings and 152 or 119,34)
+        b.price:SetShown(self.timings or priceRow~=nil)
     end
     local first = top+self.pinned*rowHeight
     place(self.scroll,m,367,first,13,math.max(1,self.limit*rowHeight-1))
@@ -294,8 +330,11 @@ local function dialogs(v,f)
     ui.rect(d,0,0,422,2,mint,"BORDER")
     v.title = label(d,18,11,387,29,15,"",mint,nil,true)
     v.name = input(d,19,53,382,"Preset name")
-    v.interval = input(d,19,53,72,"Count")
-    v.intervalHelp = label(d,102,53,303,30,12,"",muted)
+    v.intervalPrefix = label(d,19,53,90,30,13,"Charge every")
+    v.interval = input(d,111,53,60,"Count")
+    v.intervalHelp = label(d,181,53,223,30,13,"",muted)
+    v.schedule = label(d,19,94,384,26,13,"",mint)
+    v.interval:HookScript("OnTextChanged",function() v:Schedule() end)
     v.warning = label(d,19,52,384,32,13,"Existing charges and completed sessions stay intact.",muted)
     local amounts = box(d,19,53,380,30)
     v.amount = ui.moneyInputs(amounts,0,0)
@@ -368,14 +407,12 @@ function View:Frequency(r,name)
             return
         end
         local runs = i==3
-        local units = runs and "runs" or "minutes"
-        self.intervalHelp:SetText(runs and "runs, starting with Run 1" or "active minutes, starting at minute 0")
-        self:Prompt("Charge every X "..units.."  ·  "..name,"interval",function()
-            local n = tonumber(self.interval:GetText():match("^%s*(%d+)%s*$") or "")
-            if not n or n<1 or n>999 then return "Enter a whole number from 1 to 999." end
+        self:Prompt("Frequency  ·  "..name,"interval",function()
+            local n,err = intervalValue(self.interval)
+            if not n then return err end
             r.perRun,r.every = runs,n
             if runs and n==1 then r.every=nil end
-        end,selected==i and r.every or (runs and 3 or 60))
+        end,selected==i and r.every or (runs and 3 or 60),runs)
     end)
 end
 
@@ -419,8 +456,8 @@ function View:ItemReady(id,success)
         self.waiting=nil
         if success then self:Add() else ui.fit(self.feedback,12,"Item not found.") end
     elseif success and self.missing and self.missing[id] then self:Refresh()
-    elseif success and self.page=="Ledger" and self.pendingItems and self.pendingItems[id] then
-        self:PreviewCharges()
+    elseif success and self.pendingItems and self.pendingItems[id] then
+        if self.page=="Ledger" then self:PreviewCharges() else self:Refresh() end
     end
     if success and self.priceRow and self.priceRow.item==id then self:Choices(0) end
 end
@@ -436,10 +473,15 @@ function View:Manual(row)
     end,row and row.amount)
 end
 
+local function nothingDue(run)
+    return run and "Nothing due for Run "..run.."." or "No session charges due."
+end
+
 function View:Apply()
     local n,reason = E.Apply(self.c,self.session,self.preset,self.run)
     if n and n>0 then self:ShowPage("Ledger")
-    elseif self.page=="Ledger" then self:PreviewCharges() end
+    else self:Refresh() end
+    if n==0 then reason=nothingDue(self.run) end
     ui.fit(self.feedback,12,reason or ("Added "..money(n).." to this session."))
 end
 
@@ -584,10 +626,104 @@ function View:Rows()
     end
 end
 
+-- The first session charge and the first run can occur at different times.
+-- Show the next repeat after the current boundary, independently of Apply.
+local function repeats(r,run,minute)
+    if r.perRun then
+        local every = r.every or 1
+        local nextRun = 1+math.ceil(run/every)*every
+        return frequency(r).."  ·  Next Run "..nextRun
+    end
+    if not r.every then return "Session start" end
+    if not minute then return frequency(r).."  ·  From start" end
+    return frequency(r).."  ·  Next "..(minute-minute%r.every+r.every).." min"
+end
+
+-- A single non-interactive flyout for expense summaries. Fit even a full
+-- 30-item preset inside the dashboard by splitting long lists in two.
+local function breakdown(v)
+    local tip = box(v.frame,0,0,1,1)
+    v.tip = tip
+    tip:SetFrameStrata("TOOLTIP")
+    tip:SetClampedToScreen(true)
+    tip:Hide()
+    tip.border = ui.framed(tip,0,0,390,90,ui.line,ui.surface)
+    tip.rule = ui.rect(tip,0,0,390,2,mint,"ARTWORK")
+    tip.title = label(tip,13,7,365,24,14,"",mint,nil,true)
+    tip.footer = label(tip,13,0,365,25,12,"",muted)
+    tip.rows = {}
+    local function bind(owner)
+        owner:EnableMouse(true)
+        owner:SetScript("OnEnter",function()
+            tip.owner=owner
+            v:Breakdown()
+        end)
+        local function hide()
+            if tip.owner==owner then tip.owner=nil tip:Hide() end
+        end
+        owner:SetScript("OnLeave",hide)
+        owner:SetScript("OnHide",hide)
+    end
+    bind(v.preview)
+    bind(v.recurring)
+end
+
+function View:Breakdown()
+    local tip,p = self.tip,self.preset
+    if not tip.owner then return end
+    local plan = tip.owner==self.recurring
+    local lines = plan and p and p.items or self.preview.lines
+    if not p or not lines or #lines==0 or plan~=(self.page=="Presets") then
+        tip:Hide()
+        return
+    end
+    local rows = #lines>15 and math.ceil(#lines/2) or #lines
+    local width,height = rows<#lines and 800 or 400,64+rows*20
+    tip:ClearAllPoints()
+    tip:SetSize(width,height)
+    if plan then tip:SetPoint("BOTTOMRIGHT",tip.owner,"TOPRIGHT",0,6)
+    else tip:SetPoint("TOPRIGHT",tip.owner,"BOTTOMRIGHT",0,-6) end
+    place(tip.border,tip,0,0,width,height)
+    place(tip.rule,tip,0,0,width,2)
+    ui.fit(tip.title,14,(plan and "Cost schedule" or "To add").."  ·  "..p.name)
+    local footer = "Apply checks prices again."
+    if plan then
+        footer = (p.auto and "Auto on" or "Manual").."   ·   Start  "..money(self.once).."   ·   Run 1  "..money(self.each)
+    end
+    place(tip.footer,tip,13,height-30,374,24)
+    ui.fit(tip.footer,12,footer)
+    local s = self.session
+    local active = s and s.state~="stopped"
+    local run,minute = active and #s.runs or 0,active and E.Minute(s) or nil
+    for i,line in ipairs(lines) do
+        local row = tip.rows[i]
+        if not row then
+            row = box(tip,0,0,400,20)
+            row.name = label(row,13,0,208,20,12,"")
+            row.detail = label(row,225,0,162,20,12,"",mint,"RIGHT")
+            tip.rows[i]=row
+        end
+        place(row,tip,i>rows and 400 or 0,32+((i-1)%rows)*20,400,20)
+        local name,detail = line.name,line.cost
+        if plan then
+            local info = self.c:Metadata(line.item)
+            name = line.qty.."× "..(info and info.name or "Item "..line.item)
+            detail = repeats(line,run,minute)
+        end
+        place(row.name,row,13,0,plan and 186 or 276,20)
+        place(row.detail,row,plan and 205 or 295,0,plan and 182 or 92,20)
+        ui.fit(row.name,12,name)
+        ui.fit(row.detail,12,detail)
+        row:Show()
+    end
+    for i=#lines+1,#tip.rows do tip.rows[i]:Hide() end
+    tip:Show()
+end
+
 function View:PreviewCharges()
     local p,preview = self.preset,self.preview
     self.previewMinute = self.session and E.Minute(self.session)
-    self.pendingItems,preview.lines = {},{}
+    self.pendingItems = {}
     local amount,reason,entries,missing
     if not p then reason = "Create a preset in the library."
     elseif #p.items==0 then reason = "This preset has no items."
@@ -596,6 +732,11 @@ function View:PreviewCharges()
         amount,reason,entries,missing = E.Plan(self.c,self.session,p,self.run)
     end
     if missing then self.pendingItems[missing]=true end
+    -- Keep missing prices retryable, including providers without item events.
+    enable(self.apply,amount and amount>0 or missing)
+    if amount==0 then reason=nothingDue(self.run) end
+    if self.page=="Presets" then return reason end
+    preview.lines = {}
     local names = {}
     for i,e in ipairs(entries or {}) do
         local info = self.c:Metadata(e.item)
@@ -609,6 +750,7 @@ function View:PreviewCharges()
     ui.fit(preview.total,13,amount and money(amount) or "—")
     preview.amount = amount
     self:Totals()
+    self:Breakdown()
 end
 
 function View:Totals()
@@ -700,8 +842,12 @@ function View:Refresh(message)
             elseif r.perRun then each=each+unit*r.qty
             else once=once+unit*r.qty end
         end
-        ui.fit(self.estimate,13,reason or (intervals and "Session start  "..money(once).."     Run 1  "..money(each)
+        self.once,self.each = once,each
+        self.recurring:SetShown(intervals and not reason)
+        ui.fit(self.estimate,13,reason or (intervals and "Initial cost  "..money(once+each).."  ·  Recurring costs  ›"
             or "Session  "..money(once).."     Each run  "..money(each)))
+        reason = self:PreviewCharges()
+        self:Breakdown()
     else
         ui.fit(self.choose.caption,13,p and p.name or "Create a preset first")
         enable(self.choose,p~=nil)
@@ -715,14 +861,14 @@ function View:Refresh(message)
     local target = self.run
     local caption = target and "Apply · Run "..target or "Apply · Session"
     self.apply.caption:SetText(caption)
-    enable(self.apply,self.running and p and #p.items>0)
     local help = ledger and "Hover over To add for details. Apply checks prices again."
+        or self.recurring:IsShown() and "Hover over Recurring costs to see the schedule."
         or "Choose a frequency and a unit cost for each item."
     if not self.running then
         help = ledger and "Start or resume a session to record expenses."
             or "Edit frequency and unit cost here. Start or resume to apply."
     elseif not target then help="Session only. Per-run supplies need a selected run." end
-    ui.fit(self.feedback,12,message or help)
+    ui.fit(self.feedback,12,message or self.running and reason or help)
 end
 
 local function library(v,f)
@@ -782,6 +928,7 @@ local function library(v,f)
     v.item:SetScript("OnEnterPressed",function() v:Add() end)
     v.add = button(add,244,1,88,"+ Add item",function() v:Add() end)
     v.estimate = label(add,337,1,260,30,13,"",mint,"RIGHT")
+    v.recurring = box(add,337,1,260,30)
 end
 
 local function ledger(v,f)
@@ -826,16 +973,6 @@ local function ledger(v,f)
     label(preview,11,0,59,40,12,"TO ADD",mint,nil,true)
     preview.items = label(preview,73,0,408,40,12,"")
     preview.total = label(preview,485,0,103,40,13,"",mint,"RIGHT",true)
-    preview:EnableMouse(true)
-    preview:SetScript("OnEnter",function(b)
-        if #b.lines==0 then return end
-        GameTooltip:SetOwner(b,"ANCHOR_LEFT")
-        GameTooltip:SetText("To add  ·  "..v.preset.name)
-        for _,line in ipairs(b.lines) do GameTooltip:AddDoubleLine(line.name,line.cost) end
-        GameTooltip:Show()
-    end)
-    preview:SetScript("OnLeave",ui.closeItem)
-    preview:SetScript("OnHide",ui.closeItem)
 end
 
 function addon.NewExpenseView(settings,f)
@@ -859,6 +996,7 @@ function addon.NewExpenseView(settings,f)
     v.details = box(work,208,0,602,438)
     library(v,work)
     ledger(v,work)
+    breakdown(v)
     buildRows(v,v.details)
     ui.rect(v.details,0,388,600,1,ui.line)
     v.feedback=label(v.details,0,396,444,34,12,"",muted)
@@ -879,6 +1017,8 @@ function addon.NewExpenseView(settings,f)
             if v.page=="Options" then v.settings:Refresh() else v:Refresh() end
         elseif v.page=="Ledger" then
             if s and v.previewMinute~=E.Minute(s) then v:PreviewCharges() else v:Totals() end
+        elseif v.page=="Presets" and v.preset and s and v.previewMinute~=E.Minute(s) then
+            v:Refresh()
         end
     end)
     return v

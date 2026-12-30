@@ -86,7 +86,7 @@ Open **Settings** from the dashboard or type `/lf settings`. Changes apply immed
 | **Every X runs** | Starting at Run 1. For example, every 3 runs charges on runs 1, 4, 7 and so on. Restarting an empty timer doesn't advance the count. |
 | **Every X minutes** | At session start and every X active minutes afterward. A 30-minute supply appears in the session ledger at 0, 30, 60 minutes and so on. Paused and offline time are excluded. |
 
-Use whole numbers from 1 to 999. Timed supplies follow the session clock across runs. Each charge keeps its original price. Older builds cannot edit presets containing custom intervals, so back up saved variables before downgrading.
+Use whole numbers from 1 to 999. Check the first four charges as you type. For interval presets, **Initial cost** combines session start and Run 1. Hover over **Recurring costs** for the split and the schedule for each item. Timed supplies follow the session clock across runs. Each charge keeps its original price. Older builds cannot edit presets containing custom intervals, so back up saved variables before downgrading.
 
 Search farms by name or location. Long farm, preset and run lists support search, the mouse wheel and a draggable scrollbar. **Unassigned** and **Session only** stay at the top of their lists.
 
