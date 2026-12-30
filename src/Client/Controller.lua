@@ -647,8 +647,7 @@ function addon.Connect()
         elseif mode == "setup" then
             c:Action("settings")
         elseif mode == "toggle" then
-            c.panel.frame:SetShown(not c.panel.frame:IsShown())
-            c.panel.layout.hidden = not c.panel.frame:IsShown()
+            c.panel:ToggleVisibility()
         elseif mode == "compact" or mode == "panel" or mode == "bar" then
             c.panel.layout.hidden = nil
             c.panel:SetLayout(mode)

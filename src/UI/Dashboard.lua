@@ -514,11 +514,14 @@ function addon.NewDashboard(c)
     end),"settings")
     ui.rect(f,10,488,118,1,line,"BORDER")
     label(f,12,498,112,22,11,"TRACKER",muted)
-    d.showTracker = ui.withIcon(ui.action(ui.button(f,10,527,118,34,"Show tracker",function()
-        c.panel.layout.hidden = nil
-        c.panel.frame:Show()
-        f:Hide()
+    d.showTracker = ui.withIcon(ui.action(ui.button(f,10,527,118,34,"",function()
+        c.panel:ToggleVisibility()
+        if d.inSettings and d.preferences.tab == "Appearance" then d.preferences:Refresh() end
     end),"primary"),"tracker",mint)
+    c.panel.onVisibilityChanged = function(shown)
+        ui.fit(d.showTracker.caption,13,shown and "Hide tracker" or "Show tracker")
+    end
+    c.panel.onVisibilityChanged(c.panel.frame:IsShown())
     d.unlock = ui.withIcon(ui.action(ui.button(f,10,569,118,34,"Unlock",function()
         f:Hide()
         addon.Unlock(c.panel)
