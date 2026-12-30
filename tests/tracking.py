@@ -201,6 +201,297 @@ class Tracking(ClientFixture, unittest.TestCase):
         if wait:
             self.assertEqual(self.p.fields.nextEntry.text, wait)
 
+
+    PARTY = """
+        function IsInGroup() return true end
+        function UnitIsConnected(unit) return unit == "player" end
+        function UnitName(unit)
+            if unit=="player" then return leader and "Alt" or "Main" end
+            if unit=="party1" then return leader and "Main" or "Alt" end
+        end
+        function UnitIsGroupLeader(unit)
+            if unit=="player" then return leader end
+            return unit=="party1" and not leader
+        end
+    """
+
+    CHANNEL = """
+        sent, timers = {}, {}
+        C_Timer = {After=function(delay, callback) timers[delay]=callback end}
+        C_ChatInfo = {
+            RegisterAddonMessagePrefix=function() return 0 end,
+            SendAddonMessage=function(...) table.insert(sent,{...}) return 0 end,
+        }
+    """
+
+    def reset_from_alt(self):
+        alt = ClientFixture()
+        alt.login(offline=630, before_login=self.PARTY+self.CHANNEL+" leader=true")
+        alt.enter(None)
+        alt.api.emit("CHAT_MSG_SYSTEM", "Maraudon has been reset.")
+        self.assertEqual(len(alt.g.sent), 0)
+        return alt
+
+    def test_two_accounts_use_only_one_targeted_confirmation(self):
+        saved = self.logout_inside()
+        alt = self.reset_from_alt()
+        s = self.return_inside(saved, channel=True)
+        self.assertIsNone(self.ctrl.returnPrompt)
+        self.assertEqual(len(self.g.sent), 1)
+        query = self.g.sent[1]
+        self.assertEqual((query[1],query[3],query[4]), ("LootFlowReset1","WHISPER","Alt"))
+        self.assertRegex(query[2], r"^Q:[0-9]+$")
+        for sender in ("Stranger","Main","Main"):
+            alt.api.emit("CHAT_MSG_ADDON",query[1],query[2],"WHISPER",sender)
+        self.assertEqual(len(alt.g.sent), 1)
+        reply = alt.g.sent[1]
+        self.assertEqual(reply[2], "R:"+query[2][2:]+":1800000630:Maraudon")
+        self.assertEqual((reply[3],reply[4]), ("WHISPER","Main"))
+        self.api.advance(1)
+        for _ in range(2):
+            self.api.emit("CHAT_MSG_ADDON",reply[1],reply[2],reply[3],"Alt")
+        self.g.timers[1]()
+        self.g.timers[2.5]()
+        self.assertIsNone(self.ctrl.returnPrompt)
+        self.assertEqual(len(self.g.sent), 1)
+        self.assertEqual(len(s.runs), 2)
+        self.assertEqual(self.p.fields.runTime.text, "00:01")
+        self.check_slots(3,28)
+
+    FOREVER_PARTY = PARTY + """
+        local role = UnitName
+        function UnitName(unit)
+            local surname = role(unit)
+            if surname then return "River", surname end
+        end
+    """
+
+    def test_reset_whispers_distinguish_characters_with_the_same_first_name(self):
+        self.PARTY = self.FOREVER_PARTY
+        saved = self.logout_inside()
+        alt = self.reset_from_alt()
+        s = self.return_inside(saved, channel=True)
+        query = self.g.sent[1]
+        self.assertEqual(query[4], "River Alt")
+        for sender in ("River", "River Other", "River-Other", "River Alt"):
+            alt.api.emit("CHAT_MSG_ADDON", query[1], query[2], query[3], sender)
+        self.assertEqual(len(alt.g.sent), 0)
+        alt.api.emit("CHAT_MSG_ADDON", query[1], query[2], query[3], "River Main")
+        reply = alt.g.sent[1]
+        self.assertEqual(reply[4], "River Main")
+        for sender in ("River", "River Other", "River Alt-Other", "River Main"):
+            self.api.emit("CHAT_MSG_ADDON", reply[1], reply[2], reply[3], sender)
+        self.assertEqual(len(s.runs), 1)
+        for _ in range(2):
+            self.api.emit("CHAT_MSG_ADDON", reply[1], reply[2], reply[3], "River Alt")
+        self.g.timers[2.5]()
+        self.assertIsNone(self.ctrl.returnPrompt)
+        self.assertEqual(len(s.runs), 2)
+        self.check_slots(3,28)
+
+    def test_same_account_handoff_requires_the_complete_name(self):
+        self.PARTY = self.FOREVER_PARTY
+        saved = self.logout_inside()
+        receipt = saved[3]["dungeonReturn"]
+        self.assertEqual(receipt["owner"], "River Main")
+        receipt.update(owner="River Other", reset=True)
+        s = self.return_inside(saved)
+        self.assertTrue(self.ctrl.returnPrompt.shown)
+        self.assertEqual(len(s.runs), 1)
+        self.check_slots(4,29)
+        self.assertEqual(self.g.LootFlowHistoryDB.dungeonReturn.owner, "River Other")
+        receipt["owner"] = "River Main"
+        s = self.return_inside(saved)
+        self.assertEqual(len(s.runs), 2)
+        self.check_slots(3,28)
+
+    def test_complete_name_helper_and_restricted_surname(self):
+        self.PARTY += """
+            function GetUnitName(unit)
+                local name = UnitName(unit)
+                if name then return "River "..name end
+            end
+        """
+        saved = self.logout_inside()
+        self.return_inside(saved, channel=True)
+        self.assertEqual(self.g.sent[1][4], "River Alt")
+        self.PARTY = self.FOREVER_PARTY + """
+            function issecretvalue(value) return value == "Alt" end
+        """
+        self.return_inside(saved, channel=True)
+        self.g.timers[1]()
+        self.assertEqual(len(self.g.sent), 0)
+        self.g.timers[2.5]()
+        self.assertTrue(self.ctrl.returnPrompt.shown)
+
+    def test_untrusted_or_stale_replies_fall_back_to_manual(self):
+        s = self.return_inside(self.logout_inside(),channel=True)
+        query = self.g.sent[1]
+        valid = "R:"+query[2][2:]+":1800000630:Maraudon"
+        for msg,channel,sender in [
+                (valid,"WHISPER","Stranger"), (valid,"PARTY","Alt"),
+                (valid.replace("0630","0599"),"WHISPER","Alt"),
+                (valid.replace("0630","0661"),"WHISPER","Alt"),
+                (valid+"!", "WHISPER","Alt"), ("opaque","WHISPER","Alt"),
+                ("R:0:1800000630:Maraudon","WHISPER","Alt")]:
+            self.api.emit("CHAT_MSG_ADDON",query[1],msg,channel,sender)
+        self.assertEqual(len(s.runs), 1)
+        self.check_slots(4,29)
+        self.g.timers[2.5]()
+        click(self.ctrl.returnPrompt.later)
+        self.api.emit("CHAT_MSG_ADDON",query[1],valid,"WHISPER","Alt")
+        self.assertEqual(len(s.runs), 1)
+        self.check_slots(4,29)
+
+    def test_roster_delay_and_no_request_on_reload(self):
+        snap = self.logout_inside()
+        self.return_inside(snap,channel=True,reload=True)
+        self.assertEqual(len(self.g.sent),0)
+        self.return_inside(snap,channel=True,delay=True)
+        self.assertEqual(len(self.g.sent),0)
+        self.g.ready = True
+        self.g.timers[1]()
+        self.assertEqual(len(self.g.sent),1)
+        self.g.timers[2.5]()
+        self.assertTrue(self.ctrl.returnPrompt.shown)
+        click(self.ctrl.returnPrompt.start)
+        self.check_slots(3,28)
+
+    def logout_inside(self, paused=False):
+        self.login(before_login=self.PARTY)
+        self.enter("Maraudon")
+        click(self.p.play)
+        self.api.advance(600)
+        self.loot(1)
+        if paused:
+            click(self.p.play)
+        self.api.emit("PLAYER_LOGOUT")
+        return tuple(plain_data(db) for db in (self.g.LootFlowSessionDB, self.g.LootFlowEntriesDB,
+                                               self.g.LootFlowItemLinksDB, self.g.LootFlowHistoryDB))
+
+    def return_inside(self, snapshot, reload=False, zone="Maraudon", offline=660, channel=False, delay=False, **kwargs):
+        saved, entries, links, history = snapshot
+        setup = self.PARTY + (self.CHANNEL if channel else "")
+        if delay:
+            setup += 'function UnitIsGroupLeader(unit) return ready and unit=="party1" end'
+        self.login(saved, entries=entries, history=history, before_login=setup,
+                   offline=offline, restricted=True, **kwargs)
+        self.g.LootFlowItemLinksDB = self.c.lua.table_from(links, recursive=True)
+        self.g.dungeon = zone
+        self.api.emit("PLAYER_ENTERING_WORLD", not reload, reload)
+        self.api.emit("ZONE_CHANGED_NEW_AREA")
+        return self.ctrl.session
+
+    def test_party_leader_reset_on_another_character(self):
+        saved, entries, links, history = self.logout_inside()
+        self.login(history=history, offline=630, before_login=self.PARTY+" leader=true")
+        self.enter(None)
+        self.api.emit("CHAT_MSG_SYSTEM", "Reset failed.")
+        self.api.emit("CHAT_MSG_SYSTEM", "Sunken Temple has been reset.")
+        self.assertIsNone(self.g.LootFlowHistoryDB.dungeonReturn.reset)
+        for _ in range(2):
+            self.api.emit("CHAT_MSG_SYSTEM", "Maraudon has been reset.")
+        self.check_slots(5, 30)
+        self.assertTrue(self.g.LootFlowHistoryDB.dungeonReturn.reset)
+        s = self.return_inside((saved,entries,links,plain_data(self.g.LootFlowHistoryDB)))
+        self.assertIsNone(self.ctrl.returnPrompt)
+        self.assertIsNone(self.g.LootFlowHistoryDB.dungeonReturn)
+        self.assertEqual(len(s.runs), 2)
+        self.assertEqual(self.p.fields.runTime.text, "00:00")
+        self.assertEqual(self.p.fields.time.text, "10:00")
+        self.assertEqual(s.runs[1].vendor, 2500)
+        self.assertEqual(s.current.vendor, 0)
+        self.enter("Maraudon")
+        self.check_slots(3, 28, "49:00")
+        self.assertEqual(len(self.api.actions), 0)
+
+    def test_manual_confirmation_after_login_preserves_early_loot_and_time(self):
+        s = self.return_inside(self.logout_inside())
+        self.check_slots(4, 29)
+        self.assertTrue(self.ctrl.returnPrompt.shown)
+        self.api.advance(7)
+        self.loot(2, "x3")
+        self.api.emit("UNIT_DIED", "opaque")
+        self.api.emit("CHAT_MSG_MONEY", "You loot 2 Gold")
+        click(self.ctrl.returnPrompt.start)
+        for _ in range(2):
+            self.enter("Maraudon")
+        self.assertFalse(self.ctrl.returnPrompt.shown)
+        click(self.ctrl.returnPrompt.start)
+        self.check_slots(3, 28, "48:53")
+        self.assertEqual(self.g.LootFlowEntriesDB.entries[2].at, 1800000660)
+        self.assertEqual(len(s.runs), 2)
+        self.assertEqual((s.runs[1].vendor,s.current.vendor,s.total.vendor),(2500,7500,10000))
+        self.assertEqual((s.runs[1].kills,s.current.kills,s.total.kills),(0,1,1))
+        self.assertEqual((s.runs[1].coins,s.current.coins,s.total.coins),(0,20000,20000))
+        self.assertEqual(self.p.fields.runTime.text, "00:07")
+        self.assertEqual(self.p.fields.time.text, "10:07")
+        self.api.emit("PLAYER_LOGOUT")
+        db = self.g.LootFlowSessionDB
+        self.assertEqual((db.runs[1].elapsed,db.runs[2].elapsed,db.batches[2].run),(600,7,2))
+        self.assertIsNotNone(self.c.addon.ReadSession(db))
+
+    def test_ambiguous_return_choice_once_and_while_paused(self):
+        s = self.return_inside(self.logout_inside(paused=True))
+        self.check_slots(4, 29)
+        self.api.advance(10)
+        click(self.ctrl.returnPrompt.start)
+        click(self.ctrl.returnPrompt.start)
+        self.assertEqual(s.state, "paused")
+        self.assertEqual(len(s.runs), 2)
+        self.check_slots(3, 28)
+        self.assertEqual(self.p.fields.runTime.text, "00:00")
+        click(self.p.play)
+        self.api.advance(5)
+        self.p.Refresh(self.p)
+        self.assertEqual(self.p.fields.runTime.text, "00:05")
+        self.assertEqual(self.p.fields.time.text, "10:05")
+        self.reset()
+        self.enter("Maraudon")
+        self.assertEqual(len(s.runs), 3)
+        self.check_slots(2, 27)
+
+    def test_party_reload_reconnect_and_decline_are_not_resets(self):
+        snapshot = self.logout_inside()
+        s = self.return_inside(snapshot, reload=True)
+        self.assertIsNone(self.ctrl.returnPrompt)
+        self.check_slots(4, 29)
+        s = self.return_inside(snapshot)
+        click(self.ctrl.returnPrompt.later)
+        self.assertFalse(self.ctrl.returnPrompt.shown)
+        self.assertEqual(len(s.runs), 1)
+        self.check_slots(4, 29)
+        self.return_inside(snapshot, zone="Sunken Temple")
+        self.assertIsNone(self.ctrl.returnPrompt)
+        self.check_slots(4, 28)
+
+    def test_stale_return_and_expired_entry(self):
+        snapshot = self.logout_inside()
+        self.return_inside(snapshot)
+        self.enter(None)
+        self.assertFalse(self.ctrl.returnPrompt.shown)
+        click(self.ctrl.returnPrompt.start)
+        self.assertEqual(len(self.ctrl.session.runs), 1)
+        self.check_slots(4, 29)
+        self.return_inside(snapshot, offline=86500)
+        click(self.ctrl.returnPrompt.start)
+        self.check_slots(4, 29)
+        self.assertEqual(len(self.ctrl.session.runs), 2)
+
+    def test_unknown_handoff_preserved_and_delayed_loot_reprices_new_run(self):
+        snapshot = self.logout_inside()
+        unknown = {"future": True}
+        snapshot[3]["dungeonReturn"] = unknown
+        s = self.return_inside(snapshot, price=None)
+        self.loot(9)
+        click(self.ctrl.returnPrompt.start)
+        self.assertEqual((s.runs[1].pending,s.current.pending),(0,1))
+        self.g.price = 4100
+        self.api.emit("GET_ITEM_INFO_RECEIVED",8170,True)
+        self.assertEqual((s.runs[1].vendor,s.current.vendor,s.total.vendor),(2500,4100,6600))
+        self.api.emit("PLAYER_LOGOUT")
+        self.assertEqual(plain_data(self.g.LootFlowHistoryDB.dungeonReturn), unknown)
+
     def test_idle_reentry_failure_and_confirmed_reset(self):
         self.check_slots(5, 30, "—")
         self.enter()

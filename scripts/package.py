@@ -15,7 +15,7 @@ FILES = (
     "Storage/Session.lua", "Storage/History.lua", "Core/Overview.lua", "Core/Inspection.lua", "Core/Farms.lua", "Core/Loot.lua", "UI/Dashboard.lua", "UI/Sessions.lua", "UI/Farms.lua", "UI/Loot.lua", "UI/Settings.lua",
     "Pricing/Providers.lua", "Pricing/Rules.lua", "UI/PriceEditor.lua", "UI/CategoryBrowser.lua",
     "UI/Values.lua", "UI/Bar.lua", "UI/Unlock.lua", "UI/Minimap.lua",
-    "Core/Lockouts.lua", "Client/Kills.lua",
+    "Core/Lockouts.lua", "Client/Kills.lua", "Client/Resets.lua",
     "Core/Expenses.lua", "UI/Expenses.lua",
     "Media/Brilliant.tga", "Media/Dashboard.tga", "Media/Graphite.tga", "Media/OFL.txt",
     "Media/BarlowSemiCondensed-Medium.ttf", "Media/BarlowSemiCondensed-SemiBold.ttf",

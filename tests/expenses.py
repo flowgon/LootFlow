@@ -377,6 +377,25 @@ class Expenses(ClientFixture, unittest.TestCase):
         self.assertEqual(record.costs, 50000)
         self.assertEqual(sum(r.amount for r in record.expenses.values()), 50000)
 
+    def test_party_reset_bills_each_run_once_on_login(self):
+        self.preset()
+        click(self.p.play)
+        self.loot(1)
+        self.api.advance(600)
+        self.api.emit("PLAYER_LOGOUT")
+        self.login(plain_data(self.g.LootFlowSessionDB), expenses=plain_data(self.g.LootFlowExpenseDB),
+                   entries=plain_data(self.g.LootFlowEntriesDB), offline=660,
+                   before_login="function IsInGroup() return true end")
+        self.enter()
+        s = self.ctrl.session
+        self.assertEqual(s.total.costs, 57500)
+        click(self.ctrl.returnPrompt.start)
+        self.enter()
+        click(self.ctrl.returnPrompt.start)
+        self.assertEqual((s.total.costs, s.current.costs), (95000, 37500))
+        self.assertEqual(len(s.runs), 2)
+        self.assertEqual(len(self.g.LootFlowEntriesDB.entries), 2)
+
     def test_automatic_boundaries_reload_and_empty_restart(self):
         self.preset()
         click(self.p.play)

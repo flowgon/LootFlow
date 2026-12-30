@@ -69,6 +69,30 @@ function Session:Location(instance)
     if self.state == "running" then run.clock:Resume() end
 end
 
+-- Confirmation can arrive a few seconds after login. Transfer only the
+-- active time and observations since recovery. Session totals stay intact.
+function Session:SplitReturn(key, checkpoint)
+    local old = self.current
+    self:Location(key)
+    local run = self.current
+    local elapsed = math.max(0, old.clock:Elapsed() - checkpoint.elapsed)
+    old.clock = addon.NewClock(self.now, checkpoint.elapsed)
+    run.clock = addon.NewClock(self.now, elapsed)
+    if self.state == "running" then run.clock:Resume() end
+    run.coins, run.kills = old.coins - checkpoint.coins, old.kills - checkpoint.kills
+    old.coins, old.kills = checkpoint.coins, checkpoint.kills
+    for i = checkpoint.batches + 1, #self.batches do
+        local b = self.batches[i]
+        if b.run == old then
+            addon.ApplyBatch(old, b, -1)
+            if old.items[b.item].quantity == 0 then old.items[b.item] = nil end
+            b.run = run
+            addon.ApplyBatch(run, b, 1)
+            run.items[b.item].link = b.link
+        end
+    end
+end
+
 function Session:Pause()
     if self.state ~= "running" then return end
     self.state = "paused"
