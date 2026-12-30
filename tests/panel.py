@@ -354,23 +354,28 @@ class Panel(unittest.TestCase):
         self.assertEqual(plain(b.cells.session.value), "Session  36:55")
         self.assertEqual(plain(b.cells.entries.value), "H 1/5   D 23/30")
         self.assertFalse(b.cells.kills.shown)
-        tip = self.c.lua.globals().GameTooltip
         b.cells.entries.Fire(b.cells.entries, "OnEnter")
         b.cells.entries.Fire(b.cells.entries, "OnUpdate", 1)
-        self.assertFalse(tip.visible)
+        tip = self.c.addon.Graphite.tooltip
+        self.assertEqual(tip.title.text, "Hourly lockouts")
+        self.assertEqual(tip.rows[1].left.text, "Entry history unavailable")
+        b.cells.entries.Fire(b.cells.entries, "OnLeave")
+        self.assertFalse(tip.shown)
         total = b.cells.total
         total.Fire(total, "OnEnter")
         total.Fire(total, "OnUpdate", .4)
-        self.assertFalse(tip.visible)
+        self.assertFalse(tip.shown)
         total.Fire(total, "OnLeave")
         total.Fire(total, "OnUpdate", 1)
-        self.assertFalse(tip.visible)
+        self.assertFalse(tip.shown)
         total.Fire(total, "OnEnter")
         total.Fire(total, "OnUpdate", .7)
-        self.assertTrue(tip.visible)
-        self.assertEqual((tip.title, tip.anchor), ("Click for session details", "BOTTOM"))
+        self.assertTrue(tip.shown)
+        self.assertEqual(tip.title.text, "Session earnings")
+        self.assertEqual(tip.rows[8].left.text, "Click for session details")
+        self.assertLess(tip.y+tip.h, 1080-(540+b.frame.h/2)*b.frame.scale)
         total.Fire(total, "OnLeave")
-        self.assertFalse(tip.visible)
+        self.assertFalse(tip.shown)
         click(b.cells.loot)
         view = b.loot
         self.assertTrue(view.box.shown)
@@ -381,10 +386,44 @@ class Panel(unittest.TestCase):
         self.assertEqual(view.offset, 1)
         row = view.rows[1]
         row.Fire(row, "OnEnter")
-        self.assertEqual(tip.link, f"item:{row.item}")
+        self.assertEqual(self.c.lua.globals().GameTooltip.link, f"item:{row.item}")
         click(row)
         self.assertEqual(self.events[1], row.item)
         self.assertFalse(view.box.shown)
+
+    def test_scaled_card_docks_outside_and_preserves_input(self):
+        p, ui, g = self.p, self.c.addon.Graphite, self.c.lua.globals()
+        g.UIParent.scale = .72
+        f = p.frame
+        f.scale = 1.2
+        for x,y in [(200, 300), (1400, 620)]:
+            f.center, f.centerY = x,y
+            p.summary.center, p.summary.centerY = x-50,y+150
+            p.summary.Fire(p.summary,"OnEnter")
+            tip = ui.tooltip
+            self.assertTrue(tip.shown and tip.clamped and not tip.mouse)
+            self.assertEqual((tip.strata,tip.title.text,tip.meta.text),("TOOLTIP","Session earnings","4 runs"))
+            self.assertEqual(tip.title.fontPath,p.fields.rate.fontPath)
+            self.assertGreaterEqual(tip.y,0)
+            self.assertLessEqual(tip.y+tip.h,1080)
+            if x==200:
+                self.assertGreater(tip.x,(x+f.w/2)*f.scale)
+            else:
+                self.assertLess(tip.x+tip.w,(x-f.w/2)*f.scale)
+            self.assertFalse(g.GameTooltip.visible)
+            p.summary.Fire(p.summary,"OnDragStart")
+            self.assertTrue(f.moving and not tip.shown)
+            p.summary.Fire(p.summary,"OnDragStop")
+            self.assertFalse(f.moving)
+        p.entries.Fire(p.entries,"OnEnter")
+        p.layoutButton.Fire(p.layoutButton,"OnEnter")
+        p.entries.Fire(p.entries,"OnLeave")
+        self.assertTrue(tip.shown)
+        self.assertEqual(tip.title.text,"Switch tracker layout")
+        p.rows[1].Fire(p.rows[1],"OnEnter")
+        self.assertTrue(g.GameTooltip.visible and not tip.shown)
+        p.layoutButton.Fire(p.layoutButton,"OnLeave")
+        self.assertTrue(g.GameTooltip.visible)
 
     def test_bar_configuration_and_sizing(self):
         p = self.p

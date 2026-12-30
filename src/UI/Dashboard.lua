@@ -37,16 +37,10 @@ end
 local function tooltip(b)
     b:SetScript("OnEnter", function()
         if not b.tip then return end
-        GameTooltip:SetOwner(b,"ANCHOR_RIGHT")
-        GameTooltip:SetText(b.tip)
-        if b.note then GameTooltip:AddLine(b.note) end
-        GameTooltip:Show()
+        ui.hint(b,b,b.tip,b.note)
     end)
-    local function dismiss()
-        if GameTooltip:IsOwned(b) then GameTooltip:Hide() end
-    end
-    b:SetScript("OnLeave", dismiss)
-    b:SetScript("OnHide", dismiss)
+    b:SetScript("OnLeave", ui.hideTip)
+    b:SetScript("OnHide", ui.hideTip)
 end
 
 ui.dashboard = {label=label,card=card,tab=tab,wheel=wheel,money=money,tooltip=tooltip}

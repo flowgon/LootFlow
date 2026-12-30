@@ -640,10 +640,22 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.assertEqual((len(s.runs), len(self.g.LootFlowEntriesDB.entries)), (5, 5))
         self.assertIsNone(s.current)
         self.check_slots(0, 25, "06:20")
+        self.p.entries.Fire(self.p.entries,"OnEnter")
+        tip = self.c.addon.Graphite.tooltip
+        self.assertEqual(tip.meta.text,"0 remaining")
+        self.assertEqual(tip.rows[2].left.text,"Maraudon  ·  Next")
+        self.assertTrue(tip.rows[2].fill.shown)
+        self.assertEqual(tip.rows[2].right.text,"06:20")
+        self.assertEqual(tip.rows[7].right.text,"5 of 5 used")
         self.api.advance(379)
         self.check_slots(0, 25, "00:01")
+        tip.Fire(tip,"OnUpdate",379)
+        self.assertEqual(tip.rows[2].right.text,"00:01")
         self.api.advance(1)
         self.check_slots(1, 25, "10:20")
+        tip.Fire(tip,"OnUpdate",1)
+        self.assertEqual((tip.meta.text,tip.rows[2].right.text),("1 remaining","10:20"))
+        self.assertFalse(tip.rows[7].shown)
 
     def test_latest_exit_reorders_dungeons_and_survives_idle_logout(self):
         self.enter("Maraudon")
@@ -654,6 +666,10 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.api.advance(600)
         self.enter(None)
         self.check_slots(3, 28, "50:00")
+        self.p.entries.Fire(self.p.entries,"OnEnter")
+        tip = self.c.addon.Graphite.tooltip
+        self.assertEqual((tip.rows[2].left.text,tip.rows[3].left.text),("Sunken Temple  ·  Next","Maraudon"))
+        self.assertEqual(tip.rows[2].right.text,self.p.fields.nextEntry.text)
         self.api.emit("PLAYER_LOGOUT")
         links = plain_data(self.g.LootFlowItemLinksDB)
         self.login(entries=plain_data(self.g.LootFlowEntriesDB), offline=3690)
@@ -704,6 +720,11 @@ class Tracking(ClientFixture, unittest.TestCase):
                 for i, age in enumerate(ages, 1)}
         self.login(entries={"version": 1, "entries": rows}, offline=86400)
         self.check_slots(0, 0, "30:00")
+        self.p.entries.Fire(self.p.entries,"OnEnter")
+        tip = self.c.addon.Graphite.tooltip
+        self.assertEqual(tip.rows[2].right.text,"20:00")
+        self.assertFalse(tip.rows[2].fill.shown)
+        self.assertEqual(tip.rows[7].right.text,"30:00")
         self.api.advance(1200)
         self.check_slots(1, 0, "10:00")
         self.api.advance(600)
@@ -777,12 +798,77 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.assertEqual(self.ctrl.session.state, "running")
         self.assertEqual(len(self.ctrl.session.runs), 1)
 
+    def test_lockout_card_opens_between_ticks_and_shares_tracker_sample(self):
+        self.enter("Maraudon")
+        self.enter(None)
+        p = self.p
+        self.api.advance(2839.75)
+        p.frame.Fire(p.frame, "OnUpdate", 2839.75)
+        p.entries.Fire(p.entries, "OnEnter")
+        tip = self.c.addon.Graphite.tooltip
+        self.assertEqual((p.fields.nextEntry.text, tip.rows[2].right.text), ("12:41", "12:41"))
+        self.api.advance(.25)
+        p.frame.Fire(p.frame, "OnUpdate", .25)
+        tip.Fire(tip, "OnUpdate", .25)
+        self.assertEqual((p.fields.nextEntry.text, tip.rows[2].right.text), ("12:40", "12:40"))
+        # A hover timer must never advance ahead of the visible tracker either.
+        self.api.advance(1)
+        tip.Fire(tip, "OnUpdate", 1)
+        self.assertEqual(tip.rows[2].right.text, p.fields.nextEntry.text)
+        p.frame.Fire(p.frame, "OnUpdate", 1)
+        self.assertEqual((p.fields.nextEntry.text, tip.rows[2].right.text), ("12:39", "12:39"))
+        p.entries.Fire(p.entries, "OnLeave")
+        self.api.advance(1)
+        p.entries.Fire(p.entries, "OnEnter")
+        self.assertEqual((p.fields.nextEntry.text, tip.rows[2].right.text), ("12:38", "12:38"))
+        self.api.advance(758)
+        p.frame.Fire(p.frame, "OnUpdate", 758)
+        self.assertEqual((p.fields.hourly.text, tip.meta.text), ("5 / 5", "5 remaining"))
+        self.assertEqual(tip.rows[2].right.text, p.fields.nextEntry.text)
+
+    def test_lockout_card_survives_pause_then_closes_on_layout_change(self):
+        self.enter()
+        click(self.p.play)
+        self.reset()
+        self.enter("Maraudon")
+        click(self.p.play)
+        self.p.entries.Fire(self.p.entries,"OnEnter")
+        tip = self.c.addon.Graphite.tooltip
+        self.api.advance(3600)
+        self.p.frame.Fire(self.p.frame,"OnUpdate",3600)
+        tip.Fire(tip,"OnUpdate",3600)
+        self.assertEqual((tip.meta.text,tip.rows[2].right.text),("4 remaining","1h from exit"))
+        self.p.SetLayout(self.p,"bar")
+        self.assertFalse(tip.shown)
+        b = self.p.bar
+        cell = b.cells.entries
+        cell.Fire(cell,"OnEnter")
+        cell.Fire(cell,"OnUpdate",.7)
+        self.assertTrue(tip.shown)
+        self.assertEqual(tip.rows[2].left.text,"Maraudon  ·  Inside")
+        b.EditOrder(b,True)
+        self.assertFalse(tip.shown)
+        cell.Fire(cell,"OnEnter")
+        cell.Fire(cell,"OnUpdate",1)
+        self.assertFalse(tip.shown)
+        self.enter(None)
+        self.api.advance(3600)
+        self.p.SetLayout(self.p,"panel")
+        self.p.entries.Fire(self.p.entries,"OnEnter")
+        self.assertEqual((tip.meta.text,tip.rows[1].left.text),("5 remaining","No active hourly lockouts"))
+        self.assertEqual((tip.rows[2].left.text,tip.rows[2].right.text),("Next daily slot","22:00:00"))
+        self.assertEqual(tip.rows[3].right.text,"0 of 5 used")
+        self.assertFalse(tip.rows[4].shown)
+
     def test_invalid_ledger_preserved(self):
         for data in [{"version": 2, "entries": {}},
                      {"version": 1, "entries": {1: {"name": "Bad", "at": -1}}}]:
             self.login(entries=data)
             self.enter()
             self.assertEqual(self.p.fields.daily.text, "—")
+            self.p.entries.Fire(self.p.entries,"OnEnter")
+            tip = self.c.addon.Graphite.tooltip
+            self.assertEqual(tip.rows[1].left.text,"Entry history unavailable")
             self.assertEqual(plain_data(self.g.LootFlowEntriesDB), data)
 
     def event(self, kind, target, source="Player-1", overkill=-1):

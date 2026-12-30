@@ -34,19 +34,20 @@ function Controller:ProfileLabel()
     end
 end
 
-function Controller:UpdateEntries()
+function Controller:UpdateEntries(visits)
     local options = self.options
     options.profile = self:ProfileLabel()
     options.hourly, options.daily, options.nextSeconds = nil, nil, nil
     options.afterExit = nil
     if not self.ledger then return end
-    local hourly, daily, wait = self.ledger:Remaining()
+    local hourly, daily, wait = self.ledger:Remaining(visits)
     if hourly then
         options.hourly = hourly .. " / 5"
         options.daily = daily .. " / 30"
         options.nextSeconds = wait
         options.afterExit = hourly<5 and not wait
     end
+    return hourly, daily, wait
 end
 
 function Controller:DismissPrompt()
@@ -686,7 +687,7 @@ function addon.Connect()
     else
         notice("Entry counters unavailable. Existing lockout data left untouched.")
     end
-    c.options.updateEntries = function() c:UpdateEntries() end
+    c.options.updateEntries = function(visits) return c:UpdateEntries(visits) end
     c.options.expenses, c.options.personal = c.pricing.expenses, c.pricing.personal
     if c.pricingLocked then notice("Unknown pricing settings. Using vendor defaults without saving changes.") end
     c.options.layout = loadLayout()
@@ -749,7 +750,7 @@ function addon.Connect()
     end
     SlashCmdList.LOOTFLOW = dispatch
     if addon.NewMinimapButton then
-        c.minimap = addon.NewMinimapButton(c.options.layout, dispatch)
+        c.minimap = addon.NewMinimapButton(c.options.layout, dispatch, c.panel)
     end
     return c
 end

@@ -417,6 +417,12 @@ class Overview(ClientFixture, unittest.TestCase):
         self.assertFalse(d.graph.cells[8].shown)
         click(d.graph.tabs.seconds)
         self.assertEqual(d.metric, "seconds")
+        cell = d.graph.cells[1]
+        cell.Fire(cell, "OnEnter")
+        tip = self.c.addon.Graphite.tooltip
+        self.assertEqual((tip.title.text,tip.rows[1].left.text),(cell.tip,"No sessions"))
+        cell.Fire(cell, "OnLeave")
+        self.assertFalse(tip.shown)
         click(d.graph.cells[1])
         self.assertTrue(d.recent.empty.shown)
         self.assertEqual(plain(d.earnings["values"][5]), "0c")

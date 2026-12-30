@@ -58,6 +58,8 @@ The tracker estimates **5 hourly** and **30 daily** entries across all dungeons 
 
 **Next entry** shows when a slot frees up, taking both limits into account. If only your current visit is active, it shows **1h from exit**. For a party reset while offline, LootFlow uses your logout time for the previous copy. Logging back into the same copy or reloading does not add another entry. Older visits without a recorded exit fall back to their entry time.
 
+Hover the entry counters, **Next entry** or the minimap button to see each active hourly slot and when it frees up. The earliest countdown appears first. Hover your gold per hour or total for a breakdown of earnings and costs. Item links still use WoW's own tooltips.
+
 Declining the session prompt, starting, stopping or clearing a session leaves both counters alone. Returning to the same dungeon within an hour of leaving uses another slot only after a confirmed reset. After that hour, the next entry counts again.
 
 ## Dashboard settings

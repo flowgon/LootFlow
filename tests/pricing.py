@@ -593,9 +593,6 @@ class Pricing(ClientFixture, unittest.TestCase):
 
     def test_sunken_temple_editor_expenses_and_tooltip(self):
         self.c.lua.execute("""
-            GameTooltip.entries = {}
-            function GameTooltip:SetText(text) self.title = text end
-            function GameTooltip:AddDoubleLine(k,v) self.entries[k] = v end
             C_Item.GetItemInfo = function(id)
                 return "Demonic Rune",nil,2,nil,nil,nil,nil,nil,nil,123,0,7
             end
@@ -629,7 +626,11 @@ class Pricing(ClientFixture, unittest.TestCase):
         self.assertEqual(plain(self.p.fields.rate), "◇ 226g 27s")
         self.assertEqual(s.current.costs, 0)
         self.p.summary.Fire(self.p.summary, "OnEnter")
-        self.assertIn("128", self.g.GameTooltip.entries["Financial / h"])
+        tip = self.c.addon.Graphite.tooltip
+        self.assertEqual((tip.rows[7].left.text, plain(tip.rows[7].right)), ("Financial / h","128g 75s"))
+        self.assertEqual(plain(tip.rows[8].right), plain(self.p.fields.rate))
+        self.assertTrue(tip.rows[8].fill.shown)
+        self.assertEqual(tip.rows[9].left.text,"Right-click for the expense ledger")
         click(e.include)
         self.assertEqual(plain(self.p.fields.rate), "128g 75s")
         click(e.deduct)
