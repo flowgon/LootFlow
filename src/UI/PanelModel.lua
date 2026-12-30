@@ -34,19 +34,20 @@ end
 addon.PanelMoney = money
 addon.PanelClock = clock
 
+function addon.PanelFigures(scope, options)
+    local t = addon.Totals(scope, options.expenses, options.personal)
+    local marked = options.personal and t.personal > 0
+    return {
+        time = clock(t.seconds), kills = options.unknownKills and missing or tostring(t.kills),
+        total = money(t.display, marked, t.pending > 0),
+        rate = money(t.displayRate, marked, t.pending > 0),
+    }
+end
+
 function addon.PanelSummary(session, options)
     local run = session and session.current
-    local function figures(scope)
-        local t = addon.Totals(scope, options.expenses, options.personal)
-        local marked = options.personal and t.personal > 0
-        return {
-            time = clock(t.seconds), kills = options.unknownKills and missing or tostring(t.kills),
-            total = money(t.display, marked, t.pending > 0),
-            rate = money(t.displayRate, marked, t.pending > 0),
-        }
-    end
-    local t = session and figures(session.total)
-    local r = run and figures(run)
+    local t = session and addon.PanelFigures(session.total, options)
+    local r = run and addon.PanelFigures(run, options)
     return {
         zone = options.profile or options.zone or "LootFlow",
         state = session and session.state or "idle",
@@ -60,8 +61,24 @@ function addon.PanelSummary(session, options)
     }
 end
 
-function addon.PanelLoot(view, session)
-    local run = session and session.current
+-- The open run (including a paused one) and zero-length splits are not
+-- useful pace comparisons. Between entries the times reflect play so far.
+function addon.PanelPace(session)
+    local sum, count, best, index = 0, 0
+    for i,run in ipairs(session.runs) do
+        if run ~= session.current or session.state == "stopped" then
+            local seconds = run.clock:Elapsed()
+            if seconds > 0 then
+                sum, count = sum + seconds, count + 1
+                if not best or seconds < best then best, index = seconds, i end
+            end
+        end
+    end
+    if best then return clock(math.floor(sum/count + .5)), index, clock(best) end
+end
+
+function addon.PanelLoot(view, session, selected, visible)
+    local run = selected or (session and session.current)
     local scope = session and (not view.whole and run or session.total)
     if scope ~= view.scope then
         view.offset, view.scope, view.revision, view.loot = 0, scope, nil, {}
@@ -76,7 +93,7 @@ function addon.PanelLoot(view, session)
             end
         end
     end
-    view.offset = math.max(0, math.min(view.offset, #view.loot - view.count))
+    view.offset = math.max(0, math.min(view.offset, #view.loot - (visible or view.count)))
     return run and not view.whole and "Run " .. run.index or "Session"
 end
 

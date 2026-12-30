@@ -16,6 +16,33 @@ def plain_data(value):
 
 
 class Recovery(ClientFixture, unittest.TestCase):
+    def test_browsing_does_not_change_checkpoint_or_entries(self):
+        self.start()
+        p = self.p
+        click(p.nextRun)
+        self.loot(13)
+        self.api.advance(20)
+        click(p.play)
+        before = self.save()
+        entries = plain_data(self.g.LootFlowEntriesDB)
+        click(p.runsTab)
+        click(p.runList.rows[2])
+        self.assertEqual(p.rows[1].count,3)
+        self.assertEqual(self.save(),before)
+        self.assertEqual(plain_data(self.g.LootFlowEntriesDB), entries)
+        s = self.restore(before,reload=True,entries=entries)
+        p = self.p
+        self.assertTrue(p.runTab.underline.shown)
+        self.assertEqual((s.current.index,p.rows[1].count),(2,1))
+        click(p.runsTab)
+        click(p.runList.rows[2])
+        self.assertEqual(p.detail.duration.text,"20:00")
+        click(p.stop)
+        click(p.runsTab)
+        self.assertEqual(p.runList.best.text,"Fastest  Run 2 · 00:20")
+        click(p.stop)
+        self.assertFalse(p.runList.shown or p.runsTab.shown or p.detail.shown)
+
     def test_empty_third_run_restarts_only_its_clock(self):
         s = self.start()
         p = self.p
@@ -25,7 +52,7 @@ class Recovery(ClientFixture, unittest.TestCase):
         self.api.emit("CHAT_MSG_SYSTEM", "Sunken Temple has been reset.")
         self.enter()
         self.api.advance(517)
-        click(p.switch)
+        click(p.sessionTab)
         self.assertEqual((p.fields.run.text, p.fields.runTime.text), ("RUN 3", "08:37"))
         self.assertIn("Restart", p.nextRun.hint)
         before = (p.fields.time.text, p.fields.rate.text, p.fields.total.text, p.rows[1].count)
@@ -86,7 +113,7 @@ class Recovery(ClientFixture, unittest.TestCase):
         s = self.start()
         p = self.p
         before = plain_data(self.g.LootFlowEntriesDB)
-        click(p.switch)
+        click(p.sessionTab)
         click(p.nextRun)
         self.assertEqual((s.current.index, s.current.coins, s.current.kills), (2, 0, 0))
         self.assertEqual((p.fields.runTime.text, p.fields.time.text), ("00:00", "20:00"))
@@ -453,9 +480,16 @@ class Recovery(ClientFixture, unittest.TestCase):
         self.start()
         s = self.restore(self.save(), "Maraudon", price=None)
         self.assertEqual(s.total.pending, 3)
+        p = self.p
+        click(p.runsTab)
+        click(p.runList.rows[2])
+        self.assertEqual(p.rows[1].price.text,"Pending")
+        self.assertIn("?",plain(p.detail.gold))
         self.g.price = 300
         self.api.emit("GET_ITEM_INFO_RECEIVED", 8170, True)
         self.api.emit("GET_ITEM_INFO_RECEIVED", 8170, True)
+        self.assertEqual(plain(p.rows[1].price),"9s 00c")
+        self.assertEqual(plain(p.detail.gold),"2g 09s")
         self.assertEqual(s.runs[1].vendor, 900)
         self.assertEqual(s.current.vendor, 0)
         self.assertEqual(s.total.pending, 0)

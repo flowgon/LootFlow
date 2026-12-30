@@ -24,6 +24,12 @@ Click **Start** to begin. Click the mint diamond on any tracker to open the dash
 
 **Dashboard → Settings → Tracking** offers an optional entry reminder and automatic dungeon start. Both start off. Auto-start takes priority over the reminder.
 
+## Check earlier runs while farming
+
+In **Panel**, click **Runs** above the loot list to compare times, kills and earnings for this session, newest first. Scroll to older runs. The average and fastest times exclude the active or paused run and zero-length runs.
+
+Click a row to see its loot and coins. Use the arrows to browse adjacent runs, **Runs** to return to the list or the current run number to jump back to live loot. **Session** shows everything collected, including drops between runs. The timers and totals above the tabs keep following your live session while you browse.
+
 ## How gold per hour works
 
 LootFlow adds looted coins and the value of acquired items, then divides by active session time in hours. Time between runs counts. Paused and offline time do not. Selling tracked loot to a vendor adds no extra income.
