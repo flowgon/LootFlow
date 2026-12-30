@@ -199,7 +199,7 @@ end
 local function settings(b)
     local box = popup(b, 606, 254)
     rect(box, 0, 0, 606, 2, mint, "ARTWORK")
-    ui.icon(box, "mark", 13, 11, 17, mint)
+    ui.icon(box, "mark", 13, 11, 17)
     label(box, 38, 5, 134, 28, 15, "LEFT", "Bar settings", nil, true)
     local function layout(mode)
         b:Close()

@@ -158,6 +158,8 @@ class Integration(ClientFixture, unittest.TestCase):
         self.enter()
         b = self.ctrl.minimap
         self.assertEqual(b.icon.icon, r"Interface\AddOns\LootFlow\Media\Brilliant.tga")
+        self.assertIsNone(b.icon.tint)
+        self.assertEqual((b.icon.w, b.icon.h), (22, 22))
         self.assertEqual(b.clicks[2], "RightButtonUp")
         b.Fire(b, "OnEnter")
         self.assertEqual(self.g.GameTooltip.title, "LootFlow")
@@ -356,6 +358,9 @@ class Integration(ClientFixture, unittest.TestCase):
             shortcut = owner.dashboardButton
             self.assertEqual(shortcut.hint, "Open dashboard")
             self.assertEqual(shortcut.symbolIcon.symbol, "mark")
+            size = 21 if mode == "panel" else 18
+            self.assertEqual((shortcut.symbolIcon.w, shortcut.symbolIcon.h), (size, size))
+            self.assertIsNone(shortcut.symbolIcon.tint)
             if mode == "bar":
                 click(owner.settings)
                 click(owner.editor.rows[1])
@@ -367,6 +372,9 @@ class Integration(ClientFixture, unittest.TestCase):
             click(shortcut)
             d = self.ctrl.dashboard
             self.assertTrue(d.frame.shown and d.graph.shown)
+            mark, = [child for child in d.frame.children.values() if child.symbol == "mark"]
+            self.assertEqual((mark.x, mark.y, mark.w, mark.h), (14, 15, 23, 23))
+            self.assertIsNone(mark.tint)
             self.assertFalse(p.layoutMenu.shown)
             if mode == "bar":
                 self.assertFalse(owner.editor.shown)
