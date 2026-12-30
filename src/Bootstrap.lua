@@ -14,6 +14,7 @@ events:SetScript("OnEvent", function(self, event, ...)
         self:UnregisterEvent(event)
         addon.controller = addon.Connect()
         addon.RegisterKills(self, addon.controller)
+        if addon.Rivals then addon.Rivals.Connect(self,addon.controller) end
         local unavailable = {}
         for _, key in ipairs({
             "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED",
@@ -31,7 +32,16 @@ events:SetScript("OnEvent", function(self, event, ...)
         return
     end
     local c = addon.controller
-    if event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
+    if event == "CHAT_MSG_ADDON" then
+        addon.Rivals.Receive(c,...)
+    elseif event == "GROUP_ROSTER_UPDATE" then
+        addon.Rivals.Observe(c)
+        addon.Rivals.PartyChanged(c)
+    elseif event == "PLAYER_GUILD_UPDATE" then
+        if (...) == "player" then addon.Rivals.GuildChanged(c) end
+    elseif event == "FRIENDLIST_UPDATE" then
+        addon.Rivals.FriendsChanged(c)
+    elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
         addon.Graphite.refreshPixels()
     elseif event == "UNIT_DIED" then
         addon.UnitDied(c, ...)
@@ -55,6 +65,7 @@ events:SetScript("OnEvent", function(self, event, ...)
         local id, success = ...
         if success then c:Resolve(id) end
         local d = c.dashboard
+        if success and d and d.inRivals and d.frame:IsShown() then d.rivals:ItemReady(id) end
         if success and d and d.inSessions and d.frame:IsShown() then d.sessions:ItemReady(id) end
         if d and d.inSettings and d.frame:IsShown() then d.preferences:ItemReady(id,success) end
         if success and d and d.inLoot and d.frame:IsShown() then d.loot:ItemReady(id) end

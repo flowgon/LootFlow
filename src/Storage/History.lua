@@ -113,6 +113,7 @@ function addon.RecordHistory(c)
         costs=t.costs, deduct=c.options.expenses == true, expenses=data.costs,
         runs=data.runs, drops=data.batches,
     }
+    if s.contender == farm then r.soloDungeon = true end
     rows[r.id] = r
     if s.profilePlace == farm and s.profile and s.profile > 0 then r.profile = s.profile end
     h.details = h.details + count

@@ -17,6 +17,7 @@ Core/Overview.lua
 Core/Inspection.lua
 Core/Farms.lua
 Core/Loot.lua
+Core/Rivals.lua
 Pricing/Providers.lua
 Pricing/Rules.lua
 Core/Expenses.lua
@@ -31,10 +32,12 @@ UI/Dashboard.lua
 UI/Sessions.lua
 UI/Farms.lua
 UI/Loot.lua
+UI/Rivals.lua
 UI/CategoryBrowser.lua
 UI/Expenses.lua
 UI/Settings.lua
 Client/Messages.lua
 Client/Kills.lua
+Client/Rivals.lua
 Client/Controller.lua
 Bootstrap.lua

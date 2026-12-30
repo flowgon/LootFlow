@@ -80,6 +80,7 @@ function Controller:Start()
     self.stoppedZone = nil
     self.options.layout.cleared = nil
     self.session = addon.StartSession(GetTime, self.instance)
+    if addon.Rivals then addon.Rivals.Observe(self,true) end
     self.session.farm = self.options.zone
     self:PickProfile(self.options.zone)
     self.session.profileDungeon = self.instance ~= nil
@@ -106,6 +107,7 @@ function Controller:Zone(initial, reload)
     if key ~= self.instance then
         self:DismissPrompt()
         self.instance = key
+        if addon.Rivals then addon.Rivals.Observe(self) end
         local dungeon = key and key:match("^party:")
         if dungeon and self.ledger then self.ledger:Enter(name) end
         local before = self.session and #self.session.runs
@@ -218,6 +220,7 @@ function Controller:Action(action, item)
         s:Resume()
     elseif action == "stop" and s and s.state ~= "stopped" then
         self.stoppedZone = self.options.zone
+        if addon.Rivals then addon.Rivals.Observe(self) end
         s:Stop()
         if self.history then
             local ok, warning = pcall(addon.RecordHistory, self)
@@ -556,6 +559,7 @@ local function showHelp()
     line(" setup", "Open pricing and session settings")
     line(" sessions", "Browse completed sessions")
     line(" loot", "Browse items from completed sessions")
+    line(" rivals", "Compare solo dungeon records")
     line(" farms", "Rank, compare and manage farms")
     line(" settings", "Open dashboard settings and live preview")
     line(" dashboard", "Open history (also /lootflow overview)")
@@ -642,7 +646,7 @@ function addon.Connect()
             return
         end
         if tools and tools.original then tools:Finish(false) end
-        if mode == "dashboard" or mode == "overview" or mode == "sessions" or mode == "loot" or mode == "settings" or mode == "farms" then
+        if mode == "dashboard" or mode == "overview" or mode == "sessions" or mode == "loot" or mode == "settings" or mode == "rivals" or mode == "farms" then
             openDashboard(c, mode)
         elseif mode == "setup" then
             c:Action("settings")

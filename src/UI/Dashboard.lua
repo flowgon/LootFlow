@@ -294,6 +294,7 @@ end
 
 function Dashboard:Refresh()
     self.menu:Hide()
+    if self.inRivals then return self.rivals:Changed() end
     if self.inSettings then return self.preferences:Refresh() end
     local filtered = next(self.filters) ~= nil
     self.reset:SetEnabled(filtered)
@@ -320,13 +321,18 @@ end
 function Dashboard:Page(page)
     local sessions,farms = page == "sessions",page == "farms"
     self.inLoot = page == "loot"
+    self.inRivals = page == "rivals" and addon.NewRivals ~= nil
+    self.rivalsButton:Select(self.inRivals)
+    if self.inRivals and not self.rivals then self.rivals = addon.NewRivals(self) end
+    if self.rivals then self.rivals.frame:SetShown(self.inRivals) end
     self.inSettings = page == "settings" and addon.NewSettings ~= nil
     self.settings:Select(self.inSettings)
-    for _,b in pairs(self.controls) do b:SetShown(not self.inSettings) end
-    for _,b in ipairs({self.range,self.status,self.reset,self.backdrop}) do b:SetShown(not self.inSettings) end
+    for _,b in pairs(self.controls) do b:SetShown(not self.inSettings and not self.inRivals) end
+    for _,b in ipairs({self.range,self.status,self.reset}) do b:SetShown(not self.inSettings and not self.inRivals) end
+    self.backdrop:SetShown(not self.inSettings)
     if self.inSettings and not self.preferences then self.preferences = addon.NewSettings(self) end
     if self.preferences then self.preferences.frame:SetShown(self.inSettings) end
-    local overview = not sessions and not farms and not self.inLoot and not self.inSettings
+    local overview = not sessions and not farms and not self.inLoot and not self.inSettings and not self.inRivals
     self.lootButton:Select(self.inLoot)
     if self.inLoot and not self.loot then self.loot = addon.NewLoot(self) end
     if self.loot then
@@ -334,7 +340,7 @@ function Dashboard:Page(page)
         self.loot.frame:SetShown(self.inLoot)
     end
     self.inSessions,self.inFarms = sessions,farms
-    self.title:SetText(sessions and "Sessions" or farms and "Farms" or self.inLoot and "Loot" or self.inSettings and "Settings" or "Overview")
+    self.title:SetText(self.inRivals and "Rivals" or sessions and "Sessions" or farms and "Farms" or self.inLoot and "Loot" or self.inSettings and "Settings" or "Overview")
     self.overview:Select(overview)
     self.farmsButton:Select(farms)
     if farms and not self.farms then self.farms = addon.NewFarms(self) end
@@ -508,7 +514,9 @@ function addon.NewDashboard(c)
     d.sessionsButton = ui.withIcon(tab(f,10,110,118,36,"Sessions",function() d:Page("sessions") end),"swap")
     d.farmsButton = ui.withIcon(tab(f,10,151,118,36,"Farms",function() d:Page("farms") end),"pin")
     d.lootButton = ui.withIcon(tab(f,10,192,118,36,"Loot",function() d:Page("loot") end),"bag")
-    d.settings = ui.withIcon(tab(f,10,233,118,36,"Settings",function()
+    d.rivalsButton = ui.withIcon(tab(f,10,233,118,36,"Rivals",function() d:Page("rivals") end),"mark")
+    d.rivalsButton:SetShown(addon.NewRivals ~= nil)
+    d.settings = ui.withIcon(tab(f,10,274,118,36,"Settings",function()
         if addon.NewSettings then d:Page("settings")
         else f:Hide() c:Action("settings") end
     end),"settings")
