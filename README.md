@@ -75,9 +75,18 @@ Open **Settings** from the dashboard or type `/lf settings`. Changes apply immed
 ### Consumables and expenses
 
 1. In **Settings → Expenses → Preset library**, choose **New preset** and name your supplies. Presets are shared across your account.
-2. Enter an item ID or Shift-click a bag item, then choose **Add item**. Adjust the quantity and click the swap arrows to switch between **Session** and **Each run**. Open **Unit cost** to compare TSM Min Buyout, Auctionator, TSM Market and Vendor prices or enter a fixed cost. **No quote** blocks the charge until a price is available or you choose another source.
-3. In **Session ledger**, choose the preset and run. **To add** previews the new charges. Hover over it for the full list and individual costs. **After Apply** shows projected expenses and net profit. Changing the selection leaves recorded charges intact. Click **Apply** while running to recheck prices and add only missing charges. Session items are charged once. **Session only** skips run items.
-4. Optionally assign the preset to a farm and turn on **Charge automatically**. One preset can run automatically per farm. Starting a session books session supplies and the first run's supplies if inside. New runs book only their own supplies. Pauses, profile switches and empty timer restarts never backfill charges.
+2. Enter an item ID or Shift-click a bag item, then choose **Add item**. Set the quantity and **Frequency** for each supply. Open **Unit cost** to compare TSM Min Buyout, Auctionator, TSM Market and Vendor prices or enter a fixed cost. **No quote** blocks the charge until a price is available or you choose another source.
+3. Optionally assign the preset to a farm and turn on **Charge automatically**. One preset can run automatically per farm. Enabling it mid-session leaves earlier charges alone.
+4. In **Session ledger**, select a preset and run to preview missing charges under **To add**. **After Apply** shows projected expenses and net profit. Click **Apply** while running to recheck prices and add eligible supplies for the selected run and current time interval. **Session only** skips run items.
+
+| Frequency | When automatic charges apply |
+|---|---|
+| **Once per session** | At session start. |
+| **Each run** | When a new run begins, including Run 1. |
+| **Every X runs** | Starting at Run 1. For example, every 3 runs charges on runs 1, 4, 7 and so on. Restarting an empty timer doesn't advance the count. |
+| **Every X minutes** | At session start and every X active minutes afterward. A 30-minute supply appears in the session ledger at 0, 30, 60 minutes and so on. Paused and offline time are excluded. |
+
+Use whole numbers from 1 to 999. Check the first four charges as you type. For interval presets, **Initial cost** combines session start and Run 1. Hover over **Recurring costs** for the split and the schedule for each item. Timed supplies follow the session clock across runs. Each charge keeps its original price. Older builds cannot edit presets containing custom intervals, so back up saved variables before downgrading.
 
 Search farms by name or location. Long farm, preset and run lists support search, the mouse wheel and a draggable scrollbar. **Unassigned** and **Session only** stay at the top of their lists.
 

@@ -48,10 +48,12 @@ local function validate(db)
         end
         local items = {}
         for _,r in ipairs(list(p.items,30)) do
-            fields(r,"item qty source fixed perRun")
+            fields(r,"item qty source fixed perRun every")
             assert(int(r.item,2147483647) and not items[r.item] and int(r.qty,999))
             items[r.item] = true
             assert(type(r.perRun)=="boolean")
+            -- Without an interval the original Session / Each run rules apply.
+            assert(r.every==nil or (int(r.every,999) and (not r.perRun or r.every>=2)))
             local found
             for _,key in ipairs(E.sources) do if key==r.source then found=true end end
             assert(found and (r.fixed==nil or (addon.ValidMoney(r.fixed) and r.fixed>0)))
@@ -127,6 +129,11 @@ end
 -- correction never depends on current prices or a renamed/deleted preset.
 function E.Details(id,cost)
     if type(id)~="string" then return end
+    local minute,supply = id:match("^minute:(%d+):(supply:.+)$")
+    if minute then
+        if cost.run or not addon.ValidMoney(tonumber(minute)) then return end
+        minute,id = tonumber(minute),supply
+    end
     local pid,item,scope,source,unit,name = id:match("^supply:(%d+):(%d+):(%d+):(%a+):(%d+):(.+)$")
     pid,item,scope,unit = tonumber(pid),tonumber(item),tonumber(scope),tonumber(unit)
     if not int(pid,2147483647) or not int(item,2147483647) or not validName(name)
@@ -134,7 +141,7 @@ function E.Details(id,cost)
         or scope~=(cost.run and cost.run.index or 0) then return end
     for _,key in ipairs(E.sources) do
         if key==source then
-            return {preset=pid,item=item,source=source,unit=unit,qty=cost.amount/unit,name=name}
+            return {preset=pid,item=item,source=source,unit=unit,qty=cost.amount/unit,name=name,minute=minute}
         end
     end
 end
@@ -149,6 +156,7 @@ function E.Rows(s)
     end
     table.sort(rows,function(a,b)
         if a.run~=b.run then return (a.run or 0)>(b.run or 0) end
+        if a.minute~=b.minute then return (a.minute or -1)>(b.minute or -1) end
         return tostring(a.id)<tostring(b.id)
     end)
     return rows
@@ -163,32 +171,65 @@ local function update(c,enable)
     c.panel:Refresh()
 end
 
+function E.Minute(s)
+    return math.floor(s.total.clock:Elapsed()/60)
+end
+
+-- A manual Apply targets the selected run and the current session interval.
+-- Automatic events only add supplies due at that particular boundary.
+local function due(r,run,phase,minute)
+    if r.perRun then
+        return phase~="minute" and run and (run-1)%(r.every or 1)==0
+    end
+    if phase=="run" then return false end
+    if not r.every then return phase~="minute" end
+    local at = minute-minute%r.every
+    return not phase or at==minute,at
+end
+
 -- The ledger previews the same missing lines that Apply will price again
 -- before committing. Selecting a preset never changes booked charges.
-function E.Plan(c,s,p,run,automatic)
+function E.Plan(c,s,p,run,automatic,minute)
     if not writable(c,s) or not p then return nil,"Start or resume a session first." end
     if run and not s.runs[run] then return nil,"Select an existing run." end
-    local charged,any,entries,amount = {},{},{},0
+    minute = minute or E.Minute(s)
+    -- Skip scanning the ledger on minutes with no scheduled items.
+    if automatic=="minute" then
+        local pending = false
+        for _,r in ipairs(p.items) do
+            if due(r,run,automatic,minute) then pending=true break end
+        end
+        if not pending then return 0,"No new charges for this scope." end
+    end
+    local charged,any,timed = {},{},{}
+    local entries,amount = {},0
     for id,cost in pairs(s.costs) do
         local row = E.Details(id,cost)
         if row and row.preset==p.id then
             any[row.item] = true
-            if not cost.run or cost.run.index==run then charged[row.item]=true end
+            if row.minute then
+                timed[row.item] = math.max(timed[row.item] or 0,row.minute)
+            elseif not cost.run or cost.run.index==run then charged[row.item]=true end
         end
     end
     for _,r in ipairs(p.items) do
         local scope = r.perRun and run or nil
-        local eligible = r.perRun and run or (not r.perRun and automatic~="run" and not any[r.item])
-        if eligible and not charged[r.item] then
+        local eligible,at = due(r,run,automatic,minute)
+        local booked = charged[r.item]
+        if at then
+            booked = (timed[r.item] and timed[r.item]>=at) or (at==0 and any[r.item])
+        elseif not r.perRun then booked=any[r.item] end
+        if eligible and not booked then
             local unit = E.Quote(c,r)
             if not unit then
                 local info = c:Metadata(r.item)
                 return nil,"No quote for "..(info and info.name or "item "..r.item)..". Nothing added.",nil,r.item
             end
             local id = table.concat({"supply",p.id,r.item,scope or 0,r.source,unit,p.name},":")
+            if at then id="minute:"..at..":"..id end
             local value = unit*r.qty
             amount = amount+value
-            entries[#entries+1] = {id=id,value=value,run=scope,item=r.item,qty=r.qty}
+            entries[#entries+1] = {id=id,value=value,run=scope,item=r.item,qty=r.qty,minute=at}
         end
     end
     if #entries==0 then return 0,"No new charges for this scope." end
@@ -196,8 +237,8 @@ function E.Plan(c,s,p,run,automatic)
     return amount,nil,entries
 end
 
-function E.Apply(c,s,p,run,automatic)
-    local amount,reason,entries = E.Plan(c,s,p,run,automatic)
+function E.Apply(c,s,p,run,automatic,minute)
+    local amount,reason,entries = E.Plan(c,s,p,run,automatic,minute)
     if not entries then return amount,reason end
     for _,e in ipairs(entries) do s:SetExpense(e.id,e.value,e.run) end
     update(c,not automatic)
