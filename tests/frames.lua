@@ -79,6 +79,7 @@ function Widget:SetText(text) self.text = text end
 function Widget:GetText() return self.text or "" end
 function Widget:SetAutoFocus(value) self.auto = value end
 function Widget:SetFocus() self.focus = true end
+function Widget:HighlightText() self.highlighted = true end
 function Widget:HasFocus() return self.focus end
 function Widget:IsVisible()
     return self.shown and (not self.parent or not self.parent.IsVisible or self.parent:IsVisible())

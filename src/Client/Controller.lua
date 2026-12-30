@@ -68,14 +68,26 @@ function Controller:Ask(name, key)
     self.prompt:Offer(name, key)
 end
 
-function Controller:ChargeSupplies(phase)
+function Controller:ChargeSupplies(phase,minute)
     local s = self.session
     if not s or s.state~="running" then return end
     local p = addon.Expenses.Match(self.expenseDB,s,true)
     if not p then return end
-    local n,reason = addon.Expenses.Apply(self,s,p,s.current and s.current.index,phase)
+    local n,reason = addon.Expenses.Apply(self,s,p,s.current and s.current.index,phase,minute)
     if not n then notice(reason.." Check Settings > Expenses.")
     elseif n>0 then notice(p.name.."  ·  Recorded "..addon.PanelMoney(n).." in expenses.") end
+end
+
+-- Use active session time, even with the tracker hidden. Cross each minute
+-- once so removing a charge doesn't cause the next frame to put it back.
+function Controller:CheckSupplies()
+    local s = self.session
+    if not s or s.state~="running" then return end
+    local minute = addon.Expenses.Minute(s)
+    local previous = self.supplyMinute or minute
+    if minute<=previous then return end
+    self.supplyMinute = minute
+    for at=previous+1,minute do self:ChargeSupplies("minute",at) end
 end
 
 function Controller:Start()
@@ -83,6 +95,7 @@ function Controller:Start()
     self.stoppedZone = nil
     self.options.layout.cleared = nil
     self.session = addon.StartSession(GetTime, self.instance)
+    self.supplyMinute = 0
     self.session.farm = self.options.zone
     self:PickProfile(self.options.zone)
     self.session.profileDungeon = self.instance ~= nil
@@ -132,6 +145,7 @@ function Controller:Zone(initial, reload, priorKey)
         key = key .. ":" .. (self.generations[name] or 0)
     end
     if key ~= self.instance then
+        self:CheckSupplies()
         self:DismissPrompt()
         self:EndReturn()
         if self.ledger and self.instance then self.ledger:Leave() end
@@ -178,6 +192,7 @@ function Controller:SaveExits()
 end
 
 function Controller:Save()
+    self:CheckSupplies()
     if self.readOnly or self.recovery or not self.session then return end
     local data = addon.WriteSession(self)
     if data then
@@ -206,6 +221,7 @@ function Controller:EnterWorld(reload)
         return self:Zone(true, reload)
     end
     self.session, self.pending = saved.session, saved.pending
+    self.supplyMinute = addon.Expenses.Minute(self.session)
     addon.RestoreItemLinks(self.session,LootFlowItemLinksDB)
     self.session.farm = saved.zone
     local place = saved.zone
@@ -267,16 +283,19 @@ function Controller:Action(action, item)
         self:Zone(true)
         if self.session == s then self:Start() end
     elseif action == "profile" and self:ProfileLabel() then
+        self:CheckSupplies()
         local ids = addon.FarmChoices(self.history.db,s.profilePlace)
         for i,id in ipairs(ids) do
             if id == s.profile then s.profile = ids[i%#ids+1] break end
         end
         notice("Current session  ·  "..self:ProfileLabel())
     elseif action == "pause" and s then
+        self:CheckSupplies()
         s:Pause()
     elseif action == "resume" and s then
         s:Resume()
     elseif action == "stop" and s and s.state ~= "stopped" then
+        self:CheckSupplies()
         self:EndReturn()
         self.stoppedZone = self.options.zone
         s:Stop()
@@ -675,6 +694,14 @@ function addon.Connect()
     c.fontName = addon.Graphite.selectFont(c.options.layout.font)
     c.options.rows = c.options.layout.lootRows
     c.panel = addon.NewPanel(UIParent, c.options, function(...) c:Action(...) end)
+    c.expenseTimer = CreateFrame("Frame",nil,UIParent)
+    local elapsed = 0
+    c.expenseTimer:SetScript("OnUpdate",function(_,dt)
+        elapsed = elapsed+dt
+        if elapsed<.5 then return end
+        elapsed=0
+        c:CheckSupplies()
+    end)
     if c.options.layout.hidden then c.panel.frame:Hide() end
     if LootFlowSessionDB ~= nil then
         c.recovery = addon.ReadSession(LootFlowSessionDB)
