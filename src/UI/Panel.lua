@@ -576,6 +576,83 @@ function Panel:SetLayout(mode)
     target:Show()
 end
 
+-- Browsing is local to the panel. Never change which run receives drops.
+local function browse(p, page)
+    if not p.session then return end
+    if type(page) == "number" then
+        local run = p.session.runs[page]
+        if not run then return end
+        if run == p.session.current then page = "current" end
+    end
+    p.whole = page == "session"
+    p.browse = (page == "runs" or type(page) == "number") and page or nil
+    if not p.browse then p.runOffset = 0 end
+    if p.closed then p.closed, p.layout.collapsed = false, false end
+    p:Refresh()
+end
+
+local function runColumns(parent, heading)
+    local color = heading and muted or white
+    parent.name = label(parent, 0, 0, 1, rowHeight, 12, "LEFT", "Run", color)
+    parent.duration = label(parent, 0, 0, 1, rowHeight, 12, "RIGHT", "Time", color, not heading)
+    parent.kills = label(parent, 0, 0, 1, rowHeight, 12, "RIGHT", "Kills", color)
+    parent.gold = label(parent, 0, 0, 1, rowHeight, 12, "RIGHT", "Gold", color)
+end
+
+local function arrangeColumns(row, w, inset)
+    local space = w - 2*inset
+    place(row.name, row, inset, 0, space*.22, rowHeight)
+    place(row.duration, row, inset+space*.22, 0, space*.24, rowHeight)
+    place(row.kills, row, inset+space*.46, 0, space*.16, rowHeight)
+    place(row.gold, row, inset+space*.63, 0, space*.37, rowHeight)
+end
+
+local function runBrowser(p, f)
+    local function tab(x, w, text, page)
+        return addon.Graphite.tab(button(f,x,258,w,27,text,function() browse(p,page) end))
+    end
+    p.runTab = tab(30,62,"","current")
+    p.sessionTab = tab(94,65,"Session","session")
+    p.runsTab = tab(161,49,"Runs","runs")
+    p.lootTitle = label(f,30,257,62,30,13,"LEFT","Loot",muted)
+    p.coin = label(f,214,257,96,30,12,"RIGHT","",muted)
+    local list = CreateFrame("Frame", nil, f)
+    p.runList, p.runOffset = list, 0
+    list.rows = {}
+    list.heading = CreateFrame("Frame", nil, list)
+    runColumns(list.heading,true)
+    list.average = label(list,0,0,1,rowHeight,12,"LEFT","",muted)
+    list.best = label(list,0,0,1,rowHeight,12,"RIGHT","",mint)
+    list.thumb = rect(list,0,0,3,10,mint)
+    list:EnableMouseWheel(true)
+    list:SetScript("OnMouseWheel",function(_, delta)
+        p.runOffset = p.runOffset - delta
+        p:Refresh()
+    end)
+    local detail = CreateFrame("Frame", nil, f)
+    p.detail = detail
+    runColumns(detail)
+    detail.name:SetTextColor(unpack(mint))
+    local function arrow(text, step)
+        local b = button(detail,0,0,24,rowHeight,text,function()
+            if type(p.browse) == "number" then browse(p,p.browse+step) end
+        end)
+        b.caption:SetTextColor(unpack(mint))
+        return b
+    end
+    detail.prev,detail.next = arrow("<",-1),arrow(">",1)
+end
+
+local function runRow(p)
+    local b = button(p.runList,0,0,1,rowHeight,"",function(self)
+        if self.index then browse(p,self.index) end
+    end)
+    runColumns(b)
+    b.arrow = icon(b,"right",0,3,14,mint)
+    b.current = rect(b,3,2,2,rowHeight-4,mint,"BORDER")
+    return b
+end
+
 -- Construct only when a controller supplies the session and action handlers.
 function addon.NewPanel(parent, options, dispatch)
     local p = setmetatable({
@@ -653,22 +730,12 @@ function addon.NewPanel(parent, options, dispatch)
         field(col[4], x, 225, 98, 15, align)
     end
     p.nextRun = nextRunButton(p, f, 75, 156)
-    p.toggle = button(f, 5, 257, 72, 30, "", function()
+    p.toggle = button(f, 2, 257, 28, 30, "", function()
         p.closed = not p.closed
         p.layout.collapsed = p.closed
         p:Refresh()
     end)
     p.chevron = icon(p.toggle, "down", 7, 8, 14)
-    place(p.toggle.caption, p.toggle, 24, 0, 38, 30)
-    p.toggle.caption:SetText("Loot")
-    p.coin = label(f, 78, 257, 138, 30, 12, "CENTER", "", muted)
-    p.switch = button(f, 218, 257, 96, 30, "", function()
-        if p.session and p.session.current then p.whole = not p.whole end
-        p:Refresh()
-    end)
-    p.swap = icon(p.switch, "swap", 73, 7, 16, mint)
-    place(p.switch.caption, p.switch, 0, 0, 67, 30)
-    p.switch.caption:SetJustifyH("RIGHT")
     p.list = CreateFrame("Frame", nil, f)
     p.list:EnableMouseWheel(true)
     p.list:SetScript("OnMouseWheel", function(_, delta)
@@ -679,6 +746,7 @@ function addon.NewPanel(parent, options, dispatch)
     p.thumb = rect(p.list, 313, 0, 3, 10, mint)
     p.footer = CreateFrame("Frame", nil, f)
     responsive(f, width, p.fields.total)
+    runBrowser(p,f)
     p.footer.layoutParts = {}
     p.backgrounds = { header, metrics, p.body, p.footerFill }
     rect(p.footer, 0, 0, 318, 1, edge, "BORDER")
@@ -711,6 +779,7 @@ end
 
 function Panel:SetSession(session)
     self.session, self.whole = session, false
+    self.browse, self.runOffset, self.runCount = nil, 0, 0
     self:Refresh()
 end
 
@@ -718,6 +787,8 @@ function Panel:SetRows(count)
     self.height = nil
     self.count = math.max(1, math.min(maxRows, math.floor(count)))
     for i = #self.rows + 1, self.count do self.rows[i] = makeRow(self.list, i, self) end
+    local rows = self.runList.rows
+    for i = #rows + 1, math.max(1,self.count-2) do rows[i] = runRow(self) end
     self:Refresh()
 end
 
@@ -750,6 +821,107 @@ local function refreshCompact(c, data)
         c.nextEntry = data.nextEntry
         if GameTooltip:IsOwned(c.entries) then c:ShowCountdown() end
     end
+end
+
+local function scrollThumb(thumb, parent, x, top, visible, total, offset)
+    thumb:SetShown(total > visible)
+    if total > visible then
+        local track = visible * rowHeight
+        local h = math.max(10, track * visible / total)
+        local y = (track - h) * offset / (total - visible)
+        place(thumb, parent, x, top+y, 3, h)
+    end
+end
+
+local function showFigures(row, run, options, detail)
+    local data = addon.PanelFigures(run, options)
+    fit(row.name,12,"Run "..run.index)
+    fit(row.duration,12,data.time)
+    local suffix = detail and not options.unknownKills and " kills" or ""
+    fit(row.kills,12,data.kills..suffix)
+    fit(row.gold,12,data.total)
+end
+
+local function drawRuns(p, w, visible)
+    local list, s = p.runList, p.session
+    local count = #s.runs
+    p.runOffset = math.max(0,math.min(p.runOffset,count-visible))
+    local first = p.runOffset + 1
+    fit(p.coin,12,first.."–"..math.min(count,first+visible-1).." / "..count)
+    local average, best, fastest = addon.PanelPace(s)
+    fit(list.average,12,average and "Average  "..average or "No past times")
+    fit(list.best,12,best and "Fastest  Run "..best.." · "..fastest or "")
+    list.heading.gold:SetText(p.options.expenses and "Net" or "Gold")
+    scrollThumb(list.thumb,list,w-7,rowHeight,visible,count,p.runOffset)
+    for i,row in ipairs(list.rows) do
+        local run = i <= visible and s.runs[count-p.runOffset-i+1]
+        row.index = run and run.index or nil
+        row:SetShown(not not run)
+        if run then
+            local current = s.current == run and s.state ~= "stopped"
+            row.current:SetShown(current)
+            row.name:SetTextColor(unpack(current and mint or white))
+            row.duration:SetTextColor(unpack(run.index == best and mint or white))
+            showFigures(row,run,p.options)
+        end
+    end
+end
+
+local function layoutRuns(p, w, slots)
+    local list = p.runList
+    place(p.coin,p.full,214,257,w-224,30)
+    place(list,p.full,0,289,w-2,slots*rowHeight)
+    place(list.heading,list,0,0,w-16,rowHeight)
+    arrangeColumns(list.heading,w-16,12)
+    for i,row in ipairs(list.rows) do
+        place(row,list,0,i*rowHeight,w-8,rowHeight)
+        row.hoverFill:SetSize(w-8,rowHeight)
+        arrangeColumns(row,w-16,12)
+        place(row.arrow,row,w-24,3,14,14)
+    end
+    local bottom = (slots-1)*rowHeight
+    place(list.average,list,12,bottom,w*.4,rowHeight)
+    place(list.best,list,w*.45,bottom,w*.55-12,rowHeight)
+    place(p.detail,p.full,0,289,w-2,rowHeight)
+    arrangeColumns(p.detail,w-2,27)
+    place(p.detail.next,p.detail,w-26,0,24,rowHeight)
+end
+
+local function refreshBrowser(p)
+    local s = p.session
+    local count = s and #s.runs or 0
+    local current = s and s.current
+    if p.runCount ~= count or (current and p.browse == current.index) then
+        p.runCount, p.browse, p.runOffset = count, nil, 0
+    end
+    local listing = p.browse == "runs"
+    local selected = type(p.browse) == "number" and s.runs[p.browse]
+    p.lootTitle:SetShown(not current)
+    p.runTab:SetShown(current ~= nil)
+    p.runsTab:SetShown(count > 0)
+    p.runTab:Select(not p.browse and not p.whole and current ~= nil)
+    p.sessionTab:Select(not p.browse and (p.whole or not current))
+    p.runsTab:Select(not not p.browse)
+    if current then fit(p.runTab.caption,13,"Run "..current.index) end
+    if selected then
+        showFigures(p.detail,selected,p.options,true)
+        p.detail.prev:SetEnabled(selected.index > 1)
+        p.detail.prev:SetAlpha(selected.index > 1 and 1 or .3)
+        p.detail.next:SetEnabled(selected.index < count)
+        p.detail.next:SetAlpha(selected.index < count and 1 or .3)
+    end
+    -- Reserve a heading, at least one result and the pace summary even
+    -- when the player normally displays just one or two loot rows.
+    local slots = p.browse and math.max(3,p.count) or p.count
+    local visible = selected and math.min(p.count, slots-1) or p.count
+    if not listing then
+        addon.PanelLoot(p,s,selected,visible)
+        fit(p.coin,12,p.scope and ("Coin  " .. addon.PanelMoney(p.scope.coins)) or "")
+    end
+    p.list:SetShown(not p.closed and not listing)
+    p.runList:SetShown(not p.closed and listing)
+    p.detail:SetShown(not p.closed and not not selected)
+    return slots, visible, selected and rowHeight or 0
 end
 
 function Panel:Refresh()
@@ -791,15 +963,12 @@ function Panel:Refresh()
         if sizes[key] then fit(font, sizes[key], data[key]) else font:SetText(data[key]) end
     end
     fit(self.play.caption, 13, data.actionLabel)
-    local scope = addon.PanelLoot(self, self.session)
-    self.coin:SetText(self.scope and ("Coin  " .. addon.PanelMoney(self.scope.coins)) or "")
-    self.switch.caption:SetText(scope)
-    self.swap:SetShown(not not (self.session and self.session.current))
+    local slots, visible, inset = refreshBrowser(self)
     tile(self.chevron, self.closed and "right" or "down")
-    local height = self.closed and 0 or self.count * rowHeight + 6
-    if self.height ~= height then
-        self.height = height
-        local w = self.width or width
+    local height = self.closed and 0 or slots * rowHeight + 6
+    local w = self.width or width
+    if self.height ~= height or self.inset ~= inset then
+        self.height, self.inset = height, inset
         self.frame:SetSize(w, 341 + height)
         self.outline(w, 341 + height)
         place(self.body, self.frame, 0, 145, w, 146 + height)
@@ -813,24 +982,20 @@ function Panel:Refresh()
             place(row.price, row, w-101, 0, 87, rowHeight)
         end
         place(self.footer, self.frame, 1, 291 + height, w-2, 49)
-        place(self.list, self.frame, 0, 289, w-2, self.count * rowHeight)
+        place(self.list, self.frame, 0, 289+inset, w-2, visible * rowHeight)
+        layoutRuns(self,w,slots)
     end
-    self.list:SetShown(not self.closed)
     if self.closed then return end
-    addon.DrawLoot(self)
+    if self.browse == "runs" then return drawRuns(self,w,slots-2) end
+    addon.DrawLoot(self,visible)
 end
 
-function addon.DrawLoot(self)
+function addon.DrawLoot(self,visible)
+    visible = visible or self.count
     self.empty:SetShown(#self.loot == 0)
-    self.thumb:SetShown(#self.loot > self.count)
-    if #self.loot > self.count then
-        local track = self.count * rowHeight
-        local h = math.max(10, track * self.count / #self.loot)
-        local y = (track - h) * self.offset / (#self.loot - self.count)
-        place(self.thumb, self.list, (self.width or width)-7, y, 3, h)
-    end
+    scrollThumb(self.thumb,self.list,(self.width or width)-7,0,visible,#self.loot,self.offset)
     for i, row in ipairs(self.rows) do
-        local entry = i <= self.count and self.loot[self.offset + i]
+        local entry = i <= visible and self.loot[self.offset + i]
         if entry then
             local info = (self.options.items or {})[entry.item] or {}
             local link = self.scope.items[entry.item].link or "item:" .. entry.item
