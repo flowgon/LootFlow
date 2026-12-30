@@ -258,6 +258,72 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.assertEqual(self.p.fields.runTime.text, "00:01")
         self.check_slots(3,28)
 
+    FOREVER_PARTY = PARTY + """
+        local role = UnitName
+        function UnitName(unit)
+            local surname = role(unit)
+            if surname then return "River", surname end
+        end
+    """
+
+    def test_reset_whispers_distinguish_characters_with_the_same_first_name(self):
+        self.PARTY = self.FOREVER_PARTY
+        saved = self.logout_inside()
+        alt = self.reset_from_alt()
+        s = self.return_inside(saved, channel=True)
+        query = self.g.sent[1]
+        self.assertEqual(query[4], "River Alt")
+        for sender in ("River", "River Other", "River-Other", "River Alt"):
+            alt.api.emit("CHAT_MSG_ADDON", query[1], query[2], query[3], sender)
+        self.assertEqual(len(alt.g.sent), 0)
+        alt.api.emit("CHAT_MSG_ADDON", query[1], query[2], query[3], "River Main")
+        reply = alt.g.sent[1]
+        self.assertEqual(reply[4], "River Main")
+        for sender in ("River", "River Other", "River Alt-Other", "River Main"):
+            self.api.emit("CHAT_MSG_ADDON", reply[1], reply[2], reply[3], sender)
+        self.assertEqual(len(s.runs), 1)
+        for _ in range(2):
+            self.api.emit("CHAT_MSG_ADDON", reply[1], reply[2], reply[3], "River Alt")
+        self.g.timers[2.5]()
+        self.assertIsNone(self.ctrl.returnPrompt)
+        self.assertEqual(len(s.runs), 2)
+        self.check_slots(3,28)
+
+    def test_same_account_handoff_requires_the_complete_name(self):
+        self.PARTY = self.FOREVER_PARTY
+        saved = self.logout_inside()
+        receipt = saved[3]["dungeonReturn"]
+        self.assertEqual(receipt["owner"], "River Main")
+        receipt.update(owner="River Other", reset=True)
+        s = self.return_inside(saved)
+        self.assertTrue(self.ctrl.returnPrompt.shown)
+        self.assertEqual(len(s.runs), 1)
+        self.check_slots(4,29)
+        self.assertEqual(self.g.LootFlowHistoryDB.dungeonReturn.owner, "River Other")
+        receipt["owner"] = "River Main"
+        s = self.return_inside(saved)
+        self.assertEqual(len(s.runs), 2)
+        self.check_slots(3,28)
+
+    def test_complete_name_helper_and_restricted_surname(self):
+        self.PARTY += """
+            function GetUnitName(unit)
+                local name = UnitName(unit)
+                if name then return "River "..name end
+            end
+        """
+        saved = self.logout_inside()
+        self.return_inside(saved, channel=True)
+        self.assertEqual(self.g.sent[1][4], "River Alt")
+        self.PARTY = self.FOREVER_PARTY + """
+            function issecretvalue(value) return value == "Alt" end
+        """
+        self.return_inside(saved, channel=True)
+        self.g.timers[1]()
+        self.assertEqual(len(self.g.sent), 0)
+        self.g.timers[2.5]()
+        self.assertTrue(self.ctrl.returnPrompt.shown)
+
     def test_untrusted_or_stale_replies_fall_back_to_manual(self):
         s = self.return_inside(self.logout_inside(),channel=True)
         query = self.g.sent[1]

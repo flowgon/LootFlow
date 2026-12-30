@@ -14,8 +14,15 @@ local function party()
 end
 
 local function member(unit)
-    local name = UnitName(unit)
-    if readable(name) and type(name) == "string" and name ~= "" then return name end
+    -- Forever returns the surname separately. Addon whispers use the
+    -- complete name, and two party members can share a first name.
+    local first, surname = UnitName(unit)
+    if not readable(first) or not readable(surname) or type(first) ~= "string" or first == "" then return end
+    if type(surname) == "string" and surname ~= "" then return first.." "..surname end
+    local full = GetUnitName and GetUnitName(unit)
+    if not readable(full) then return end
+    if type(full) == "string" and full ~= "" then return full end
+    return first
 end
 
 local function leader()
@@ -94,24 +101,23 @@ function R.Receive(c,key,data,channel,sender)
     if not readable(key) or not readable(channel) or not readable(sender) or not readable(data) then return end
     if key ~= prefix or channel ~= "WHISPER" or type(sender) ~= "string" or type(data) ~= "string"
         or #data > 240 or not party() or not UnitIsGroupLeader then return end
-    local who = sender:match("^[^-]+")
     local token = data:match("^Q:(%d+)$")
     if token then
-        local r = c.receipts and c.receipts[who]
+        local r = c.receipts and c.receipts[sender]
         if not r or not UnitIsGroupLeader("player") or #token > 16 then return end
         local age = now()-r.at
         if age < 0 or age > lifetime then return end
         for i=1,4 do
-            if member("party"..i) == who then
-                c.receipts[who] = nil
-                send(who,"R:"..token..":"..r.at..":"..r.name)
+            if member("party"..i) == sender then
+                c.receipts[sender] = nil
+                send(sender,"R:"..token..":"..r.at..":"..r.name)
                 return
             end
         end
         return
     end
     local p = c.returning
-    if not p or not p.asked or who ~= p.asked or who ~= leader() or now()-p.at > 10 then return end
+    if not p or not p.asked or sender ~= p.asked or sender ~= leader() or now()-p.at > 10 then return end
     local id,stamp,name = data:match("^R:(%d+):(%d+):(.+)$")
     if id ~= p.token or name ~= p.name then return end
     local at = tonumber(stamp)
