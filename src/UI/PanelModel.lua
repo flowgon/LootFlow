@@ -34,10 +34,8 @@ end
 addon.PanelMoney = money
 addon.PanelClock = clock
 
-function addon.HourlyTip(options)
-    local visits, rows = {}, {}
-    local hourly, daily, wait
-    if options.hourlyVisits then hourly,daily,wait = options.hourlyVisits(visits) end
+function addon.HourlyTip(visits,hourly,daily,wait)
+    local rows = {}
     if not hourly then
         return "Hourly lockouts", "", {{"Entry history unavailable"}}
     end

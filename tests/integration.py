@@ -178,6 +178,29 @@ class Integration(ClientFixture, unittest.TestCase):
         b.Fire(b, "OnClick", "LeftButton")
         self.assertTrue(self.p.frame.shown)
 
+    def test_minimap_follows_tracker_and_keeps_ticking_while_hidden(self):
+        self.login(before_login=self.MAP)
+        self.enter()
+        self.enter(None)
+        b, p = self.ctrl.minimap, self.p
+        b.Fire(b, "OnEnter")
+        tip = self.c.addon.Graphite.tooltip
+        self.api.advance(17)
+        p.Refresh(p)
+        self.assertEqual((p.fields.nextEntry.text, tip.rows[2].right.text), ("59:43", "59:43"))
+        p.ToggleVisibility(p)
+        self.api.advance(1)
+        tip.Fire(tip, "OnUpdate", 1)
+        self.assertFalse(p.frame.shown)
+        self.assertEqual(tip.rows[2].right.text, "59:42")
+        self.api.advance(2)
+        p.ToggleVisibility(p)
+        self.assertEqual((p.fields.nextEntry.text, tip.rows[2].right.text), ("59:40", "59:40"))
+        p.SetLayout(p, "bar")
+        self.api.advance(1)
+        p.frame.Fire(p.frame, "OnUpdate", 1)
+        self.assertEqual((p.bar.data.nextEntry, tip.rows[2].right.text), ("59:39", "59:39"))
+
     def test_drawer_owns_icon_crop_and_button_position(self):
         self.login(before_login=self.MAP)
         b, m = self.ctrl.minimap, self.g.Minimap
@@ -346,8 +369,7 @@ class Integration(ClientFixture, unittest.TestCase):
         self.assertEqual(tip.rows[2].right.text, "1:00:00")
         self.api.advance(1)
         c.frame.Fire(c.frame, "OnUpdate", 1)
-        tip.Fire(tip, "OnUpdate", 1)
-        self.assertEqual(tip.rows[2].right.text, "59:59")
+        self.assertEqual((c.nextEntry, tip.rows[2].right.text), ("59:59","59:59"))
         c.entries.Fire(c.entries, "OnLeave")
         click(c.reset)
         self.assertEqual(len(self.api.actions), 1)

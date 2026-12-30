@@ -482,7 +482,7 @@ local function metric(p, f, x,y,w,h, income)
     region:SetScript("OnDragStop", f.finishDrag)
     region:SetScript("OnEnter", function()
         if income then ui.earnings(region,f,p,"Right-click for the expense ledger")
-        else ui.lockouts(region,f,p.options) end
+        else ui.lockouts(region,f,p) end
     end)
     if income then
         region:SetScript("OnMouseUp",function(_,key)
@@ -945,8 +945,17 @@ local function refreshBrowser(p)
 end
 
 function Panel:Refresh()
-    if not self.frame:IsShown() then return end
-    if self.options.updateEntries then self.options.updateEntries() end
+    -- Sample the ledger once for this tracker and its open card. Only the
+    -- minimap can still need that sample while the tracker is hidden.
+    local tip = ui.tooltip
+    local watching = tip and tip.entryPanel==self
+    local shown = self.frame:IsShown()
+    if not shown and not watching then return end
+    local visits = watching and {} or nil
+    local hourly,daily,wait
+    if self.options.updateEntries then hourly,daily,wait = self.options.updateEntries(visits) end
+    if watching then tip:Render(visits,hourly,daily,wait) end
+    if not shown then return end
     self.profile:SetShown(self.options.canSwitch == true)
     self.compact.profile:SetShown(self.options.canSwitch == true)
     local data = addon.PanelSummary(self.session, self.options)
@@ -1098,7 +1107,7 @@ ui.line = line
 function ui.hideTip(owner)
     local tip = ui.tooltip
     if tip and (not owner or tip.owner==owner or tip.host==owner) then
-        tip.owner,tip.host,tip.model = nil,nil,nil
+        tip.owner,tip.host,tip.model,tip.entryPanel = nil,nil,nil,nil
         tip:Hide()
     end
 end
@@ -1135,8 +1144,8 @@ local function dock(tip,w,h)
     tip:Show()
 end
 
-local function renderTip(tip)
-    local title,meta,lines = tip.model()
+local function renderTip(tip,...)
+    local title,meta,lines = tip.model(...)
     if not title then return ui.hideTip() end
     local w,h = tip.width, #lines==0 and 38 or 46+#lines*23
     if h>UIParent:GetHeight() then
@@ -1190,7 +1199,7 @@ local function renderTip(tip)
     dock(tip,w,h)
 end
 
-local function showTip(owner,host,w,model,horizontal,live)
+local function showTip(owner,host,w,model,horizontal,live,entryPanel)
     local tip = ui.tooltip
     if not tip then
         tip = CreateFrame("Frame",nil,UIParent)
@@ -1205,20 +1214,22 @@ local function showTip(owner,host,w,model,horizontal,live)
         tip.title = label(tip,0,0,w,33,15,"LEFT","",mint,true)
         tip.meta = label(tip,0,0,98,33,12,"RIGHT","",muted)
         tip.rows = {}
+        tip.Render = renderTip
         tip:SetScript("OnUpdate",function(self,dt)
             if not self.owner or not self.owner:IsVisible() then return ui.hideTip() end
             if not self.live then return end
+            if self.entryPanel and self.entryPanel.frame:IsShown() then return end
             self.elapsed = self.elapsed+dt
             if self.elapsed>=1 then
                 self.elapsed = self.elapsed%1
-                renderTip(self)
+                if self.entryPanel then self.entryPanel:Refresh() else self:Render() end
             end
         end)
     end
     tip.owner,tip.host,tip.width,tip.model = owner,host,w,model
     tip.pointerX = GetCursorPosition and GetCursorPosition()/UIParent:GetEffectiveScale()
-    tip.horizontal,tip.live,tip.elapsed = horizontal,live,0
-    renderTip(tip)
+    tip.horizontal,tip.live,tip.elapsed,tip.entryPanel = horizontal,live,0,entryPanel
+    if entryPanel then entryPanel:Refresh() else tip:Render() end
 end
 
 function ui.hint(owner,host,title,note,horizontal)
@@ -1233,9 +1244,9 @@ function ui.earnings(owner,host,p,hint,horizontal)
     end,horizontal,true)
 end
 
-function ui.lockouts(owner,host,options,horizontal,minimap)
-    showTip(owner,host,280,function()
-        local title,meta,rows = addon.HourlyTip(options)
+function ui.lockouts(owner,host,panel,horizontal,minimap)
+    showTip(owner,host,280,function(...)
+        local title,meta,rows = addon.HourlyTip(...)
         if minimap then
             title = "LootFlow  ·  Hourly"
             rows[#rows+1] = {"Left-click","Toggle tracker"}
@@ -1243,7 +1254,7 @@ function ui.lockouts(owner,host,options,horizontal,minimap)
             if owner:GetParent()==Minimap then rows[#rows+1] = {"Drag to move",nil,"footer"} end
         end
         return title,meta,rows
-    end,horizontal,true)
+    end,horizontal,true,panel)
 end
 
 local styles = {

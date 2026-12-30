@@ -798,6 +798,34 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.assertEqual(self.ctrl.session.state, "running")
         self.assertEqual(len(self.ctrl.session.runs), 1)
 
+    def test_lockout_card_opens_between_ticks_and_shares_tracker_sample(self):
+        self.enter("Maraudon")
+        self.enter(None)
+        p = self.p
+        self.api.advance(2839.75)
+        p.frame.Fire(p.frame, "OnUpdate", 2839.75)
+        p.entries.Fire(p.entries, "OnEnter")
+        tip = self.c.addon.Graphite.tooltip
+        self.assertEqual((p.fields.nextEntry.text, tip.rows[2].right.text), ("12:41", "12:41"))
+        self.api.advance(.25)
+        p.frame.Fire(p.frame, "OnUpdate", .25)
+        tip.Fire(tip, "OnUpdate", .25)
+        self.assertEqual((p.fields.nextEntry.text, tip.rows[2].right.text), ("12:40", "12:40"))
+        # A hover timer must never advance ahead of the visible tracker either.
+        self.api.advance(1)
+        tip.Fire(tip, "OnUpdate", 1)
+        self.assertEqual(tip.rows[2].right.text, p.fields.nextEntry.text)
+        p.frame.Fire(p.frame, "OnUpdate", 1)
+        self.assertEqual((p.fields.nextEntry.text, tip.rows[2].right.text), ("12:39", "12:39"))
+        p.entries.Fire(p.entries, "OnLeave")
+        self.api.advance(1)
+        p.entries.Fire(p.entries, "OnEnter")
+        self.assertEqual((p.fields.nextEntry.text, tip.rows[2].right.text), ("12:38", "12:38"))
+        self.api.advance(758)
+        p.frame.Fire(p.frame, "OnUpdate", 758)
+        self.assertEqual((p.fields.hourly.text, tip.meta.text), ("5 / 5", "5 remaining"))
+        self.assertEqual(tip.rows[2].right.text, p.fields.nextEntry.text)
+
     def test_lockout_card_survives_pause_then_closes_on_layout_change(self):
         self.enter()
         click(self.p.play)
@@ -807,6 +835,7 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.p.entries.Fire(self.p.entries,"OnEnter")
         tip = self.c.addon.Graphite.tooltip
         self.api.advance(3600)
+        self.p.frame.Fire(self.p.frame,"OnUpdate",3600)
         tip.Fire(tip,"OnUpdate",3600)
         self.assertEqual((tip.meta.text,tip.rows[2].right.text),("4 remaining","1h from exit"))
         self.p.SetLayout(self.p,"bar")

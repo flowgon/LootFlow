@@ -2,7 +2,7 @@ local _, addon = ...
 
 local dismiss = addon.Graphite.hideTip
 
-function addon.NewMinimapButton(layout, command, options)
+function addon.NewMinimapButton(layout, command, panel)
     if not Minimap then return end
     local b = CreateFrame("Button", "LootFlowMinimapButton", Minimap)
     b:SetSize(32, 32)
@@ -62,7 +62,7 @@ function addon.NewMinimapButton(layout, command, options)
     b:SetScript("OnShow", position)
     Minimap:HookScript("OnSizeChanged", position)
     b:SetScript("OnEnter", function()
-        addon.Graphite.lockouts(b,b,options,false,true)
+        addon.Graphite.lockouts(b,b,panel,false,true)
     end)
     b:SetScript("OnLeave", dismiss)
     b:SetScript("OnClick", function(_, key)

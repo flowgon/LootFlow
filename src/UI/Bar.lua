@@ -117,7 +117,7 @@ local function hint(b, owner, key)
             owner:SetScript("OnUpdate", nil)
             if b.editing then return end
             if key=="entries" or key=="next" then
-                ui.lockouts(owner,b.frame,b.panel.options,true)
+                ui.lockouts(owner,b.frame,b.panel,true)
             elseif (key=="rate" or key=="total") and b.panel.session then
                 ui.earnings(owner,b.frame,b.panel,"Click for session details",true)
             else
