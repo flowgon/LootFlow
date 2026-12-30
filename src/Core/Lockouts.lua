@@ -124,17 +124,27 @@ function Ledger:Reset(name)
     if last then last.reset = true end
 end
 
-function Ledger:Remaining()
+local function freesFirst(a,b)
+    if a.seconds==b.seconds then return a.index<b.index end
+    return (a.seconds or math.huge)<(b.seconds or math.huge)
+end
+
+-- Only an open tooltip requests the individual visits. Never sort the saved log.
+function Ledger:Remaining(details)
     local t = self:Time()
     if not t then return end
     -- A return to an earlier dungeon can reorder exits. Reserve the current
     -- slot immediately but only start its countdown once the player leaves.
     local expires,inside = {},0
-    for _,row in ipairs(self.entries) do
+    for i,row in ipairs(self.entries) do
         local expiry = (self.exits[row] or row.at)+hour
         if row==self.inside then inside=1
         elseif expiry>t then expires[#expires+1]=expiry end
+        if details and (row==self.inside or expiry>t) then
+            details[#details+1]={name=row.name,index=i,seconds=row~=self.inside and expiry-t or nil}
+        end
     end
+    if details then table.sort(details,freesFirst) end
     table.sort(expires)
     local count = #expires+inside
     local expiry = expires[math.max(1,count-4)]

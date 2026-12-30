@@ -50,7 +50,7 @@ function Widget:GetScale() return self.scale or 1 end
 function Widget:GetEffectiveScale()
     return self:GetScale() * (self.parent and self.parent:GetEffectiveScale() or 1)
 end
-function Widget:GetCenter() return self.center or 960, 540 end
+function Widget:GetCenter() return self.center or 960, self.centerY or 540 end
 function Widget:SetFrameStrata(value) self.strata = value end
 function Widget:SetEnabled(value) self.enabled = value end
 function Widget:SetAlpha(value) self.alpha = value end

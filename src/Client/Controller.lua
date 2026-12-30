@@ -668,6 +668,9 @@ function addon.Connect()
         notice("Entry counters unavailable. Existing lockout data left untouched.")
     end
     c.options.updateEntries = function() c:UpdateEntries() end
+    c.options.hourlyVisits = function(details)
+        if c.ledger then return c.ledger:Remaining(details) end
+    end
     c.options.expenses, c.options.personal = c.pricing.expenses, c.pricing.personal
     if c.pricingLocked then notice("Unknown pricing settings. Using vendor defaults without saving changes.") end
     c.options.layout = loadLayout()
@@ -722,7 +725,7 @@ function addon.Connect()
     end
     SlashCmdList.LOOTFLOW = dispatch
     if addon.NewMinimapButton then
-        c.minimap = addon.NewMinimapButton(c.options.layout, dispatch)
+        c.minimap = addon.NewMinimapButton(c.options.layout, dispatch, c.options)
     end
     return c
 end

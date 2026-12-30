@@ -1,10 +1,8 @@
 local _, addon = ...
 
-local function dismiss(button)
-    if GameTooltip:IsOwned(button) then GameTooltip:Hide() end
-end
+local dismiss = addon.Graphite.hideTip
 
-function addon.NewMinimapButton(layout, command)
+function addon.NewMinimapButton(layout, command, options)
     if not Minimap then return end
     local b = CreateFrame("Button", "LootFlowMinimapButton", Minimap)
     b:SetSize(32, 32)
@@ -64,14 +62,7 @@ function addon.NewMinimapButton(layout, command)
     b:SetScript("OnShow", position)
     Minimap:HookScript("OnSizeChanged", position)
     b:SetScript("OnEnter", function()
-        GameTooltip:SetOwner(b, "ANCHOR_LEFT")
-        GameTooltip:SetText("LootFlow")
-        GameTooltip:AddLine("Left-click: Toggle tracker")
-        GameTooltip:AddLine("Right-click: Dashboard")
-        if b:GetParent() == Minimap then
-            GameTooltip:AddLine("Drag to move")
-        end
-        GameTooltip:Show()
+        addon.Graphite.lockouts(b,b,options,false,true)
     end)
     b:SetScript("OnLeave", dismiss)
     b:SetScript("OnClick", function(_, key)

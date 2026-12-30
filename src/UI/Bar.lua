@@ -45,9 +45,7 @@ function addon.ValidBar(cfg)
     return count > 0
 end
 
-local function dismiss(owner)
-    if GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
-end
+local dismiss = ui.hideTip
 
 local function popup(b, width, height)
     local box = CreateFrame("Frame", nil, b.frame)
@@ -104,7 +102,7 @@ local function lootWindow(b)
 end
 
 -- Only show short action hints after a deliberate hover, clear of the strip.
-local function hint(b, owner, text)
+local function hint(b, owner, key)
     local function clear()
         if b.dragging == owner then return end
         owner:SetScript("OnUpdate", nil)
@@ -118,14 +116,13 @@ local function hint(b, owner, text)
             if elapsed < .65 then return end
             owner:SetScript("OnUpdate", nil)
             if b.editing then return end
-            local _, y = b.frame:GetCenter()
-            local _, middle = b.panel.parent:GetCenter()
-            local below = y * b.frame:GetScale() > middle
-            GameTooltip:SetOwner(owner, "ANCHOR_NONE")
-            GameTooltip:ClearAllPoints()
-            GameTooltip:SetPoint(below and "TOP" or "BOTTOM", owner, below and "BOTTOM" or "TOP", 0, below and -6 or 6)
-            GameTooltip:SetText(text or owner.hint)
-            GameTooltip:Show()
+            if key=="entries" or key=="next" then
+                ui.lockouts(owner,b.frame,b.panel.options,true)
+            elseif (key=="rate" or key=="total") and b.panel.session then
+                ui.earnings(owner,b.frame,b.panel,"Click for session details",true)
+            else
+                ui.hint(owner,b.frame,key and "Click for session details" or owner.hint,nil,true)
+            end
         end)
     end)
     owner:SetScript("OnLeave", clear)
@@ -269,8 +266,8 @@ local function segment(b, key)
     cell.value = label(cell, 0, 0, 1, 1, 13, "CENTER", "", nil, true)
     cell.editLine = rect(cell, 0, 0, 1, 2, mint, "OVERLAY")
     cell.editLine:Hide()
-    if key == "rate" or key == "total" or key == "runGold" then
-        hint(b, cell, "Click for session details")
+    if key=="rate" or key=="total" or key=="runGold" or key=="entries" or key=="next" then
+        hint(b, cell, key)
     end
     cell:RegisterForDrag("LeftButton")
     cell:SetScript("OnDragStart", function()

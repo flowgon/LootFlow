@@ -34,6 +34,52 @@ end
 addon.PanelMoney = money
 addon.PanelClock = clock
 
+function addon.HourlyTip(options)
+    local visits, rows = {}, {}
+    local hourly, daily, wait
+    if options.hourlyVisits then hourly,daily,wait = options.hourlyVisits(visits) end
+    if not hourly then
+        return "Hourly lockouts", "", {{"Entry history unavailable"}}
+    end
+    if #visits==0 then
+        rows[1] = {"No active hourly lockouts"}
+    else
+        rows[1] = {"DUNGEON", "FREES IN", "caption"}
+        local marked
+        for i,v in ipairs(visits) do
+            local nextUp = not marked and v.seconds and v.seconds==wait
+            local suffix = not v.seconds and "  ·  Inside" or nextUp and "  ·  Next" or ""
+            rows[i+1] = {v.name..suffix, v.seconds and clock(v.seconds) or "1h from exit", nextUp and "accent"}
+            marked = marked or nextUp
+        end
+    end
+    if daily==0 then rows[#rows+1] = {"Daily limit  ·  Next entry", clock(wait)}
+    elseif #visits==0 and wait then rows[#rows+1] = {"Next daily slot",clock(wait)} end
+    rows[#rows+1] = {"All dungeons", (5-hourly).." of 5 used", "footer"}
+    return "Hourly lockouts", hourly.." remaining", rows
+end
+
+function addon.IncomeTip(session, options, hint)
+    if not session then return end
+    local t = addon.Totals(session.total, options.expenses, options.personal)
+    local pending = t.pending>0
+    local rows = {
+        {"Coin looted", money(t.coins)},
+        {"Loot value", money(t.vendor+t.market,false,pending)},
+        {"Gross", money(t.gross,false,pending)},
+        {options.expenses and "Expenses" or "Expenses (off)", money(t.costs)},
+        {"Net profit", money(t.net,false,pending), "subtotal"},
+        {"Personal value", money(t.personal,true)},
+    }
+    if options.personal and t.personal>0 then
+        rows[#rows+1] = {"Financial / h", money(t.financialRate,false,pending)}
+    end
+    rows[#rows+1] = {"Gold / h", money(t.displayRate,options.personal and t.personal>0,pending), "accent"}
+    if hint then rows[#rows+1] = {hint,nil,"footer"} end
+    local count = #session.runs
+    return "Session earnings", count..(count==1 and " run" or " runs"), rows
+end
+
 function addon.PanelFigures(scope, options)
     local t = addon.Totals(scope, options.expenses, options.personal)
     local marked = options.personal and t.personal > 0
