@@ -64,8 +64,14 @@ local function source(r)
     return addon.PriceLabels[r.source] or "Fixed cost"
 end
 
-local function scope(run)
+local function scope(run,minute)
+    if minute then return "Session · "..minute.."m" end
     return run and "Run "..run or "Session"
+end
+
+local function frequency(r)
+    if r.every then return "Every "..r.every..(r.perRun and " runs" or " min") end
+    return r.perRun and "Each run" or "Session"
 end
 
 local function clamp(offset,n,limit)
@@ -75,6 +81,7 @@ end
 function View:Close()
     self.modal:Hide()
     self.name:ClearFocus()
+    self.interval:ClearFocus()
     self.item:ClearFocus()
     self.search:ClearFocus()
     self.scroll:SetScript("OnUpdate",nil)
@@ -159,9 +166,15 @@ function View:Prompt(title,kind,fn,value)
     self.error:SetText("")
     self.save.caption:SetText(kind=="delete" and "Delete" or "Save")
     self.name.holder:SetShown(kind=="name")
+    self.interval.holder:SetShown(kind=="interval")
+    self.intervalHelp:SetShown(kind=="interval")
     self.amountFrame:SetShown(kind=="money")
     self.warning:SetShown(kind=="delete")
-    if kind=="money" then self.amount:Set(value)
+    if kind=="interval" then
+        self.interval:SetText(tostring(value))
+        self.interval:SetFocus()
+        self.interval:HighlightText()
+    elseif kind=="money" then self.amount:Set(value)
     elseif kind=="name" then self.name:SetText(value or "") self.name:SetFocus() end
 end
 
@@ -281,6 +294,8 @@ local function dialogs(v,f)
     ui.rect(d,0,0,422,2,mint,"BORDER")
     v.title = label(d,18,11,387,29,15,"",mint,nil,true)
     v.name = input(d,19,53,382,"Preset name")
+    v.interval = input(d,19,53,72,"Count")
+    v.intervalHelp = label(d,102,53,303,30,12,"",muted)
     v.warning = label(d,19,52,384,32,13,"Existing charges and completed sessions stay intact.",muted)
     local amounts = box(d,19,53,380,30)
     v.amount = ui.moneyInputs(amounts,0,0)
@@ -297,6 +312,8 @@ local function dialogs(v,f)
     v.save = button(d,284,139,117,"Save",confirm,"primary")
     v.name:SetScript("OnEnterPressed",confirm)
     v.name:SetScript("OnEscapePressed",function() v:Close() end)
+    v.interval:SetScript("OnEnterPressed",confirm)
+    v.interval:SetScript("OnEscapePressed",function() v:Close() end)
     choiceMenu(v,mask)
     mask:Hide()
 end
@@ -337,6 +354,28 @@ function View:Farm()
             p.place,p.profile,p.auto = a.place,a.profile,nil
         end
         self:Refresh()
+    end)
+end
+
+function View:Frequency(r,name)
+    local selected = r.every and (r.perRun and 3 or 4) or (r.perRun and 2 or 1)
+    local choices = {"Once per session","Each run","Every X runs  ›","Every X minutes  ›"}
+    if r.every then choices[selected]=frequency(r).."  ›" end
+    self:Choose("frequency","Frequency  ·  "..name,choices,selected,function(i)
+        if i<=2 then
+            r.perRun,r.every = i==2,nil
+            self:Refresh()
+            return
+        end
+        local runs = i==3
+        local units = runs and "runs" or "minutes"
+        self.intervalHelp:SetText(runs and "runs, starting with Run 1" or "active minutes, starting at minute 0")
+        self:Prompt("Charge every X "..units.."  ·  "..name,"interval",function()
+            local n = tonumber(self.interval:GetText():match("^%s*(%d+)%s*$") or "")
+            if not n or n<1 or n>999 then return "Enter a whole number from 1 to 999." end
+            r.perRun,r.every = runs,n
+            if runs and n==1 then r.every=nil end
+        end,selected==i and r.every or (runs and 3 or 60))
     end)
 end
 
@@ -453,13 +492,14 @@ local function buildRows(v,parent)
         b.less = button(b,177,7,26,"−",function() change(v,b,-1) end)
         b.qty = label(b,203,7,35,30,13,"",nil,"CENTER")
         b.more = button(b,238,7,26,"+",function() change(v,b,1) end)
-        b.frequency = selector(button(b,272,7,91,"",function()
-            b.row.perRun=not b.row.perRun
-            v:Refresh()
-        end,"filter"),"swap")
+        b.frequency = selector(button(b,268,7,98,"",function()
+            v:Frequency(b.row,b.name:GetText())
+        end,"filter"))
         hint(v,b.frequency,function()
-            return b.row.perRun and "Click to charge once per session instead."
-                or "Click to charge for each run instead."
+            local r = b.row
+            if not r.every then return "Charge once per session, each run or at a custom interval." end
+            if r.perRun then return "Charge on runs 1, "..(1+r.every)..", "..(1+2*r.every).." and so on." end
+            return "Charge at session start and every "..r.every.." min. Pauses and offline time are excluded."
         end)
         b.scope = label(b,272,7,91,30,13,"",muted,"CENTER")
         b.source = selector(button(b,370,7,105,"",function()
@@ -531,11 +571,11 @@ function View:Rows()
             enable(b.remove,editable)
             enable(b.edit,editable)
             if ledger then
-                b.scope:SetText(scope(r.run))
+                ui.fit(b.scope,13,scope(r.run,r.minute))
                 ui.fit(b.unit,13,money(r.unit))
                 ui.fit(b.cost,14,money(r.amount))
             else
-                ui.fit(b.frequency.caption,13,r.perRun and "Each run" or "Session")
+                ui.fit(b.frequency.caption,13,frequency(r))
                 local unit = self.quotes[r]
                 ui.fit(b.source.caption,13,unit and money(unit) or "No quote")
                 ui.fit(b.cost,14,money(unit and unit*r.qty))
@@ -546,6 +586,7 @@ end
 
 function View:PreviewCharges()
     local p,preview = self.preset,self.preview
+    self.previewMinute = self.session and E.Minute(self.session)
     self.pendingItems,preview.lines = {},{}
     local amount,reason,entries,missing
     if not p then reason = "Create a preset in the library."
@@ -560,7 +601,7 @@ function View:PreviewCharges()
         local info = self.c:Metadata(e.item)
         if not info or not info.name then self.pendingItems[e.item]=true end
         local name = e.qty.."× "..(info and info.name or "Item "..e.item)
-        preview.lines[i] = {name=name.."  ·  "..scope(e.run),cost=money(e.value)}
+        preview.lines[i] = {name=name.."  ·  "..scope(e.run,e.minute),cost=money(e.value)}
         if i<=2 then names[i]=name end
     end
     if #preview.lines>2 then names[3]="+"..(#preview.lines-2).." more" end
@@ -649,16 +690,18 @@ function View:Refresh(message)
         ui.fit(self.farm.caption,13,assigned or "Assign farm")
         self.auto:Select(p.auto==true)
         enable(self.auto,p.place and assigned~="Farm removed" and not c.pricingLocked)
-        local once,each = 0,0
+        local once,each,intervals = 0,0,false
         self.quotes={}
         for _,r in ipairs(p.items) do
             local unit = E.Quote(c,r)
+            if r.every then intervals=true end
             self.quotes[r]=unit
             if not unit then reason="Choose a unit cost for missing quotes."
             elseif r.perRun then each=each+unit*r.qty
             else once=once+unit*r.qty end
         end
-        ui.fit(self.estimate,13,reason or ("Session  "..money(once).."     Each run  "..money(each)))
+        ui.fit(self.estimate,13,reason or (intervals and "Session start  "..money(once).."     Run 1  "..money(each)
+            or "Session  "..money(once).."     Each run  "..money(each)))
     else
         ui.fit(self.choose.caption,13,p and p.name or "Create a preset first")
         enable(self.choose,p~=nil)
@@ -674,7 +717,7 @@ function View:Refresh(message)
     self.apply.caption:SetText(caption)
     enable(self.apply,self.running and p and #p.items>0)
     local help = ledger and "Hover over To add for details. Apply checks prices again."
-        or "Click frequency to switch timing or unit cost to choose a price source."
+        or "Choose a frequency and a unit cost for each item."
     if not self.running then
         help = ledger and "Start or resume a session to record expenses."
             or "Edit frequency and unit cost here. Start or resume to apply."
@@ -834,7 +877,9 @@ function addon.NewExpenseView(settings,f)
             or v.state~=(s and s.state) or v.amountSeen~=(s and s.total.costs)
             or v.deductSeen~=v.c.options.expenses then
             if v.page=="Options" then v.settings:Refresh() else v:Refresh() end
-        elseif v.page=="Ledger" then v:Totals() end
+        elseif v.page=="Ledger" then
+            if s and v.previewMinute~=E.Minute(s) then v:PreviewCharges() else v:Totals() end
+        end
     end)
     return v
 end
