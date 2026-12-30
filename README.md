@@ -34,6 +34,18 @@ LootFlow adds looted coins and the value of acquired items, then divides by acti
 - **Personal value** — Assign a per-item amount to personal drops. It replaces that item's financial price. Toggle inclusion in **Setup → Session**.
 - **Expenses** — Enter costs while running. Adding a cost enables deductions. Turning deductions off keeps the entries.
 
+## When an alt resets the dungeon
+
+Keep your session open when you log out inside a dungeon such as Maraudon. Have your party leader reset while you are offline. Log back into the same character inside the dungeon.
+
+With LootFlow on both characters, a same-account leader can leave a reset confirmation in shared saves. On separate accounts, keep the leader online and in the party while the main logs in. LootFlow asks the leader for confirmation by an automatic, targeted addon whisper. The leader replies only for an offline party member after a successful reset. Messages contain a request number and, on success, the reset time and dungeon name. No loot or earnings are sent.
+
+Automatic matching requires a recent reset within the past hour. If the leader logged off, reloaded, or lacks LootFlow, you can still confirm the reset yourself.
+
+If LootFlow asks **Did your party reset the dungeon?** choose **New run** for a fresh copy or **Same run** if you reconnected without a reset. New run counts one entry toward both limits and starts the run clock at login. Session totals and pause state carry over. A UI reload alone never confirms a reset.
+
+Keep using **Reset** outside the dungeon for normal exit and re-entry. **Next Run** splits the timer without using an entry.
+
 ## Dashboard settings
 
 Use **Show tracker** or **Hide tracker** in the sidebar to toggle the tracker while keeping the dashboard open. Your session keeps running.
@@ -93,11 +105,11 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 
 Drag either panel header to move it. On Bar, drag the left grip to move or the right grip to resize. In Unlock Mode, use the lower-right grip for width, Snap for 10-unit steps and Nudge for one-unit adjustments.
 
-## What to expect in v0.1.5
+## What to expect in v0.1.6
 
 Designed for solo farming. Normal logout and reload save one recovery slot per character. Each character has its own tracker layout and font. Pricing preferences, category membership, expense presets and history are shared across the account.
 
-Upgrading from v0.1.4 keeps your saved sessions, pricing rules and tracker layouts. Automatic charges are off until you enable them for a farm. You can still enter costs by hand without creating a preset.
+Upgrading from v0.1.5 keeps your sessions, entry counts, expense presets and tracker layouts.
 
 Before downgrading, close all clients and back up your LootFlow saved variables. Versions before v0.1.5 do not save expense presets. Versions before v0.1.2 do not save category rules or membership changes.
 
@@ -131,7 +143,7 @@ History pauses with a warning at 2,000 sessions or 50,000 combined loot batches,
 
 Hourly slots follow the current or most recent dungeon. Daily slots cover this character's observed entries over 24 hours. Earlier entries and missed resets can affect counts. Nearby deaths can contribute to kills. Some group or localized loot messages may be missed, and disenchant output detection is approximate.
 
-[Release notes](docs/releases/v0.1.5.md) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
+[Release notes](docs/releases/v0.1.6.md) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
 
 ## Build and test
 

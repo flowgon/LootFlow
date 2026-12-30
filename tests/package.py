@@ -8,11 +8,11 @@ from zipfile import ZipFile
 from client import ROOT
 import run
 
-VERSION = "0.1.6-dev"
+VERSION = "0.1.6"
 PACKAGE = ROOT / "dist" / f"LootFlow-{VERSION}-forever.zip"
 EXPECTED = [
     "LootFlow/BRANDING.txt", "LootFlow/Bootstrap.lua", "LootFlow/Client/Controller.lua", "LootFlow/Client/Kills.lua",
-    "LootFlow/Client/Messages.lua", "LootFlow/Core/Clock.lua", "LootFlow/Core/Expenses.lua", "LootFlow/Core/Farms.lua", "LootFlow/Core/Inspection.lua", "LootFlow/Core/Lockouts.lua", "LootFlow/Core/Loot.lua", "LootFlow/Core/Overview.lua",
+    "LootFlow/Client/Messages.lua", "LootFlow/Client/Resets.lua", "LootFlow/Core/Clock.lua", "LootFlow/Core/Expenses.lua", "LootFlow/Core/Farms.lua", "LootFlow/Core/Inspection.lua", "LootFlow/Core/Lockouts.lua", "LootFlow/Core/Loot.lua", "LootFlow/Core/Overview.lua",
     "LootFlow/Core/Session.lua",
     "LootFlow/Core/Valuation.lua", "LootFlow/LICENSE.txt", "LootFlow/LootFlow.toc",
     "LootFlow/Media/BarlowSemiCondensed-Medium.ttf", "LootFlow/Media/BarlowSemiCondensed-SemiBold.ttf",

@@ -14,6 +14,7 @@ events:SetScript("OnEvent", function(self, event, ...)
         self:UnregisterEvent(event)
         addon.controller = addon.Connect()
         addon.RegisterKills(self, addon.controller)
+        if addon.Resets then addon.Resets.Connect(self,addon.controller) end
         local unavailable = {}
         for _, key in ipairs({
             "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED",
@@ -33,6 +34,8 @@ events:SetScript("OnEvent", function(self, event, ...)
     local c = addon.controller
     if event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
         addon.Graphite.refreshPixels()
+    elseif event == "CHAT_MSG_ADDON" then
+        addon.Resets.Receive(c,...)
     elseif event == "UNIT_DIED" then
         addon.UnitDied(c, ...)
     elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then

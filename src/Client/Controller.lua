@@ -89,6 +89,33 @@ function Controller:Start()
     if self.editor and self.editor.sessionPage then self.editor:OpenSession() end
 end
 
+function Controller:EndReturn()
+    self.returning = nil
+    if self.returnPrompt then self.returnPrompt:Hide() end
+end
+
+function Controller:ConfirmReturn(expected)
+    local p,s = self.returning,self.session
+    self:EndReturn()
+    if not p or p.key ~= expected or self.instance ~= expected or not s or s.state == "stopped"
+        or s.current ~= p.run then return end
+    local name,base = location()
+    if name ~= p.name or base ~= "party:"..name then return end
+    local n = (self.generations[name] or 0)+1
+    -- Do not let a conflicting saved generation overwrite another run.
+    if s.byInstance[base..":"..n] then return end
+    self.generations[name] = n
+    self.instance = base..":"..n
+    -- Zone may already have counted the entry if the old one expired.
+    if self.ledger and not p.counted then
+        self.ledger:Enter(name,p.at)
+    end
+    s:SplitReturn(self.instance,p)
+    self.panel.whole = false
+    self:ChargeSupplies("run")
+    self.panel:Refresh()
+end
+
 function Controller:Zone(initial, reload)
     local name, key = location()
     if self.recovery or not self.worldReady then
@@ -97,17 +124,18 @@ function Controller:Zone(initial, reload)
         return
     end
     self.options.zone = self.stoppedZone or name
-    -- A map ID identifies a dungeon, not a particular copy. Reuse the
-    -- previous key unless the client explicitly confirmed a reset.
+    -- The map alone cannot distinguish two visits to the same dungeon.
     if key then
         self.lastDungeon = name
         key = key .. ":" .. (self.generations[name] or 0)
     end
+    local counted
     if key ~= self.instance then
         self:DismissPrompt()
+        self:EndReturn()
         self.instance = key
         local dungeon = key and key:match("^party:")
-        if dungeon and self.ledger then self.ledger:Enter(name) end
+        if dungeon and self.ledger then counted = self.ledger:Enter(name) end
         local before = self.session and #self.session.runs
         if self.session then self.session:Location(key) end
         if key and self.session and not self.session.profileDungeon then
@@ -126,6 +154,7 @@ function Controller:Zone(initial, reload)
         end
     end
     self.panel:Refresh()
+    return counted
 end
 
 function Controller:Save()
@@ -134,6 +163,7 @@ function Controller:Save()
     if data then
         LootFlowItemLinksDB = addon.SaveItemLinks(self.session)
         LootFlowItemLinksDB.profile = self.session.profile
+        if addon.Resets then addon.Resets.Save(self,LootFlowItemLinksDB) end
         LootFlowSessionDB = data
     else
         notice("Unable to save this session. Previous data left intact.")
@@ -168,10 +198,14 @@ function Controller:EnterWorld(reload)
     if reload then
         for key in pairs(saved.lines) do self.session.events[key] = true end
     end
+    local prior = LootFlowSessionDB.current and LootFlowSessionDB.runs[LootFlowSessionDB.current]
     self.instance = nil
-    self:Zone(true)
+    local counted = self:Zone(true)
     if not self.instance then self.session:Location(nil) end
     if saved.running then self.session:Resume() end
+    if initial and not reload and prior and prior.key == self.instance and addon.Resets then
+        addon.Resets.Check(self,counted)
+    end
     for id in pairs(self.session.total.items) do
         self:Resolve(id)
     end
@@ -217,6 +251,7 @@ function Controller:Action(action, item)
     elseif action == "resume" and s then
         s:Resume()
     elseif action == "stop" and s and s.state ~= "stopped" then
+        self:EndReturn()
         self.stoppedZone = self.options.zone
         s:Stop()
         if self.history then
@@ -235,6 +270,7 @@ function Controller:Action(action, item)
         if self.panel.bar then self.panel.bar:Close() end
         self.panel:SetSession(nil)
     elseif action == "nextRun" and s and s.state ~= "stopped" then
+        self:EndReturn()
         if s:NextRun(self.instance) then
             self:ChargeSupplies("run")
             self.panel.whole = false
@@ -480,6 +516,7 @@ function Controller:Chat(event, text, line)
     if type(text) ~= "string" then return end
     if event == "CHAT_MSG_SYSTEM" then
         local name = self.messages.reset(text)
+        if name and not self.instance and addon.Resets then addon.Resets.Success(self,name) end
         if name and not self.instance and (name == self.lastDungeon or (self.ledger and self.ledger:Last(name))) then
             if self.ledger then self.ledger:Reset(name) end
             self.generations[name] = (self.generations[name] or 0) + 1

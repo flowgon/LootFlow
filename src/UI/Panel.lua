@@ -337,7 +337,7 @@ end
 addon.Graphite.nextRunButton = nextRunButton
 
 -- A separate non-modal frame keeps entry prompts available with the panel hidden.
-function addon.NewEntryPrompt(accept)
+function addon.NewEntryPrompt(accept, returning, decline)
     local f = CreateFrame("Frame", nil, UIParent)
     f:Hide()
     f:SetFrameStrata("DIALOG")
@@ -350,10 +350,13 @@ function addon.NewEntryPrompt(accept)
     f.mark = icon(f, "mark", 13, 10, 19, mint)
     label(f, 39, 5, 68, 28, 13, "LEFT", "LootFlow", mint, true)
     local zone = label(f, 110, 5, 241, 28, 13, "RIGHT", "", muted)
-    label(f, 18, 48, 332, 24, 16, "LEFT", "No session is running.")
-    label(f, 18, 72, 332, 21, 14, "LEFT", "Do you want to start one?", muted)
-    f.later = button(f, 16, 107, 136, 34, "Not now", function() f:Hide() end)
-    f.start = button(f, 160, 107, 192, 34, "Start session", function()
+    label(f, 18, 48, 332, 24, 16, "LEFT", returning and "Did your party reset the dungeon?" or "No session is running.")
+    label(f, 18, 72, 332, 21, 14, "LEFT", returning and "A new run counts one dungeon entry." or "Do you want to start one?", muted)
+    f.later = button(f, 16, 107, 136, 34, returning and "Same run" or "Not now", function()
+        f:Hide()
+        if decline then decline() end
+    end)
+    f.start = button(f, 160, 107, 192, 34, returning and "New run" or "Start session", function()
         if not f:IsShown() then return end
         local key = f.entry
         f:Hide()

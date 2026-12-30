@@ -47,12 +47,18 @@ function Ledger:Last(name)
     end
 end
 
-function Ledger:Enter(name)
+function Ledger:Enter(name, returnedAt)
     local t = self:Time()
     if not t then return end
     local last = self:Last(name)
-    if last and not last.reset then return end
-    self.entries[#self.entries + 1] = { name = name, at = t }
+    if returnedAt then
+        local latest = self.entries[#self.entries]
+        if returnedAt > t or returnedAt + day <= t or (latest and returnedAt < latest.at) then return end
+        if last then last.reset = true end
+    elseif last and not last.reset then
+        return
+    end
+    self.entries[#self.entries + 1] = { name = name, at = returnedAt or t }
     return true
 end
 
