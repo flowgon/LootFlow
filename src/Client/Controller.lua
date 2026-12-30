@@ -39,7 +39,7 @@ function Controller:UpdateEntries()
     options.profile = self:ProfileLabel()
     options.hourly, options.daily, options.nextSeconds = nil, nil, nil
     if not self.ledger then return end
-    local hourly, daily, wait = self.ledger:Remaining(self.lastDungeon)
+    local hourly, daily, wait = self.ledger:Remaining()
     if hourly then
         options.hourly = hourly .. " / 5"
         options.daily = daily .. " / 30"
@@ -106,8 +106,7 @@ function Controller:ConfirmReturn(expected)
     if s.byInstance[base..":"..n] then return end
     self.generations[name] = n
     self.instance = base..":"..n
-    -- Zone may already have counted the entry if the old one expired.
-    if self.ledger and not p.counted then
+    if self.ledger then
         self.ledger:Enter(name,p.at)
     end
     s:SplitReturn(self.instance,p)
@@ -116,7 +115,7 @@ function Controller:ConfirmReturn(expected)
     self.panel:Refresh()
 end
 
-function Controller:Zone(initial, reload)
+function Controller:Zone(initial, reload, priorKey)
     local name, key = location()
     if self.recovery or not self.worldReady then
         self.options.zone = name
@@ -129,13 +128,22 @@ function Controller:Zone(initial, reload)
         self.lastDungeon = name
         key = key .. ":" .. (self.generations[name] or 0)
     end
-    local counted
     if key ~= self.instance then
         self:DismissPrompt()
         self:EndReturn()
-        self.instance = key
         local dungeon = key and key:match("^party:")
-        if dungeon and self.ledger then counted = self.ledger:Enter(name) end
+        -- Reloading or resuming inside the same run is not an entry. Party
+        -- resets during logout are counted separately on confirmation.
+        if dungeon and self.ledger and not reload and key ~= priorKey then
+            local counted = self.ledger:Enter(name)
+            local s = self.session
+            if counted and s and s.state ~= "stopped" and s.byInstance[key] then
+                -- A new entry after the old slot expired can reuse the map key.
+                self.generations[name] = (self.generations[name] or 0) + 1
+                key = "party:" .. name .. ":" .. self.generations[name]
+            end
+        end
+        self.instance = key
         local before = self.session and #self.session.runs
         if self.session then self.session:Location(key) end
         if key and self.session and not self.session.profileDungeon then
@@ -154,7 +162,6 @@ function Controller:Zone(initial, reload)
         end
     end
     self.panel:Refresh()
-    return counted
 end
 
 function Controller:Save()
@@ -200,11 +207,12 @@ function Controller:EnterWorld(reload)
     end
     local prior = LootFlowSessionDB.current and LootFlowSessionDB.runs[LootFlowSessionDB.current]
     self.instance = nil
-    local counted = self:Zone(true)
+    local priorKey = prior and self.session.state ~= "stopped" and prior.key
+    self:Zone(true, reload, priorKey)
     if not self.instance then self.session:Location(nil) end
     if saved.running then self.session:Resume() end
-    if initial and not reload and prior and prior.key == self.instance and addon.Resets then
-        addon.Resets.Check(self,counted)
+    if initial and not reload and priorKey and priorKey == self.instance and addon.Resets then
+        addon.Resets.Check(self)
     end
     for id in pairs(self.session.total.items) do
         self:Resolve(id)
