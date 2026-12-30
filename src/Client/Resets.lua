@@ -133,7 +133,7 @@ local function offer(c,p)
     c.returnPrompt:Offer(p.name,p.key)
 end
 
-function R.Check(c,counted)
+function R.Check(c)
     local s,key = c.session,c.instance
     local name = key and key:match("^party:(.+):%d+$")
     if not name or not s.current or s.state == "stopped" then return end
@@ -145,7 +145,7 @@ function R.Check(c,counted)
     if not left and not party() then return end
     local db,v = handoff(c)
     local run = s.current
-    local p = {key=key,name=name,run=run,at=at,left=left,counted=counted,
+    local p = {key=key,name=name,run=run,at=at,left=left,
         elapsed=run.clock:Elapsed(),coins=run.coins,kills=run.kills,batches=#s.batches}
     c.returning = p
     if v and v.owner == member("player") then

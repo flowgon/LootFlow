@@ -463,7 +463,7 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.check_slots(4, 29)
         self.return_inside(snapshot, zone="Sunken Temple")
         self.assertIsNone(self.ctrl.returnPrompt)
-        self.check_slots(4, 28)
+        self.check_slots(3, 28, "49:00")
 
     def test_stale_return_and_expired_entry(self):
         snapshot = self.logout_inside()
@@ -508,9 +508,134 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.enter()
         self.check_slots(3, 28)
         self.enter("Maraudon")
-        self.check_slots(4, 27)
+        self.check_slots(2, 27)
         self.enter("Sunken Temple")
-        self.check_slots(3, 27)
+        self.check_slots(2, 27)
+
+    def test_two_maraudon_entries_clear_and_accept_temple_prompt(self):
+        self.enter()
+        self.enter(None)
+        self.api.emit("PLAYER_LOGOUT")
+        self.login(entries=plain_data(self.g.LootFlowEntriesDB), offline=8*3600)
+        self.enter(None)
+        self.check_slots(5, 29)
+        self.enable_prompt()
+        self.enter("Maraudon")
+        click(self.ctrl.prompt.start)
+        self.api.advance(600)
+        self.reset()
+        self.enter("Maraudon")
+        self.api.advance(600)
+        self.enter(None)
+        click(self.p.stop)
+        click(self.p.stop)
+        self.assertIsNone(self.ctrl.session)
+        self.check_slots(3, 27, "40:00")
+        self.enter()
+        self.assertTrue(self.ctrl.prompt.shown)
+        self.check_slots(2, 26, "40:00")
+        click(self.ctrl.prompt.start)
+        self.assertEqual(self.ctrl.session.current.index, 1)
+        self.check_slots(2, 26, "40:00")
+        self.enter(None)
+        self.enter()
+        self.check_slots(2, 26, "40:00")
+        self.reset()
+        self.enter()
+        self.check_slots(1, 25, "40:00")
+        self.assertEqual(self.ctrl.session.current.index, 2)
+        self.api.advance(2400)
+        self.check_slots(2, 25, "10:00")
+
+    def test_expired_entry_while_idle_then_decline(self):
+        self.enter()
+        self.enter(None)
+        self.api.emit("PLAYER_LOGOUT")
+        self.login(entries=plain_data(self.g.LootFlowEntriesDB), offline=8*3600)
+        self.enter(None)
+        self.enable_prompt()
+        self.check_slots(5, 29)
+        self.enter()
+        click(self.ctrl.prompt.later)
+        self.assertIsNone(self.ctrl.session)
+        self.check_slots(4, 28, "1:00:00")
+        self.api.advance(16*3600)
+        self.check_slots(5, 29)
+
+    def test_same_dungeon_return_at_rolling_hour_boundary(self):
+        self.enter()
+        click(self.p.play)
+        self.loot(1)
+        self.api.advance(3599)
+        self.enter(None)
+        self.enter()
+        self.check_slots(4, 29, "00:01")
+        s = self.ctrl.session
+        self.assertEqual(len(s.runs), 1)
+        self.api.advance(1)
+        self.enter()  # Repeated world events while still inside.
+        self.check_slots(5, 29)
+        self.assertEqual(len(s.runs), 1)
+        self.enter(None)
+        self.enter()
+        self.enter()
+        self.check_slots(4, 28, "1:00:00")
+        self.assertEqual((len(s.runs), s.current.index), (2, 2))
+        self.assertEqual((s.runs[1].vendor, s.current.vendor), (2500, 0))
+        self.api.emit("PLAYER_LOGOUT")
+        self.assertIsNotNone(self.c.addon.ReadSession(self.g.LootFlowSessionDB))
+
+    def test_party_return_after_hour_expiry_waits_for_confirmation(self):
+        snapshot = self.logout_inside()
+        for reload in (True, False):
+            s = self.return_inside(snapshot, reload=reload, offline=8*3600)
+            self.check_slots(5, 29)
+            self.assertEqual(len(s.runs), 1)
+            if not reload:
+                click(self.ctrl.returnPrompt.start)
+                self.check_slots(4, 28, "1:00:00")
+                self.assertEqual(len(s.runs), 2)
+
+    def test_idle_reload_inside_after_hour_expiry_is_not_an_entry(self):
+        self.enter()
+        self.api.advance(3600)
+        self.api.emit("PLAYER_LOGOUT")
+        self.login(entries=plain_data(self.g.LootFlowEntriesDB), offline=3600)
+        self.g.dungeon = "Sunken Temple"
+        self.api.emit("PLAYER_ENTERING_WORLD", False, True)
+        self.api.emit("ZONE_CHANGED_NEW_AREA")
+        self.check_slots(5, 29)
+        click(self.p.play)
+        self.check_slots(5, 29)
+        self.enter(None)
+        self.enter()
+        self.check_slots(4, 28, "1:00:00")
+
+    def test_mixed_dungeons_share_the_fifth_slot_and_next_entry(self):
+        for i in range(5):
+            if i:
+                self.api.advance(600)
+            self.enter("Maraudon" if i % 2 else "Sunken Temple")
+            self.reset()
+        self.check_slots(0, 25, "20:00")
+        self.api.advance(1200)
+        self.check_slots(1, 25, "10:00")
+        self.enter("Maraudon")
+        self.check_slots(0, 24, "10:00")
+
+    def test_next_entry_respects_both_limits_across_dungeons(self):
+        # Five recent entries and 25 older entries, with the first daily
+        # slot becoming available ten minutes after the first hourly slot.
+        now = 1800000000 + 86400
+        ages = [84600 - i*900 for i in range(25)] + [2400, 1800, 1200, 600, 0]
+        rows = {i: {"name": "Maraudon" if i % 2 else "Sunken Temple", "at": now-age}
+                for i, age in enumerate(ages, 1)}
+        self.login(entries={"version": 1, "entries": rows}, offline=86400)
+        self.check_slots(0, 0, "30:00")
+        self.api.advance(1200)
+        self.check_slots(1, 0, "10:00")
+        self.api.advance(600)
+        self.check_slots(2, 1, "10:00")
 
     def test_hour_expiry_while_paused_and_sixth_run(self):
         self.enter()

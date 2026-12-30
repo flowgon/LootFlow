@@ -55,7 +55,8 @@ function Ledger:Enter(name, returnedAt)
         local latest = self.entries[#self.entries]
         if returnedAt > t or returnedAt + day <= t or (latest and returnedAt < latest.at) then return end
         if last then last.reset = true end
-    elseif last and not last.reset then
+    elseif last and not last.reset and last.at + hour > t then
+        -- Returning to the same copy within its hour does not use another slot.
         return
     end
     self.entries[#self.entries + 1] = { name = name, at = returnedAt or t }
@@ -67,17 +68,17 @@ function Ledger:Reset(name)
     if last then last.reset = true end
 end
 
-function Ledger:Remaining(name)
+function Ledger:Remaining()
     local t = self:Time()
     if not t then return end
     local count, expiry = 0, nil
     for i = #self.entries, 1, -1 do
         local row = self.entries[i]
         if row.at + hour <= t then break end
-        if row.name == name then
-            count = count + 1
-            if count <= 5 then expiry = row.at + hour end
-        end
+        count = count + 1
+        expiry = row.at + hour
+        -- With extra observations, a slot frees when the fifth newest expires.
+        if count == 5 then break end
     end
     local n = #self.entries
     if n >= 30 then

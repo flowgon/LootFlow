@@ -46,6 +46,12 @@ If LootFlow asks **Did your party reset the dungeon?** choose **New run** for a 
 
 Keep using **Reset** outside the dungeon for normal exit and re-entry. **Next Run** splits the timer without using an entry.
 
+## Dungeon entries
+
+The tracker shares **5 hourly** and **30 daily** entries across all dungeons for this character. Each entry frees its hourly slot after 60 minutes and its daily slot after 24 hours, including time offline. **Next entry** takes both limits into account.
+
+LootFlow counts the entry when you go in, even if you decline the session prompt. Starting, stopping or clearing a session leaves both counters alone. Returning to the same dungeon within the hour uses another slot only after a confirmed reset. Once the hour expires, the next entry counts again. Staying inside or reloading the UI doesn’t start another run.
+
 ## Dashboard settings
 
 Use **Show tracker** or **Hide tracker** in the sidebar to toggle the tracker while keeping the dashboard open. Your session keeps running.
@@ -141,7 +147,7 @@ Select an item to see how its value has changed. **Today’s prices** uses the o
 
 History pauses with a warning at 2,000 sessions or 50,000 combined loot batches, runs and expense entries. Existing results stay intact. Back up saved variables before returning to an older build without history support.
 
-Hourly slots follow the current or most recent dungeon. Daily slots cover this character's observed entries over 24 hours. Earlier entries and missed resets can affect counts. Nearby deaths can contribute to kills. Some group or localized loot messages may be missed, and disenchant output detection is approximate.
+Entry counts are based on what LootFlow observes. Missed entries or resets can affect them. Nearby deaths can contribute to kills. Some group or localized loot messages may be missed, and disenchant output detection is approximate.
 
 [Release notes](docs/releases/v0.1.6.md) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
 
