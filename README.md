@@ -48,15 +48,19 @@ With LootFlow on both characters, a same-account leader can leave a reset confir
 
 Automatic matching requires a recent reset within the past hour. If the leader logged off, reloaded, or lacks LootFlow, you can still confirm the reset yourself.
 
-If LootFlow asks **Did your party reset the dungeon?** choose **New run** for a fresh copy or **Same run** if you reconnected without a reset. New run counts one entry toward both limits and starts the run clock at login. Session totals and pause state carry over. A UI reload alone never confirms a reset.
+If LootFlow asks **Did your party reset the dungeon?** choose **New run** for a fresh copy or **Same run** if you reconnected without a reset. New run records one entry and starts the run clock at login. Session totals and pause state carry over. A UI reload alone never confirms a reset.
 
 Keep using **Reset** outside the dungeon for normal exit and re-entry. **Next Run** splits the timer without using an entry.
 
 ## Dungeon entries
 
-The tracker estimates **5 hourly** and **30 daily** entries across all dungeons for this character. Both counters show slots remaining. A fresh entry uses one slot immediately. The hourly slot frees 60 minutes after you leave that copy. The daily estimate still uses 24 hours from entry. Both clocks include offline time.
+The tracker uses this character's visits across all dungeons. Both timers include time offline.
 
-**Next entry** shows when a slot frees up, taking both limits into account. If only your current visit is active, it shows **1h from exit**. For a party reset while offline, LootFlow uses your logout time for the previous copy. Logging back into the same copy or reloading does not add another entry. Older visits without a recorded exit fall back to their entry time.
+- **Hourly** estimates how many of your five hourly slots remain. A fresh entry uses one slot immediately. LootFlow counts 60 minutes from leaving that copy before it frees the slot.
+- **Last 24h** counts fresh entries LootFlow recorded in the past 24 hours. Each entry drops out exactly 24 hours after you entered. The count can exceed 30 and does not reset at midnight.
+- **Next entry** shows the next hourly slot due to free up. On your first visit the countdown starts at entry and adjusts to 60 minutes when you leave. If you stay inside for an hour, the estimate reads **Pending** until you leave. Earlier exit timers take priority. A dash means all five slots are free.
+
+For a party reset while offline, LootFlow uses your logout time for the previous copy. Logging back into the same copy or reloading does not add another entry. Older visits without a recorded exit fall back to their entry time.
 
 Hover the entry counters, **Next entry** or the minimap button to see each active hourly slot and when it frees up. The earliest countdown appears first. Hover your gold per hour or total for a breakdown of earnings and costs. Item links still use WoW's own tooltips.
 
@@ -144,11 +148,11 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 
 Drag either panel header to move it. On Bar, drag the left grip to move or the right grip to resize. In Unlock Mode, use the lower-right grip for width, Snap for 10-unit steps and Nudge for one-unit adjustments.
 
-## What to expect in v0.1.8
+## What to expect in v0.1.9
 
 Designed for solo farming. Normal logout and reload save one recovery slot per character. Each character has its own tracker layout and font. Pricing preferences, category membership, expense presets and history are shared across the account.
 
-Upgrading from v0.1.7 keeps your sessions, recorded entries, expense presets and tracker layouts. Existing presets keep their schedules. LootFlow uses the entry time for older visits without a recorded exit, so the hourly estimate may be early while those visits are still active.
+Upgrading from v0.1.8 keeps your sessions, recorded entries, expense presets and tracker layouts. The old **Daily** counter becomes **Last 24h**. For example, if the tracker showed 6 of 30 slots remaining, it now shows 24 recorded entries.
 
 Before downgrading, close all clients and back up your LootFlow saved variables. Versions before v0.1.8 cannot edit presets with custom intervals. Versions before v0.1.5 do not save expense presets. Versions before v0.1.2 do not save category rules or membership changes.
 
@@ -180,9 +184,9 @@ Select an item to see how its value has changed. **Today’s prices** uses the o
 
 History pauses with a warning at 2,000 sessions or 50,000 combined loot batches, runs and expense entries. Existing results stay intact. Back up saved variables before returning to an older build without history support.
 
-Entry counts are based on what LootFlow observes. Missed entries or resets can affect them. Nearby deaths can contribute to kills. Some group or localized loot messages may be missed, and disenchant output detection is approximate.
+Entry counts are based on what LootFlow observes. Missed entries or resets can affect them. LootFlow skips protected system, loot and money messages that WoW prevents addons from reading. Nearby deaths can contribute to kills. Some group or localized loot messages may be missed, and disenchant output detection is approximate.
 
-[Release notes](docs/releases/v0.1.8.md) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
+[Release notes](docs/releases/v0.1.9.md) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
 
 ## Build and test
 

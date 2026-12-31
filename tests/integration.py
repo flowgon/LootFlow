@@ -14,7 +14,7 @@ class ClientFixture:
 
     def login(self, saved=None, offline=0, price=2500, pricing=None, entries=None, combat=False,
               unavailable=None, restricted=False, layout=None, before_login="", history=None, categories=None,
-              expenses=None):
+              expenses=None, links=None):
         self.c = Client(self.source)
         self.api = self.c.api
         self.g = self.c.lua.globals()
@@ -53,6 +53,8 @@ class ClientFixture:
             """)
         if entries is not None:
             self.g.LootFlowEntriesDB = self.c.lua.table_from(entries, recursive=True)
+        if links is not None:
+            self.g.LootFlowItemLinksDB = self.c.lua.table_from(links, recursive=True)
         if layout is not None:
             self.g.LootFlowLayoutDB = self.c.lua.table_from(layout, recursive=True)
         if saved is not None:
@@ -165,7 +167,8 @@ class Integration(ClientFixture, unittest.TestCase):
         tip = self.c.addon.Graphite.tooltip
         self.assertEqual(tip.title.text, "LootFlow  ·  Hourly")
         self.assertEqual(tip.rows[2].left.text, "Sunken Temple  ·  Inside")
-        self.assertEqual(tip.rows[6].left.text, "Drag to move")
+        self.assertEqual((tip.rows[4].left.text, tip.rows[4].right.text), ("Last 24 hours", "1 entry"))
+        self.assertEqual(tip.rows[7].left.text, "Drag to move")
         b.Fire(b, "OnClick", "LeftButton")
         self.assertFalse(tip.shown)
         b.Fire(b, "OnEnter")
@@ -351,14 +354,14 @@ class Integration(ClientFixture, unittest.TestCase):
         self.api.advance(10)
         c.frame.Fire(c.frame, "OnUpdate", 10)
         self.assertEqual((plain(c.total), c.time.text, c.runTime.text), ("1g 00s", "00:10", "00:10"))
-        self.assertEqual((c.hourly.text, c.daily.text), ("Hour  4/5", "Day  29/30"))
+        self.assertEqual((c.hourly.text, c.entries24h.text), ("Hour  4/5", "24h  1"))
         c.entries.Fire(c.entries, "OnEnter")
         tip = self.c.addon.Graphite.tooltip
-        self.assertEqual(tip.rows[2].right.text, "1h from exit")
+        self.assertEqual(tip.rows[2].right.text, "59:50")
         self.api.advance(1)
         c.frame.Fire(c.frame, "OnUpdate", 1)
         tip.Fire(tip, "OnUpdate", 1)
-        self.assertEqual(tip.rows[2].right.text, "1h from exit")
+        self.assertEqual(tip.rows[2].right.text, "59:49")
         c.entries.Fire(c.entries, "OnLeave")
         self.assertFalse(tip.shown)
         click(c.reset)
@@ -600,6 +603,43 @@ class Integration(ClientFixture, unittest.TestCase):
         self.assertEqual(self.ctrl.session.runs[1].vendor, 300)
         self.assertEqual(self.ctrl.session.total.pending, 0)
         self.assertEqual(self.p.rows[1].title.text, "Rugged Leather")
+
+    def test_protected_chat_text_never_reaches_a_matcher(self):
+        self.login(restricted=True)
+        # Plain Lua strings still allow method calls. Fail if any of the
+        # localized parsers tries to match our stand-in for protected text.
+        self.c.lua.execute("""
+            local match = string.match
+            function string.match(text, ...)
+                assert(not issecretvalue(text), "matched protected text")
+                return match(text, ...)
+            end
+        """)
+        self.api.emit("CHAT_MSG_SYSTEM", "opaque")
+        self.enter()
+        click(self.p.play)
+        s = self.ctrl.session
+        for event in ("CHAT_MSG_SYSTEM", "CHAT_MSG_LOOT", "CHAT_MSG_MONEY"):
+            self.api.emit(event, "opaque", *([None] * 9), 42)
+        self.assertEqual((s.total.vendor, s.total.coins, len(s.runs)), (0, 0, 1))
+        self.loot(42)
+        self.api.emit("CHAT_MSG_MONEY", "You loot 2 Gold")
+        self.assertEqual((s.total.vendor, s.total.coins), (2500, 20000))
+        self.enter(None)
+        self.api.emit("CHAT_MSG_SYSTEM", "Sunken Temple has been reset.")
+        self.enter()
+        self.assertEqual(len(s.runs), 2)
+
+    def test_protected_line_ids_use_local_keys_for_readable_messages(self):
+        self.c.lua.execute("function issecretvalue(value) return value == 42 end")
+        click(self.p.play)
+        for line in (42, 42, 43, 43):
+            self.loot(line)
+            self.api.emit("CHAT_MSG_MONEY", "You loot 1 Silver", *([None] * 9), line)
+        s = self.ctrl.session
+        self.assertEqual((s.total.vendor, s.total.coins), (7500, 300))
+        self.assertIsNone(s.events["CHAT_MSG_LOOT:42"])
+        self.assertIsNone(s.events["CHAT_MSG_MONEY:42"])
 
     def test_texture_coins_and_missing_line_ids(self):
         click(self.p.play)

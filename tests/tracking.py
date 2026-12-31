@@ -194,10 +194,10 @@ class Tracking(ClientFixture, unittest.TestCase):
         click(self.p.reset)
         self.api.emit("CHAT_MSG_SYSTEM", name + " has been reset.")
 
-    def check_slots(self, hour, day, wait=None):
+    def check_slots(self, hour, entries, wait=None):
         self.p.Refresh(self.p)
         self.assertEqual(self.p.fields.hourly.text, f"{hour} / 5")
-        self.assertEqual(self.p.fields.daily.text, f"{day} / 30")
+        self.assertEqual(self.p.fields.entries24h.text, str(entries))
         if wait:
             self.assertEqual(self.p.fields.nextEntry.text, wait)
 
@@ -232,6 +232,20 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.assertEqual(len(alt.g.sent), 0)
         return alt
 
+    def test_protected_system_message_cannot_confirm_a_party_reset(self):
+        self.login(before_login=self.PARTY + self.CHANNEL + " leader=true")
+        self.enter(None)
+        self.c.lua.execute("""
+            function issecretvalue(value) return value == "Maraudon has been reset." end
+        """)
+        self.api.emit("CHAT_MSG_SYSTEM", "Maraudon has been reset.")
+        self.api.emit("CHAT_MSG_ADDON", "LootFlowReset1", "Q:123", "WHISPER", "Main")
+        self.assertEqual(len(self.g.sent), 0)
+        self.api.emit("CHAT_MSG_SYSTEM", "Sunken Temple has been reset.")
+        self.api.emit("CHAT_MSG_ADDON", "LootFlowReset1", "Q:124", "WHISPER", "Main")
+        self.assertEqual(len(self.g.sent), 1)
+        self.assertEqual(self.g.sent[1][2], "R:124:1800000000:Sunken Temple")
+
     def test_two_accounts_use_only_one_targeted_confirmation(self):
         saved = self.logout_inside()
         alt = self.reset_from_alt()
@@ -256,7 +270,7 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.assertEqual(len(self.g.sent), 1)
         self.assertEqual(len(s.runs), 2)
         self.assertEqual(self.p.fields.runTime.text, "00:01")
-        self.check_slots(3,28)
+        self.check_slots(3, 2)
 
     FOREVER_PARTY = PARTY + """
         local role = UnitName
@@ -287,7 +301,7 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.g.timers[2.5]()
         self.assertIsNone(self.ctrl.returnPrompt)
         self.assertEqual(len(s.runs), 2)
-        self.check_slots(3,28)
+        self.check_slots(3, 2)
 
     def test_same_account_handoff_requires_the_complete_name(self):
         self.PARTY = self.FOREVER_PARTY
@@ -298,12 +312,12 @@ class Tracking(ClientFixture, unittest.TestCase):
         s = self.return_inside(saved)
         self.assertTrue(self.ctrl.returnPrompt.shown)
         self.assertEqual(len(s.runs), 1)
-        self.check_slots(4,29)
+        self.check_slots(4, 1)
         self.assertEqual(self.g.LootFlowHistoryDB.dungeonReturn.owner, "River Other")
         receipt["owner"] = "River Main"
         s = self.return_inside(saved)
         self.assertEqual(len(s.runs), 2)
-        self.check_slots(3,28)
+        self.check_slots(3, 2)
 
     def test_complete_name_helper_and_restricted_surname(self):
         self.PARTY += """
@@ -336,12 +350,12 @@ class Tracking(ClientFixture, unittest.TestCase):
                 ("R:0:1800000630:Maraudon","WHISPER","Alt")]:
             self.api.emit("CHAT_MSG_ADDON",query[1],msg,channel,sender)
         self.assertEqual(len(s.runs), 1)
-        self.check_slots(4,29)
+        self.check_slots(4, 1)
         self.g.timers[2.5]()
         click(self.ctrl.returnPrompt.later)
         self.api.emit("CHAT_MSG_ADDON",query[1],valid,"WHISPER","Alt")
         self.assertEqual(len(s.runs), 1)
-        self.check_slots(4,29)
+        self.check_slots(4, 1)
 
     def test_roster_delay_and_no_request_on_reload(self):
         snap = self.logout_inside()
@@ -355,7 +369,7 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.g.timers[2.5]()
         self.assertTrue(self.ctrl.returnPrompt.shown)
         click(self.ctrl.returnPrompt.start)
-        self.check_slots(3,28)
+        self.check_slots(3, 2)
 
     def logout_inside(self, paused=False):
         self.login(before_login=self.PARTY)
@@ -374,9 +388,8 @@ class Tracking(ClientFixture, unittest.TestCase):
         setup = self.PARTY + (self.CHANNEL if channel else "")
         if delay:
             setup += 'function UnitIsGroupLeader(unit) return ready and unit=="party1" end'
-        self.login(saved, entries=entries, history=history, before_login=setup,
+        self.login(saved, entries=entries, history=history, links=links, before_login=setup,
                    offline=offline, restricted=True, **kwargs)
-        self.g.LootFlowItemLinksDB = self.c.lua.table_from(links, recursive=True)
         self.g.dungeon = zone
         self.api.emit("PLAYER_ENTERING_WORLD", not reload, reload)
         self.api.emit("ZONE_CHANGED_NEW_AREA")
@@ -391,7 +404,7 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.assertIsNone(self.g.LootFlowHistoryDB.dungeonReturn.reset)
         for _ in range(2):
             self.api.emit("CHAT_MSG_SYSTEM", "Maraudon has been reset.")
-        self.check_slots(5, 30)
+        self.check_slots(5, 0)
         self.assertTrue(self.g.LootFlowHistoryDB.dungeonReturn.reset)
         s = self.return_inside((saved,entries,links,plain_data(self.g.LootFlowHistoryDB)))
         self.assertIsNone(self.ctrl.returnPrompt)
@@ -402,12 +415,12 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.assertEqual(s.runs[1].vendor, 2500)
         self.assertEqual(s.current.vendor, 0)
         self.enter("Maraudon")
-        self.check_slots(3, 28, "59:00")
+        self.check_slots(3, 2, "59:00")
         self.assertEqual(len(self.api.actions), 0)
 
     def test_manual_confirmation_after_login_preserves_early_loot_and_time(self):
         s = self.return_inside(self.logout_inside())
-        self.check_slots(4, 29)
+        self.check_slots(4, 1)
         self.assertTrue(self.ctrl.returnPrompt.shown)
         self.api.advance(7)
         self.loot(2, "x3")
@@ -418,7 +431,7 @@ class Tracking(ClientFixture, unittest.TestCase):
             self.enter("Maraudon")
         self.assertFalse(self.ctrl.returnPrompt.shown)
         click(self.ctrl.returnPrompt.start)
-        self.check_slots(3, 28, "58:53")
+        self.check_slots(3, 2, "58:53")
         self.assertEqual(self.g.LootFlowEntriesDB.entries[2].at, 1800000660)
         self.assertEqual(len(s.runs), 2)
         self.assertEqual((s.runs[1].vendor,s.current.vendor,s.total.vendor),(2500,7500,10000))
@@ -433,13 +446,13 @@ class Tracking(ClientFixture, unittest.TestCase):
 
     def test_ambiguous_return_choice_once_and_while_paused(self):
         s = self.return_inside(self.logout_inside(paused=True))
-        self.check_slots(4, 29)
+        self.check_slots(4, 1)
         self.api.advance(10)
         click(self.ctrl.returnPrompt.start)
         click(self.ctrl.returnPrompt.start)
         self.assertEqual(s.state, "paused")
         self.assertEqual(len(s.runs), 2)
-        self.check_slots(3, 28)
+        self.check_slots(3, 2)
         self.assertEqual(self.p.fields.runTime.text, "00:00")
         click(self.p.play)
         self.api.advance(5)
@@ -449,21 +462,21 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.reset()
         self.enter("Maraudon")
         self.assertEqual(len(s.runs), 3)
-        self.check_slots(2, 27)
+        self.check_slots(2, 3)
 
     def test_party_reload_reconnect_and_decline_are_not_resets(self):
         snapshot = self.logout_inside()
         s = self.return_inside(snapshot, reload=True)
         self.assertIsNone(self.ctrl.returnPrompt)
-        self.check_slots(4, 29)
+        self.check_slots(4, 1)
         s = self.return_inside(snapshot)
         click(self.ctrl.returnPrompt.later)
         self.assertFalse(self.ctrl.returnPrompt.shown)
         self.assertEqual(len(s.runs), 1)
-        self.check_slots(4, 29)
+        self.check_slots(4, 1)
         self.return_inside(snapshot, zone="Sunken Temple")
         self.assertIsNone(self.ctrl.returnPrompt)
-        self.check_slots(3, 28, "59:00")
+        self.check_slots(3, 2, "59:00")
 
     def test_stale_return_and_expired_entry(self):
         snapshot = self.logout_inside()
@@ -472,10 +485,10 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.assertFalse(self.ctrl.returnPrompt.shown)
         click(self.ctrl.returnPrompt.start)
         self.assertEqual(len(self.ctrl.session.runs), 1)
-        self.check_slots(4, 29)
+        self.check_slots(4, 1)
         self.return_inside(snapshot, offline=86500)
         click(self.ctrl.returnPrompt.start)
-        self.check_slots(4, 29)
+        self.check_slots(4, 1)
         self.assertEqual(len(self.ctrl.session.runs), 2)
 
     def test_unknown_handoff_preserved_and_delayed_loot_reprices_new_run(self):
@@ -493,24 +506,24 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.assertEqual(plain_data(self.g.LootFlowHistoryDB.dungeonReturn), unknown)
 
     def test_idle_reentry_failure_and_confirmed_reset(self):
-        self.check_slots(5, 30, "—")
+        self.check_slots(5, 0, "—")
         self.enter()
         self.enter()
         self.assertIsNone(self.ctrl.session)
-        self.check_slots(4, 29, "1h from exit")
+        self.check_slots(4, 1, "1:00:00")
         self.enter(None)
         click(self.p.reset)
         self.api.emit("CHAT_MSG_SYSTEM", "Reset failed.")
         self.enter()
-        self.check_slots(4, 29)
+        self.check_slots(4, 1)
         self.reset()
-        self.check_slots(4, 29)
+        self.check_slots(4, 1)
         self.enter()
-        self.check_slots(3, 28)
+        self.check_slots(3, 2)
         self.enter("Maraudon")
-        self.check_slots(2, 27)
+        self.check_slots(2, 3)
         self.enter("Sunken Temple")
-        self.check_slots(2, 27)
+        self.check_slots(2, 3)
 
     def test_two_maraudon_entries_clear_and_accept_temple_prompt(self):
         self.enter()
@@ -518,7 +531,7 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.api.emit("PLAYER_LOGOUT")
         self.login(entries=plain_data(self.g.LootFlowEntriesDB), offline=8*3600)
         self.enter(None)
-        self.check_slots(5, 29)
+        self.check_slots(5, 1)
         self.enable_prompt()
         self.enter("Maraudon")
         click(self.ctrl.prompt.start)
@@ -530,22 +543,22 @@ class Tracking(ClientFixture, unittest.TestCase):
         click(self.p.stop)
         click(self.p.stop)
         self.assertIsNone(self.ctrl.session)
-        self.check_slots(3, 27, "50:00")
+        self.check_slots(3, 3, "50:00")
         self.enter()
         self.assertTrue(self.ctrl.prompt.shown)
-        self.check_slots(2, 26, "50:00")
+        self.check_slots(2, 4, "50:00")
         click(self.ctrl.prompt.start)
         self.assertEqual(self.ctrl.session.current.index, 1)
-        self.check_slots(2, 26, "50:00")
+        self.check_slots(2, 4, "50:00")
         self.enter(None)
         self.enter()
-        self.check_slots(2, 26, "50:00")
+        self.check_slots(2, 4, "50:00")
         self.reset()
         self.enter()
-        self.check_slots(1, 25, "50:00")
+        self.check_slots(1, 5, "50:00")
         self.assertEqual(self.ctrl.session.current.index, 2)
         self.api.advance(3000)
-        self.check_slots(2, 25, "10:00")
+        self.check_slots(2, 5, "10:00")
 
     def test_expired_entry_while_idle_then_decline(self):
         self.enter()
@@ -554,14 +567,14 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.login(entries=plain_data(self.g.LootFlowEntriesDB), offline=8*3600)
         self.enter(None)
         self.enable_prompt()
-        self.check_slots(5, 29)
+        self.check_slots(5, 1)
         self.enter()
         click(self.ctrl.prompt.later)
         self.assertIsNone(self.ctrl.session)
-        self.check_slots(4, 28, "1h from exit")
+        self.check_slots(4, 2, "1:00:00")
         self.enter(None)
         self.api.advance(16*3600)
-        self.check_slots(5, 29)
+        self.check_slots(5, 1)
 
     def test_same_dungeon_return_at_rolling_hour_boundary(self):
         self.enter()
@@ -570,21 +583,21 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.api.advance(900)
         self.enter(None)
         self.api.advance(3599)
-        self.check_slots(4, 29, "00:01")
+        self.check_slots(4, 1, "00:01")
         self.enter()
         s = self.ctrl.session
         self.assertEqual(len(s.runs), 1)
         self.api.advance(1)
         self.enter()  # Repeated world events while still inside.
-        self.check_slots(4, 29, "1h from exit")
+        self.check_slots(4, 1, "Pending")
         self.assertEqual(len(s.runs), 1)
         self.enter(None)
-        self.check_slots(4, 29, "1:00:00")
+        self.check_slots(4, 1, "1:00:00")
         self.api.advance(3600)
-        self.check_slots(5, 29)
+        self.check_slots(5, 1)
         self.enter()
         self.enter()
-        self.check_slots(4, 28, "1h from exit")
+        self.check_slots(4, 2, "1:00:00")
         self.assertEqual((len(s.runs), s.current.index), (2, 2))
         self.assertEqual((s.runs[1].vendor, s.current.vendor), (2500, 0))
         self.api.emit("PLAYER_LOGOUT")
@@ -594,11 +607,11 @@ class Tracking(ClientFixture, unittest.TestCase):
         snapshot = self.logout_inside()
         for reload in (True, False):
             s = self.return_inside(snapshot, reload=reload, offline=8*3600)
-            self.check_slots(5, 29)
+            self.check_slots(5, 1)
             self.assertEqual(len(s.runs), 1)
             if not reload:
                 click(self.ctrl.returnPrompt.start)
-                self.check_slots(4, 28, "1h from exit")
+                self.check_slots(4, 2, "1:00:00")
                 self.assertEqual(len(s.runs), 2)
 
     def test_idle_reload_inside_after_hour_expiry_is_not_an_entry(self):
@@ -606,17 +619,16 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.api.advance(3600)
         self.api.emit("PLAYER_LOGOUT")
         links = plain_data(self.g.LootFlowItemLinksDB)
-        self.login(entries=plain_data(self.g.LootFlowEntriesDB), offline=3600)
-        self.g.LootFlowItemLinksDB = self.c.lua.table_from(links, recursive=True)
+        self.login(entries=plain_data(self.g.LootFlowEntriesDB), offline=3600, links=links)
         self.g.dungeon = "Sunken Temple"
         self.api.emit("PLAYER_ENTERING_WORLD", False, True)
         self.api.emit("ZONE_CHANGED_NEW_AREA")
-        self.check_slots(4, 29, "1h from exit")
+        self.check_slots(4, 1, "Pending")
         click(self.p.play)
-        self.check_slots(4, 29)
+        self.check_slots(4, 1)
         self.enter(None)
         self.enter()
-        self.check_slots(4, 29, "1h from exit")
+        self.check_slots(4, 1, "Pending")
 
     def test_five_party_runs_reconnect_and_blocked_return_outside(self):
         self.login(before_login=self.PARTY)
@@ -632,14 +644,14 @@ class Tracking(ClientFixture, unittest.TestCase):
             self.return_inside(logout(), offline=620*(i+1))
             click(self.ctrl.returnPrompt.start)
         self.api.advance(1300)
-        self.check_slots(0, 25, "07:00")
+        self.check_slots(0, 5, "07:00")
         self.return_inside(logout(), offline=3800)
         click(self.ctrl.returnPrompt.later)  # Same copy to transfer party leadership.
         self.api.advance(20)
         s = self.return_inside(logout(), offline=3820, zone=None)
         self.assertEqual((len(s.runs), len(self.g.LootFlowEntriesDB.entries)), (5, 5))
         self.assertIsNone(s.current)
-        self.check_slots(0, 25, "06:20")
+        self.check_slots(0, 5, "06:20")
         self.p.entries.Fire(self.p.entries,"OnEnter")
         tip = self.c.addon.Graphite.tooltip
         self.assertEqual(tip.meta.text,"0 remaining")
@@ -648,14 +660,15 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.assertEqual(tip.rows[2].right.text,"06:20")
         self.assertEqual(tip.rows[7].right.text,"5 of 5 used")
         self.api.advance(379)
-        self.check_slots(0, 25, "00:01")
+        self.check_slots(0, 5, "00:01")
         tip.Fire(tip,"OnUpdate",379)
         self.assertEqual(tip.rows[2].right.text,"00:01")
         self.api.advance(1)
-        self.check_slots(1, 25, "10:20")
+        self.check_slots(1, 5, "10:20")
         tip.Fire(tip,"OnUpdate",1)
         self.assertEqual((tip.meta.text,tip.rows[2].right.text),("1 remaining","10:20"))
-        self.assertFalse(tip.rows[7].shown)
+        self.assertEqual(tip.rows[7].right.text,"5 entries")
+        self.assertFalse(tip.rows[8].shown)
 
     def test_latest_exit_reorders_dungeons_and_survives_idle_logout(self):
         self.enter("Maraudon")
@@ -665,30 +678,28 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.enter("Maraudon")
         self.api.advance(600)
         self.enter(None)
-        self.check_slots(3, 28, "50:00")
+        self.check_slots(3, 2, "50:00")
         self.p.entries.Fire(self.p.entries,"OnEnter")
         tip = self.c.addon.Graphite.tooltip
         self.assertEqual((tip.rows[2].left.text,tip.rows[3].left.text),("Sunken Temple  ·  Next","Maraudon"))
         self.assertEqual(tip.rows[2].right.text,self.p.fields.nextEntry.text)
         self.api.emit("PLAYER_LOGOUT")
         links = plain_data(self.g.LootFlowItemLinksDB)
-        self.login(entries=plain_data(self.g.LootFlowEntriesDB), offline=3690)
-        self.g.LootFlowItemLinksDB = self.c.lua.table_from(links, recursive=True)
+        self.login(entries=plain_data(self.g.LootFlowEntriesDB), offline=3690, links=links)
         self.enter(None)
-        self.check_slots(3, 28, "10:00")
+        self.check_slots(3, 2, "10:00")
         self.api.advance(600)
-        self.check_slots(4, 28, "10:00")
+        self.check_slots(4, 2, "10:00")
         self.api.advance(600)
-        self.check_slots(5, 28)
+        self.check_slots(5, 2)
 
     def test_unknown_exit_data_preserved_and_stale_identity_ignored(self):
         for exits in ({"future": 1}, {1: {"name": "Sunken Temple", "at": 1800000000, "left": 1800010000}},
                       {1: {"name": "Sunken Temple", "at": 1800000000, "left": 1800003999, "future": True}}):
             self.login(entries={"version": 1, "entries": {1: {"name": "Sunken Temple", "at": 1800000000}}},
-                       offline=4000)
-            self.g.LootFlowItemLinksDB = self.c.lua.table_from({"hourlyExits":exits}, recursive=True)
+                       offline=4000, links={"hourlyExits":exits})
             self.enter(None)
-            self.check_slots(5, 29)
+            self.check_slots(5, 1)
             click(self.p.play)
             self.api.emit("PLAYER_LOGOUT")
             self.assertEqual(plain_data(self.g.LootFlowItemLinksDB.hourlyExits), exits)
@@ -697,7 +708,7 @@ class Tracking(ClientFixture, unittest.TestCase):
         stale = {1: {"name": "Sunken Temple", "at": 1800000000, "left": 1800003999}}
         self.g.LootFlowItemLinksDB = self.c.lua.table_from({"hourlyExits":stale}, recursive=True)
         self.enter(None)
-        self.check_slots(5, 29)
+        self.check_slots(5, 1)
 
     def test_mixed_dungeons_share_the_fifth_slot_and_next_entry(self):
         for i in range(5):
@@ -705,30 +716,30 @@ class Tracking(ClientFixture, unittest.TestCase):
                 self.api.advance(600)
             self.enter("Maraudon" if i % 2 else "Sunken Temple")
             self.reset()
-        self.check_slots(0, 25, "20:00")
+        self.check_slots(0, 5, "20:00")
         self.api.advance(1200)
-        self.check_slots(1, 25, "10:00")
+        self.check_slots(1, 5, "10:00")
         self.enter("Maraudon")
-        self.check_slots(0, 24, "10:00")
+        self.check_slots(0, 6, "10:00")
 
-    def test_next_entry_respects_both_limits_across_dungeons(self):
-        # Five recent entries and 25 older entries, with the first daily
-        # slot becoming available ten minutes after the first hourly slot.
+    def test_thirty_entries_never_delay_the_next_hourly_slot(self):
+        # Five recent entries and 25 older entries. An entry ages out of
+        # the 24-hour window ten minutes after the first hourly slot opens.
         now = 1800000000 + 86400
         ages = [84600 - i*900 for i in range(25)] + [2400, 1800, 1200, 600, 0]
         rows = {i: {"name": "Maraudon" if i % 2 else "Sunken Temple", "at": now-age}
                 for i, age in enumerate(ages, 1)}
         self.login(entries={"version": 1, "entries": rows}, offline=86400)
-        self.check_slots(0, 0, "30:00")
+        self.check_slots(0, 30, "20:00")
         self.p.entries.Fire(self.p.entries,"OnEnter")
         tip = self.c.addon.Graphite.tooltip
         self.assertEqual(tip.rows[2].right.text,"20:00")
-        self.assertFalse(tip.rows[2].fill.shown)
-        self.assertEqual(tip.rows[7].right.text,"30:00")
+        self.assertTrue(tip.rows[2].fill.shown)
+        self.assertEqual(tip.rows[8].right.text,"30 entries")
         self.api.advance(1200)
-        self.check_slots(1, 0, "10:00")
+        self.check_slots(1, 30, "10:00")
         self.api.advance(600)
-        self.check_slots(2, 1, "10:00")
+        self.check_slots(2, 29, "10:00")
 
     def test_hour_expiry_while_paused_and_sixth_run(self):
         self.enter()
@@ -737,37 +748,61 @@ class Tracking(ClientFixture, unittest.TestCase):
             self.api.advance(600)
             self.reset()
             self.enter()
-        self.check_slots(0, 25, "30:00")
+        self.check_slots(0, 5, "30:00")
         click(self.p.play)
         self.api.advance(1799)
-        self.check_slots(0, 25, "00:01")
+        self.check_slots(0, 5, "00:01")
         self.api.advance(1)
-        self.check_slots(1, 25, "10:00")
+        self.check_slots(1, 5, "10:00")
         self.assertEqual(self.p.fields.time.text, "40:00")
         self.reset()
         self.enter()
         self.assertEqual(self.ctrl.session.state, "paused")
         self.assertEqual(len(self.ctrl.session.runs), 6)
-        self.check_slots(0, 24)
+        self.check_slots(0, 6)
         click(self.p.stop)
-        self.check_slots(0, 24)
+        self.check_slots(0, 6)
 
-    def test_thirty_rolling_entries_midnight_and_offline(self):
-        for i in range(30):
+    def test_rolling_entries_above_thirty_midnight_and_offline(self):
+        for i in range(31):
             if i:
                 self.api.advance(900)
             self.enter()
             self.reset()
-        self.check_slots(1, 0, "16:45:00")
+        self.check_slots(1, 31, "15:00")
         data = plain_data(self.g.LootFlowEntriesDB)
         self.login(entries=data, offline=86399)
-        self.check_slots(5, 0, "00:01")
+        self.check_slots(5, 31, "—")
         self.api.advance(1)
-        self.check_slots(5, 1)
+        self.check_slots(5, 30, "—")
         self.api.advance(900)
-        self.check_slots(5, 2)
+        self.check_slots(5, 29, "—")
         self.login()
-        self.check_slots(5, 30)
+        self.check_slots(5, 0, "—")
+
+    def test_current_visit_after_thirty_older_entries_still_waits_for_exit(self):
+        rows = {i: {"name": "Maraudon", "at": 1800000000 + i*900} for i in range(1, 31)}
+        self.login(entries={"version": 1, "entries": rows}, offline=36000)
+        self.check_slots(5, 30, "—")
+        self.enter("Sunken Temple")
+        self.check_slots(4, 31, "1:00:00")
+        self.enter(None)
+        self.check_slots(4, 31, "1:00:00")
+
+    def test_long_visit_ages_out_without_releasing_hourly_slot(self):
+        self.enter()
+        self.api.advance(86400)
+        self.check_slots(4, 0, "Pending")
+        self.enter(None)
+        self.check_slots(4, 0, "1:00:00")
+        self.api.emit("PLAYER_LOGOUT")
+        self.login(entries=plain_data(self.g.LootFlowEntriesDB), offline=86460,
+                   links=plain_data(self.g.LootFlowItemLinksDB))
+        self.enter(None)
+        self.check_slots(4, 0, "59:00")
+        self.api.advance(3540)
+        self.check_slots(5, 0, "—")
+        self.assertEqual(len(self.g.LootFlowEntriesDB.entries), 0)
 
     def test_opt_in_and_recovery(self):
         click(self.p.settings)
@@ -784,7 +819,7 @@ class Tracking(ClientFixture, unittest.TestCase):
                    entries=plain_data(self.g.LootFlowEntriesDB), offline=60)
         self.g.dungeon = "Sunken Temple"
         self.api.emit("PLAYER_ENTERING_WORLD", True, False)
-        self.check_slots(4, 29, "1h from exit")
+        self.check_slots(4, 1, "59:00")
         self.assertEqual(self.ctrl.session.state, "paused")
         self.assertEqual(len(self.ctrl.session.runs), 1)
         self.reset()
@@ -797,6 +832,32 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.enter()
         self.assertEqual(self.ctrl.session.state, "running")
         self.assertEqual(len(self.ctrl.session.runs), 1)
+
+    def test_inside_preview_counts_from_entry_and_adjusts_on_exit(self):
+        self.enter("Maraudon")
+        self.api.advance(461)
+        self.p.entries.Fire(self.p.entries,"OnEnter")
+        tip = self.c.addon.Graphite.tooltip
+        self.check_slots(4, 1, "52:19")
+        self.assertEqual(tip.rows[2].right.text, "52:19")
+        self.assertEqual(len(tip.rows), 4)
+        self.api.emit("PLAYER_LOGOUT")
+        self.login(entries=plain_data(self.g.LootFlowEntriesDB), offline=464,
+                   links=plain_data(self.g.LootFlowItemLinksDB))
+        self.g.dungeon = "Maraudon"
+        self.api.emit("PLAYER_ENTERING_WORLD", False, True)
+        self.check_slots(4, 1, "52:16")
+        self.reset()
+        self.check_slots(4, 1, "1:00:00")
+        self.api.advance(17)
+        self.enter("Maraudon")
+        self.api.advance(6)
+        self.p.entries.Fire(self.p.entries,"OnEnter")
+        tip = self.c.addon.Graphite.tooltip
+        self.check_slots(3, 2, "59:37")
+        self.assertEqual((tip.rows[2].right.text, tip.rows[3].right.text), ("59:37", "59:54"))
+        self.assertTrue(tip.rows[2].fill.shown)
+        self.assertFalse(tip.rows[3].fill.shown)
 
     def test_lockout_card_opens_between_ticks_and_shares_tracker_sample(self):
         self.enter("Maraudon")
@@ -824,7 +885,8 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.api.advance(758)
         p.frame.Fire(p.frame, "OnUpdate", 758)
         self.assertEqual((p.fields.hourly.text, tip.meta.text), ("5 / 5", "5 remaining"))
-        self.assertEqual(tip.rows[2].right.text, p.fields.nextEntry.text)
+        self.assertEqual(p.fields.nextEntry.text, "—")
+        self.assertEqual(tip.rows[3].right.text, "1 entry")
 
     def test_lockout_card_survives_pause_then_closes_on_layout_change(self):
         self.enter()
@@ -837,7 +899,7 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.api.advance(3600)
         self.p.frame.Fire(self.p.frame,"OnUpdate",3600)
         tip.Fire(tip,"OnUpdate",3600)
-        self.assertEqual((tip.meta.text,tip.rows[2].right.text),("4 remaining","1h from exit"))
+        self.assertEqual((tip.meta.text,tip.rows[2].right.text),("4 remaining","Pending"))
         self.p.SetLayout(self.p,"bar")
         self.assertFalse(tip.shown)
         b = self.p.bar
@@ -856,8 +918,8 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.p.SetLayout(self.p,"panel")
         self.p.entries.Fire(self.p.entries,"OnEnter")
         self.assertEqual((tip.meta.text,tip.rows[1].left.text),("5 remaining","No active hourly lockouts"))
-        self.assertEqual((tip.rows[2].left.text,tip.rows[2].right.text),("Next daily slot","22:00:00"))
-        self.assertEqual(tip.rows[3].right.text,"0 of 5 used")
+        self.assertEqual(tip.rows[2].right.text,"0 of 5 used")
+        self.assertEqual((tip.rows[3].left.text,tip.rows[3].right.text),("Last 24 hours","2 entries"))
         self.assertFalse(tip.rows[4].shown)
 
     def test_invalid_ledger_preserved(self):
@@ -865,7 +927,7 @@ class Tracking(ClientFixture, unittest.TestCase):
                      {"version": 1, "entries": {1: {"name": "Bad", "at": -1}}}]:
             self.login(entries=data)
             self.enter()
-            self.assertEqual(self.p.fields.daily.text, "—")
+            self.assertEqual(self.p.fields.entries24h.text, "—")
             self.p.entries.Fire(self.p.entries,"OnEnter")
             tip = self.c.addon.Graphite.tooltip
             self.assertEqual(tip.rows[1].left.text,"Entry history unavailable")
@@ -932,7 +994,7 @@ class Tracking(ClientFixture, unittest.TestCase):
                 self.event("SPELL_DAMAGE", target, overkill=1)
                 self.event("PARTY_KILL", target)
             self.api.advance(duration)
-        self.check_slots(1, 26, "31:16")
+        self.check_slots(1, 4, "31:16")
         self.assertEqual(self.p.fields.kills.text, "347 kills")
         self.assertEqual(self.p.fields.runKills.text, "84")
         self.assertEqual(self.p.fields.run.text, "RUN 4")
@@ -942,10 +1004,9 @@ class Tracking(ClientFixture, unittest.TestCase):
         links = plain_data(self.g.LootFlowItemLinksDB)
         self.login(saved=plain_data(self.g.LootFlowSessionDB),
                    entries=plain_data(self.g.LootFlowEntriesDB),
-                   pricing=plain_data(self.g.LootFlowPricingDB), offline=2215, combat=True)
+                   pricing=plain_data(self.g.LootFlowPricingDB), offline=2215, combat=True, links=links)
         self.g.dungeon = "Sunken Temple"
-        self.g.LootFlowItemLinksDB = self.c.lua.table_from(links, recursive=True)
         self.api.emit("PLAYER_ENTERING_WORLD", False, True)
-        self.check_slots(1, 26, "31:16")
+        self.check_slots(1, 4, "31:16")
         self.assertEqual(self.p.fields.kills.text, "347 kills")
         self.assertEqual(self.p.fields.runKills.text, "84")

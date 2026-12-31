@@ -32,11 +32,21 @@ function addon.NewLedger(data, now)
     return setmetatable({ entries = data.entries, now = now, exits = {} }, Ledger)
 end
 
-function Ledger:Time()
+local function timestamp(self)
     local t = self.now()
     local log = self.entries
     if type(t) ~= "number" or t <= 0 or t % 1 ~= 0 or (#log > 0 and log[#log].at > t) then return end
+    return t
+end
+
+function Ledger:Time()
+    local t = timestamp(self)
+    if not t then return end
+    local log = self.entries
     while log[1] and log[1].at + day <= t do
+        -- A long visit can leave the entry window before its slot frees.
+        local left = self.exits[log[1]]
+        if log[1]==self.inside or (left and left+hour>t) then break end
         self.exits[table.remove(log,1)] = nil
     end
     return t
@@ -56,7 +66,7 @@ function Ledger:RestoreExits(saved)
     if saved==nil then return end
     self.unrecognized = saved
     if type(saved)~="table" then return end
-    local exits,now = {},self:Time()
+    local exits,now = {},timestamp(self)
     if not now then return end
     for offset,v in pairs(saved) do
         if type(offset)~="number" or offset<1 or offset%1~=0 or type(v)~="table"
@@ -89,8 +99,8 @@ end
 
 function Ledger:Leave()
     local row = self.inside
-    self.inside = nil
     if row then self.exits[row]=self:Time() end
+    self.inside = nil
 end
 
 function Ledger:Resume(name)
@@ -125,35 +135,34 @@ function Ledger:Reset(name)
 end
 
 local function freesFirst(a,b)
+    if a.inside~=b.inside then return b.inside end
     if a.seconds==b.seconds then return a.index<b.index end
-    return (a.seconds or math.huge)<(b.seconds or math.huge)
+    return a.seconds<b.seconds
 end
 
 -- Only an open tooltip requests the individual visits. Never sort the saved log.
 function Ledger:Remaining(details)
     local t = self:Time()
     if not t then return end
-    -- A return to an earlier dungeon can reorder exits. Reserve the current
-    -- slot immediately but only start its countdown once the player leaves.
-    local expires,inside = {},0
+    -- Preview the current copy from its original entry, even after a
+    -- reload. Its preview can never release a slot or outrank an exit.
+    local expires,preview,entries24h = {},nil,0
     for i,row in ipairs(self.entries) do
+        if row.at+day>t then entries24h=entries24h+1 end
+        local inside = row==self.inside
         local expiry = (self.exits[row] or row.at)+hour
-        if row==self.inside then inside=1
+        local seconds = expiry-t
+        if inside then
+            if row.at+hour>t then preview=row.at+hour-t end
+            seconds = preview
         elseif expiry>t then expires[#expires+1]=expiry end
-        if details and (row==self.inside or expiry>t) then
-            details[#details+1]={name=row.name,index=i,seconds=row~=self.inside and expiry-t or nil}
+        if details and (inside or expiry>t) then
+            details[#details+1]={name=row.name,index=i,inside=inside,seconds=seconds}
         end
     end
     if details then table.sort(details,freesFirst) end
     table.sort(expires)
-    local count = #expires+inside
+    local count = #expires+(self.inside and 1 or 0)
     local expiry = expires[math.max(1,count-4)]
-    local n = #self.entries
-    if n >= 30 then
-        local daily = self.entries[n - 29].at + day
-        expiry = math.max(daily, count >= 5 and expiry or 0)
-    elseif count==0 and n > 0 then
-        expiry = self.entries[1].at + day
-    end
-    return math.max(0, 5 - count), math.max(0, 30 - n), expiry and expiry - t
+    return math.max(0, 5 - count), entries24h, expiry and expiry - t or preview
 end

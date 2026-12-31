@@ -1,6 +1,6 @@
 local addon, api = ...
 local options = {
-    zone = "Sunken Temple", expenses = true, hourly = "1 / 5", daily = "23 / 30",
+    zone = "Sunken Temple", expenses = true, hourly = "1 / 5", entries24h = "7",
     nextSeconds = 1385, items = {},
 }
 local s = addon.StartSession(GetTime, 1)
