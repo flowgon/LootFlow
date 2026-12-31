@@ -14,7 +14,7 @@ class ClientFixture:
 
     def login(self, saved=None, offline=0, price=2500, pricing=None, entries=None, combat=False,
               unavailable=None, restricted=False, layout=None, before_login="", history=None, categories=None,
-              expenses=None):
+              expenses=None, links=None):
         self.c = Client(self.source)
         self.api = self.c.api
         self.g = self.c.lua.globals()
@@ -53,6 +53,8 @@ class ClientFixture:
             """)
         if entries is not None:
             self.g.LootFlowEntriesDB = self.c.lua.table_from(entries, recursive=True)
+        if links is not None:
+            self.g.LootFlowItemLinksDB = self.c.lua.table_from(links, recursive=True)
         if layout is not None:
             self.g.LootFlowLayoutDB = self.c.lua.table_from(layout, recursive=True)
         if saved is not None:
@@ -165,7 +167,8 @@ class Integration(ClientFixture, unittest.TestCase):
         tip = self.c.addon.Graphite.tooltip
         self.assertEqual(tip.title.text, "LootFlow  ·  Hourly")
         self.assertEqual(tip.rows[2].left.text, "Sunken Temple  ·  Inside")
-        self.assertEqual(tip.rows[6].left.text, "Drag to move")
+        self.assertEqual((tip.rows[4].left.text, tip.rows[4].right.text), ("Last 24 hours", "1 entry"))
+        self.assertEqual(tip.rows[7].left.text, "Drag to move")
         b.Fire(b, "OnClick", "LeftButton")
         self.assertFalse(tip.shown)
         b.Fire(b, "OnEnter")
@@ -351,14 +354,14 @@ class Integration(ClientFixture, unittest.TestCase):
         self.api.advance(10)
         c.frame.Fire(c.frame, "OnUpdate", 10)
         self.assertEqual((plain(c.total), c.time.text, c.runTime.text), ("1g 00s", "00:10", "00:10"))
-        self.assertEqual((c.hourly.text, c.daily.text), ("Hour  4/5", "Day  29/30"))
+        self.assertEqual((c.hourly.text, c.entries24h.text), ("Hour  4/5", "24h  1"))
         c.entries.Fire(c.entries, "OnEnter")
         tip = self.c.addon.Graphite.tooltip
-        self.assertEqual(tip.rows[2].right.text, "1h from exit")
+        self.assertEqual(tip.rows[2].right.text, "59:50")
         self.api.advance(1)
         c.frame.Fire(c.frame, "OnUpdate", 1)
         tip.Fire(tip, "OnUpdate", 1)
-        self.assertEqual(tip.rows[2].right.text, "1h from exit")
+        self.assertEqual(tip.rows[2].right.text, "59:49")
         c.entries.Fire(c.entries, "OnLeave")
         self.assertFalse(tip.shown)
         click(c.reset)

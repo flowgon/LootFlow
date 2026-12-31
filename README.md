@@ -48,15 +48,19 @@ With LootFlow on both characters, a same-account leader can leave a reset confir
 
 Automatic matching requires a recent reset within the past hour. If the leader logged off, reloaded, or lacks LootFlow, you can still confirm the reset yourself.
 
-If LootFlow asks **Did your party reset the dungeon?** choose **New run** for a fresh copy or **Same run** if you reconnected without a reset. New run counts one entry toward both limits and starts the run clock at login. Session totals and pause state carry over. A UI reload alone never confirms a reset.
+If LootFlow asks **Did your party reset the dungeon?** choose **New run** for a fresh copy or **Same run** if you reconnected without a reset. New run records one entry and starts the run clock at login. Session totals and pause state carry over. A UI reload alone never confirms a reset.
 
 Keep using **Reset** outside the dungeon for normal exit and re-entry. **Next Run** splits the timer without using an entry.
 
 ## Dungeon entries
 
-The tracker estimates **5 hourly** and **30 daily** entries across all dungeons for this character. Both counters show slots remaining. A fresh entry uses one slot immediately. The hourly slot frees 60 minutes after you leave that copy. The daily estimate still uses 24 hours from entry. Both clocks include offline time.
+The tracker uses this character's visits across all dungeons. Both timers include time offline.
 
-**Next entry** shows when a slot frees up, taking both limits into account. If only your current visit is active, it shows **1h from exit**. For a party reset while offline, LootFlow uses your logout time for the previous copy. Logging back into the same copy or reloading does not add another entry. Older visits without a recorded exit fall back to their entry time.
+- **Hourly** estimates how many of your five hourly slots remain. A fresh entry uses one slot immediately. LootFlow counts 60 minutes from leaving that copy before it frees the slot.
+- **Last 24h** counts fresh entries LootFlow recorded in the past 24 hours. Each entry drops out exactly 24 hours after you entered. The count can exceed 30 and does not reset at midnight.
+- **Next entry** shows the next hourly slot due to free up. On your first visit the countdown starts at entry and adjusts to 60 minutes when you leave. If you stay inside for an hour, the estimate reads **Pending** until you leave. Earlier exit timers take priority. A dash means all five slots are free.
+
+For a party reset while offline, LootFlow uses your logout time for the previous copy. Logging back into the same copy or reloading does not add another entry. Older visits without a recorded exit fall back to their entry time.
 
 Hover the entry counters, **Next entry** or the minimap button to see each active hourly slot and when it frees up. The earliest countdown appears first. Hover your gold per hour or total for a breakdown of earnings and costs. Item links still use WoW's own tooltips.
 

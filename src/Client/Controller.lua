@@ -37,17 +37,17 @@ end
 function Controller:UpdateEntries(visits)
     local options = self.options
     options.profile = self:ProfileLabel()
-    options.hourly, options.daily, options.nextSeconds = nil, nil, nil
-    options.afterExit = nil
+    options.hourly, options.entries24h, options.nextSeconds = nil, nil, nil
+    options.pendingExit = nil
     if not self.ledger then return end
-    local hourly, daily, wait = self.ledger:Remaining(visits)
+    local hourly, entries24h, wait = self.ledger:Remaining(visits)
     if hourly then
         options.hourly = hourly .. " / 5"
-        options.daily = daily .. " / 30"
+        options.entries24h = tostring(entries24h)
         options.nextSeconds = wait
-        options.afterExit = hourly<5 and not wait
+        options.pendingExit = hourly<5 and not wait
     end
-    return hourly, daily, wait
+    return hourly, entries24h, wait
 end
 
 function Controller:DismissPrompt()
@@ -209,9 +209,6 @@ end
 
 function Controller:EnterWorld(reload)
     local initial = not self.worldReady
-    if initial and self.ledger and type(LootFlowItemLinksDB)=="table" then
-        self.ledger:RestoreExits(LootFlowItemLinksDB.hourlyExits)
-    end
     self.worldReady = true
     local saved = self.recovery
     if not saved then return self:Zone(initial, reload) end
@@ -681,6 +678,10 @@ function addon.Connect()
     if LootFlowEntriesDB == nil then LootFlowEntriesDB = { version = 1, entries = {} } end
     c.ledger = addon.NewLedger(LootFlowEntriesDB, GetServerTime or time)
     if c.ledger then
+        -- Recover recent exits before pruning entries older than 24 hours.
+        if type(LootFlowItemLinksDB)=="table" then
+            c.ledger:RestoreExits(LootFlowItemLinksDB.hourlyExits)
+        end
         c.ledger:Time()
         local last = c.ledger:Last()
         c.lastDungeon = last and last.name

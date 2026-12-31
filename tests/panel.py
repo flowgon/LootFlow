@@ -347,12 +347,14 @@ class Panel(unittest.TestCase):
         b = p.bar
         self.assertTrue(b.frame.shown and not p.full.shown)
         self.assertEqual((b.active, b.frame.h), (7, 52))
+        self.assertEqual(plain(b.cells.entries.title), "Hour  ·  24h")
+        self.assertEqual(plain(b.cells.entries.value), "1/5   7")
         click(b.editor.inline)
         self.assertEqual(b.frame.h, 36)
         self.assertEqual(plain(b.cells.rate.value), "GOLD / H  128g 75s")
         self.assertEqual(plain(b.cells.run.value), "Run 4  08:42")
         self.assertEqual(plain(b.cells.session.value), "Session  36:55")
-        self.assertEqual(plain(b.cells.entries.value), "H 1/5   D 23/30")
+        self.assertEqual(plain(b.cells.entries.value), "H 1/5   24h 7")
         self.assertFalse(b.cells.kills.shown)
         b.cells.entries.Fire(b.cells.entries, "OnEnter")
         b.cells.entries.Fire(b.cells.entries, "OnUpdate", 1)
@@ -468,7 +470,7 @@ class Panel(unittest.TestCase):
         for key, text in {
             "zone": "Sunken Temple", "rate": "128g 75s", "total": "79g 22s", "time": "36:55",
             "kills": "347 kills", "run": "RUN 4", "runTime": "08:42", "runKills": "84",
-            "runGold": "21g 48s", "hourly": "1 / 5", "daily": "23 / 30", "nextEntry": "23:05",
+            "runGold": "21g 48s", "hourly": "1 / 5", "entries24h": "7", "nextEntry": "23:05",
         }.items():
             self.assertEqual(plain(p.fields[key]), text, key)
         top = p.rows[1]
