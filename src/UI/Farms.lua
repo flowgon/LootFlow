@@ -18,18 +18,7 @@ local function signed(n)
     return (n>0 and "+" or "")..money(n)
 end
 
-local function scrollbar(f,x,y,h)
-    local track = ui.rect(f,x,y,3,h,ui.line,"BORDER")
-    local thumb = ui.rect(f,x,y,3,h,mint,"ARTWORK")
-    return function(offset,n,visible)
-        track:SetShown(n>visible)
-        thumb:SetShown(n>visible)
-        if n>visible then
-            local size = math.max(16,h*visible/n)
-            ui.place(thumb,f,x,y+(h-size)*offset/(n-visible),3,size)
-        end
-    end
-end
+local scrollbar = kit.scrollbar
 
 function Farms:Sort(key)
     local first,second = self.list[self.first],self.list[self.second]

@@ -22,10 +22,10 @@ function addon.DropKey(drop)
     return key,link
 end
 
-function addon.InspectSession(row, current)
+function addon.InspectSession(row, current, sharedQuotes)
     local r = row.data
     local v = {runs={}, loot={}, vendor=0, market=0, personal=0, between=r.seconds, quantity=0}
-    local grouped, cache = {}, {}
+    local grouped, cache = {}, sharedQuotes or {}
     for i,run in ipairs(r.runs) do
         if run.key:match("^party:") or run.key:match("^raid:") then v.dungeon = true end
         v.runs[i] = {elapsed=run.elapsed,kills=run.kills,coins=run.coins,gross=run.coins,
@@ -42,7 +42,7 @@ function addon.InspectSession(row, current)
         local key,link = addon.DropKey(drop)
         local item = grouped[key]
         if not item then
-            item = {id=id,name=drop.name or ("Item "..id),quantity=0,value=0,original=0,personal=personal}
+            item = {id=id,key=key,name=drop.name or ("Item "..id),quantity=0,value=0,original=0,personal=personal}
             grouped[key],v.loot[#v.loot+1] = item,item
         end
         item.link = link or item.link
@@ -78,6 +78,79 @@ function addon.InspectSession(row, current)
     v.profit = v.gross-row.deducted
     v.rate = addon.Hourly(v.profit,r.seconds)
     return v
+end
+
+-- Each side uses its own session clock and recorded expense policy. Share
+-- quotes only within this pair so both sides see the same market snapshot.
+function addon.CompareSessions(a,b,provider)
+    if not a or not b or a.data == b.data then return end
+    local quotes,items = {},{}
+    local pair = {runs={},matched=0,canRate=a.seconds>0 and b.seconds>0}
+    for i,row in ipairs({a,b}) do
+        local v = addon.InspectSession(row,provider,quotes)
+        pair[i] = {row=row,value=v,quantity=0}
+        pair.partial = pair.partial or v.partial
+        for _,item in ipairs(v.loot) do
+            if not item.personal then
+                local entry = items[item.key] or {item=item}
+                entry[i],items[item.key] = item,entry
+                pair[i].quantity = pair[i].quantity+item.quantity
+            end
+        end
+    end
+    pair.items = items
+    local left,right = pair[1].value.runs,pair[2].value.runs
+    local sum = 0
+    for i=1,math.max(#left,#right) do
+        local x,y = left[i] and left[i].elapsed,right[i] and right[i].elapsed
+        local run = {name="Run "..i,kind="time",x,y}
+        if x and y and x>0 and y>0 then
+            run.gap = x-y
+            pair.matched,sum = pair.matched+1,sum+run.gap
+        end
+        pair.runs[i] = run
+    end
+    if pair.matched>0 then pair.pace = sum/pair.matched end
+    return pair
+end
+
+function addon.ComparisonMetrics(pair,hourly)
+    local a,b = pair[1],pair[2]
+    hourly = hourly and pair.canRate
+    local function scale(n,side)
+        return hourly and addon.Hourly(n,side.row.seconds) or n
+    end
+    local function metric(name,kind,x,y)
+        x,y = scale(x,a),scale(y,b)
+        return {name=name,kind=kind,x,y,gap=x-y}
+    end
+    local net = metric("Net profit","gold",a.value.profit,b.value.profit)
+    local overview = {net,metric("Kills","count",a.row.data.kills,b.row.data.kills),
+        metric("Items","count",a.quantity,b.quantity)}
+    if #a.value.runs>0 and #b.value.runs>0 then
+        overview[3] = metric("Runs","count",#a.value.runs,#b.value.runs)
+    end
+    local breakdown = {
+        metric("Coins","gold",a.row.data.coins,b.row.data.coins),
+        metric("Vendor loot","gold",a.value.vendor,b.value.vendor),
+        metric("Market loot","gold",a.value.market,b.value.market),
+        metric("Deducted expenses","cost",a.row.deducted,b.row.deducted),net,
+    }
+    -- Bars compare quantities. Order items by the absolute earnings difference.
+    local loot = {}
+    for _,entry in pairs(pair.items) do
+        local x,y = entry[1] or {},entry[2] or {}
+        local m = metric(entry.item.name,"loot",x.quantity or 0,y.quantity or 0)
+        m.item = entry.item
+        m.partial = x.pending or y.pending or x.fallback or y.fallback
+        m.gap = scale(x.value or 0,a)-scale(y.value or 0,b)
+        loot[#loot+1] = m
+    end
+    table.sort(loot,function(x,y)
+        if math.abs(x.gap) ~= math.abs(y.gap) then return math.abs(x.gap)>math.abs(y.gap) end
+        return x.item.key<y.item.key
+    end)
+    return {Overview=overview,Loot=loot,Runs=pair.runs,Breakdown=breakdown}
 end
 
 function addon.SessionSummary(row, dungeon)

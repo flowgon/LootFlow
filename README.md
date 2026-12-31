@@ -124,7 +124,7 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 | `/lf settings` | Open dashboard settings. |
 | `/lootflow setup` | Open pricing and session settings. |
 | `/lootflow dashboard` or `/lf overview` | Open the Overview and browse completed sessions. |
-| `/lf sessions` | Inspect individual sessions, runs, loot and earnings. |
+| `/lf sessions` | Inspect completed sessions or compare two results head-to-head. |
 | `/lf farms` | Rank farms, compare two results and manage profiles by location. |
 | `/lf loot` | Search and inspect items collected across completed sessions. |
 | `/lootflow minimap` | Hide or restore the minimap button. |
@@ -151,6 +151,10 @@ Stop a session with loot, coins, kills or expenses to record it. History starts 
 The calendar covers this month and the preceding five months. Switch to 7 or 14 days for daily bars. LootFlow remembers the period. Comparisons use the preceding equal number of days. Select a day to see its sessions, scroll the list and click a session for its earnings. Highlights link to records, individual drops by unit value and farms by GOLD / H.
 
 Sessions shares the Overview filters. Sort the recorded list by date, gold per hour, profit or duration. Scroll either side independently. Click a dungeon run to expand its earnings. Time outside runs still counts toward session GOLD / H.
+
+Select a session, click **Compare**, then choose another session from the list. If Compare is dimmed, widen the filters to include at least two results. **Head-to-head** shows A in mint above B in lavender. **Swap A / B** reverses the gaps. **Change B** keeps A selected. Changing the dashboard filters returns you to the session list.
+
+Switch between **Per hour** and **Total**. Each pair of bars shares a scale within its row. **Loot** compares quantities and sorts by the largest gold differences, excluding personal items. **Runs** compares times by run number and averages only matched, timed runs. **Breakdown** shows where earnings came from and what each session deducted. Both results use the same pricing mode. Comparing sessions stays local and leaves your tracker and history unchanged.
 
 **Today's prices** estimates the selected result using the original winning source for each batch. Missing quotes keep their recorded value. Check Loot for changes and partial estimates. History and expenses stay unchanged.
 
