@@ -147,8 +147,23 @@ local function summary(f,title,rows,height)
     return fields
 end
 
+local function confirmation(s,f,y,key,title)
+    s[key] = option(f,15,y,446,title,function()
+        local p = s.c.panel
+        local layout = p.options.layout
+        if layout[key]~=nil and type(layout[key])~="boolean" then return end
+        p:DismissConfirmation()
+        layout[key] = layout[key]==false
+        s:Refresh()
+    end)
+end
+
 local function tracking(s,f)
-    s.rules = summary(f,"CURRENT SETTINGS",{"Dungeon entry","Personal value in live totals","Expense deductions"})
+    s.rules = summary(f,"CURRENT SETTINGS",{"Dungeon entry","Personal value in live totals","Expense deductions"},300)
+    local help = card(f,492,316,346,187)
+    heading(help,12,"AFTER A SESSION")
+    note(help,52,"Stop saves the result. Clear empties the tracker.")
+    note(help,78,"History and instance entries stay intact.")
     heading(f,12,"INSTANCE ENTRY")
     preference(s,f,52,"autoStart","Start automatically on dungeon entry")
     preference(s,f,94,"askStart","Ask before starting a session")
@@ -156,10 +171,10 @@ local function tracking(s,f)
     heading(f,180,"LIVE TOTALS")
     preference(s,f,220,"personal","Include personal value in gold and GOLD / H")
     note(f,260,"Personal values stay separate from recorded earnings.")
-    heading(f,334,"AFTER A SESSION")
-    note(f,376,"Stop saves the result. Clear empties the tracker.")
-    note(f,402,"History and instance entries stay intact.")
-    note(f,454,"Tracking and pricing preferences apply to all characters.")
+    heading(f,312,"TRACKER CONFIRMATIONS")
+    confirmation(s,f,352,"confirmStop","Ask before stopping a session")
+    confirmation(s,f,394,"confirmNextRun","Ask before manually starting the next run")
+    note(f,438,"Confirmations apply to this character. Automatic runs are unaffected.")
 end
 
 local function step(s,f,y,key,title,min,max,delta)
@@ -639,6 +654,11 @@ function Settings:Refresh()
     if show then
         self:Preview()
     elseif self.tab=="Tracking" then
+        for _,key in ipairs({"confirmStop","confirmNextRun"}) do
+            local value = p.options.layout[key]
+            self[key]:Select(value~=false)
+            self[key]:SetEnabled(value==nil or type(value)=="boolean")
+        end
         self.rules[1]:SetText(c.options.autoStart and "Start automatically" or c.options.askStart and "Ask first" or "Manual")
         self.rules[2]:SetText(c.options.personal and "Included" or "Excluded")
         self.rules[3]:SetText(c.options.expenses and "On" or "Off")

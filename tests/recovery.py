@@ -4,7 +4,7 @@ import unittest
 
 from lupa.lua51 import lua_type
 from integration import ClientFixture
-from panel import click, plain
+from panel import click, confirm, plain
 
 
 def plain_data(value):
@@ -19,7 +19,7 @@ class Recovery(ClientFixture, unittest.TestCase):
     def test_browsing_does_not_change_checkpoint_or_entries(self):
         self.start()
         p = self.p
-        click(p.nextRun)
+        confirm(p, p.nextRun)
         self.loot(13)
         self.api.advance(20)
         click(p.play)
@@ -37,7 +37,7 @@ class Recovery(ClientFixture, unittest.TestCase):
         click(p.runsTab)
         click(p.runList.rows[2])
         self.assertEqual(p.detail.duration.text,"20:00")
-        click(p.stop)
+        confirm(p, p.stop)
         click(p.runsTab)
         self.assertEqual(p.runList.best.text,"Fastest  Run 2 · 00:20")
         click(p.stop)
@@ -46,7 +46,7 @@ class Recovery(ClientFixture, unittest.TestCase):
     def test_empty_third_run_restarts_only_its_clock(self):
         s = self.start()
         p = self.p
-        click(p.nextRun)
+        confirm(p, p.nextRun)
         self.loot(3)
         self.enter(None)
         self.api.emit("CHAT_MSG_SYSTEM", "Sunken Temple has been reset.")
@@ -57,7 +57,7 @@ class Recovery(ClientFixture, unittest.TestCase):
         self.assertIn("Restart", p.nextRun.hint)
         before = (p.fields.time.text, p.fields.rate.text, p.fields.total.text, p.rows[1].count)
         entries = plain_data(self.g.LootFlowEntriesDB)
-        click(p.nextRun)
+        confirm(p, p.nextRun)
         self.assertEqual((p.fields.run.text, p.fields.runTime.text), ("RUN 3", "00:00"))
         self.assertTrue(p.whole)
         self.assertEqual((p.fields.time.text, p.fields.rate.text, p.fields.total.text, p.rows[1].count), before)
@@ -76,12 +76,12 @@ class Recovery(ClientFixture, unittest.TestCase):
         self.api.advance(31)
         click(self.p.play)
         self.g.SlashCmdList.LOOTFLOW("compact")
-        click(self.p.compact.nextRun)
+        confirm(self.p, self.p.compact.nextRun)
         self.api.advance(10)
         self.assertEqual((s.state, s.current.clock.Elapsed(s.current.clock)), ("paused", 0))
         self.assertEqual((s.current.costs, s.total.costs), (500,500))
         self.g.SlashCmdList.LOOTFLOW("bar")
-        click(self.p.bar.nextRun)
+        confirm(self.p, self.p.bar.nextRun)
         click(self.p.bar.play)
         self.api.advance(3)
         self.assertEqual((len(s.runs), s.current.clock.Elapsed(s.current.clock)), (1, 3))
@@ -92,21 +92,21 @@ class Recovery(ClientFixture, unittest.TestCase):
         click(self.p.play)
         s = self.ctrl.session
         s.Record(s, "kill", "kills", 1)
-        click(self.p.nextRun)
+        confirm(self.p, self.p.nextRun)
         self.assertEqual(s.current.index, 2)
         s.Record(s, "coin", "coins", 1)
-        click(self.p.nextRun)
+        confirm(self.p, self.p.nextRun)
         self.assertEqual(s.current.index, 3)
         self.g.price = 0
         self.loot(1)
-        click(self.p.nextRun)
+        confirm(self.p, self.p.nextRun)
         self.assertEqual(s.current.index, 4)
         self.login(price=None)
         self.enter()
         click(self.p.play)
         self.loot(2)
         self.assertTrue(self.ctrl.session.current.pending)
-        click(self.p.nextRun)
+        confirm(self.p, self.p.nextRun)
         self.assertEqual(self.ctrl.session.current.index, 2)
 
     def test_manual_run_inside_preserves_totals_pause_and_entry_across_reload(self):
@@ -114,7 +114,7 @@ class Recovery(ClientFixture, unittest.TestCase):
         p = self.p
         before = plain_data(self.g.LootFlowEntriesDB)
         click(p.sessionTab)
-        click(p.nextRun)
+        confirm(p, p.nextRun)
         self.assertEqual((s.current.index, s.current.coins, s.current.kills), (2, 0, 0))
         self.assertEqual((p.fields.runTime.text, p.fields.time.text), ("00:00", "20:00"))
         self.assertFalse(p.whole or p.rows[1].shown)
@@ -123,7 +123,7 @@ class Recovery(ClientFixture, unittest.TestCase):
         self.api.advance(10)
         click(p.play)
         self.g.SlashCmdList.LOOTFLOW("compact")
-        click(p.compact.nextRun)
+        confirm(p, p.compact.nextRun)
         self.assertEqual(s.state, "paused")
         self.assertEqual(s.current.index, 3)
         self.assertEqual(plain_data(self.g.LootFlowEntriesDB), before)
@@ -149,7 +149,7 @@ class Recovery(ClientFixture, unittest.TestCase):
         click(self.p.play)
         self.g.SlashCmdList.LOOTFLOW("bar")
         b = self.p.bar
-        click(b.nextRun)
+        confirm(self.p, b.nextRun)
         self.loot(1)
         self.api.advance(7)
         s = self.restore(self.save(), zone=None, reload=True, layout=plain_data(self.g.LootFlowLayoutDB))
@@ -160,11 +160,11 @@ class Recovery(ClientFixture, unittest.TestCase):
         self.assertEqual(s.current.index, 1)
         self.enter(None)
         self.assertIsNone(s.current)
-        click(self.p.bar.nextRun)
+        confirm(self.p, self.p.bar.nextRun)
         self.api.emit("CHAT_MSG_SYSTEM", "Sunken Temple has been reset.")
         self.enter()
         self.assertEqual((s.current.index, len(s.runs)), (2, 2))
-        click(self.p.bar.stop)
+        confirm(self.p, self.p.bar.stop)
         self.assertFalse(self.p.bar.nextRun.enabled)
         click(self.p.bar.nextRun)
         self.assertEqual((s.state, len(s.runs), len(self.api.actions)), ("stopped", 2, 0))
@@ -517,7 +517,7 @@ class Recovery(ClientFixture, unittest.TestCase):
 
     def test_stopped_result_never_resumes(self):
         self.start()
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         s = self.restore(self.save(), "Maraudon")
         self.api.advance(90)
         self.loot(42)

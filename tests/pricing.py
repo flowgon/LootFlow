@@ -2,7 +2,7 @@
 import unittest
 
 from integration import ClientFixture
-from panel import click, plain
+from panel import click, confirm, plain
 from recovery import plain_data
 
 
@@ -363,7 +363,7 @@ class Pricing(ClientFixture, unittest.TestCase):
         click(self.p.play)
         self.api.emit("CHAT_MSG_LOOT", "You receive loot: |Hitem:507|h[New ring]|h.")
         self.api.advance(10)
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         b = self.browser("Gear")
         self.assertEqual(b.rows[1].item, 507)
         click(b.rows[1].action)
@@ -436,7 +436,7 @@ class Pricing(ClientFixture, unittest.TestCase):
         self.enter()
         click(self.p.play)
         self.loot(1)
-        click(self.p.nextRun)
+        confirm(self.p, self.p.nextRun)
         self.loot(2, "x2")
         click(self.p.play)
         session = self.ctrl.session
@@ -483,7 +483,7 @@ class Pricing(ClientFixture, unittest.TestCase):
         self.assertEqual(c.session.total.personal, 12345)
         click(e.inherit)
         self.assertEqual(c.session.total.market, 4400)
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         c.ChangeCategory(c, "Skinning", None)
         self.assertEqual(c.session.total.market, 4400)
         click(self.p.play)
@@ -538,7 +538,7 @@ class Pricing(ClientFixture, unittest.TestCase):
         self.api.emit("GET_ITEM_INFO_RECEIVED", 505, True)
         self.assertEqual((total.market, total.pending), (500, 0))
         self.api.advance(10)
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         drop = self.g.LootFlowHistoryDB.sessions[1].drops[1]
         self.ctrl.ChangeCategory(self.ctrl, "Herbs", None)
         self.g.market = 900
@@ -765,7 +765,7 @@ class Pricing(ClientFixture, unittest.TestCase):
         self.assertEqual(self.ctrl.session.total.market, 8800)
         self.api.emit("GET_ITEM_INFO_RECEIVED", 8170, True)
         self.assertEqual(self.ctrl.session.total.market, 8800)
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         self.ctrl.ChangeRule(self.ctrl, 1, 8170, "tsmMarket")
         self.assertEqual(self.ctrl.session.total.market, 8800)
         click(self.p.play)

@@ -1,7 +1,7 @@
 import unittest
 
 from integration import ClientFixture
-from panel import click, plain
+from panel import click, confirm, plain
 from recovery import plain_data
 
 
@@ -85,7 +85,7 @@ class Farms(ClientFixture, unittest.TestCase):
     def finish(self, seconds=100, coins=500):
         self.ctrl.session.Record(self.ctrl.session, "money", "coins", coins)
         self.api.advance(seconds)
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
 
     def create(self, m, name="Skinning"):
         click(m.new)

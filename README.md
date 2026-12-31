@@ -22,7 +22,9 @@ Click **Start** to begin. Click the mint and gold diamond on any tracker to open
 | **Reset** · circular arrow | Immediately requests an instance reset when outside. Re-enter after a confirmed reset to begin the next run automatically. |
 | **Stop** | Ends the session and leaves the result visible. Starting another session replaces the tracker display. Recorded sessions remain in the dashboard. |
 
-**Dashboard → Settings → Tracking** offers an optional entry reminder and automatic dungeon start. Both start off. Auto-start takes priority over the reminder.
+**Stop** and **Next Run** ask for confirmation beside the tracker. Tracking continues while you decide. Click **Cancel**, press **Esc**, click away or wait eight seconds to dismiss the question. Automatic run changes continue as usual.
+
+In **Dashboard → Settings → Tracking**, you can turn off either confirmation for your character. Both are on by default. The optional entry reminder and automatic dungeon start both start off. Auto-start takes priority over the reminder.
 
 ## Check earlier runs while farming
 
