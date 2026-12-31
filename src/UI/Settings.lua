@@ -76,7 +76,7 @@ local function preview(s)
     -- Give Bar its normal screen width before fitting the rendered frame.
     s.stage = frame(well,0,0,UIParent:GetWidth(),UIParent:GetHeight())
     s.tracker = addon.NewPanel(s.stage,{items={},layout={},zone="Sunken Temple",
-        hourly="3 / 5",daily="28 / 30",nextSeconds=1019},nil)
+        hourly="3 / 5",entries24h="2",nextSeconds=1019},nil)
     s.shield = frame(well,0,0,346,459)
     s.shield:EnableMouse(true)
     if s.shield.SetFrameLevel then s.shield:SetFrameLevel(well:GetFrameLevel()+20) end

@@ -34,7 +34,7 @@ end
 addon.PanelMoney = money
 addon.PanelClock = clock
 
-function addon.HourlyTip(visits,hourly,daily,wait)
+function addon.HourlyTip(visits,hourly,entries24h,wait)
     local rows = {}
     if not hourly then
         return "Hourly lockouts", "", {{"Entry history unavailable"}}
@@ -46,14 +46,13 @@ function addon.HourlyTip(visits,hourly,daily,wait)
         local marked
         for i,v in ipairs(visits) do
             local nextUp = not marked and v.seconds and v.seconds==wait
-            local suffix = not v.seconds and "  ·  Inside" or nextUp and "  ·  Next" or ""
-            rows[i+1] = {v.name..suffix, v.seconds and clock(v.seconds) or "1h from exit", nextUp and "accent"}
+            local suffix = v.inside and "  ·  Inside" or nextUp and "  ·  Next" or ""
+            rows[i+1] = {v.name..suffix, v.seconds and clock(v.seconds) or "Pending", nextUp and "accent"}
             marked = marked or nextUp
         end
     end
-    if daily==0 then rows[#rows+1] = {"Daily limit  ·  Next entry", clock(wait)}
-    elseif #visits==0 and wait then rows[#rows+1] = {"Next daily slot",clock(wait)} end
     rows[#rows+1] = {"All dungeons", (5-hourly).." of 5 used", "footer"}
+    rows[#rows+1] = {"Last 24 hours", entries24h..(entries24h==1 and " entry" or " entries")}
     return "Hourly lockouts", hourly.." remaining", rows
 end
 
@@ -100,8 +99,8 @@ function addon.PanelSummary(session, options)
         time = t and t.time or "00:00", kills = t and t.kills ~= missing and t.kills .. " kills" or missing,
         run = run and "RUN " .. run.index or "RUN", runTime = r and r.time or missing,
         runKills = r and r.kills or missing, runGold = r and r.total or missing,
-        hourly = options.hourly or missing, daily = options.daily or missing,
-        nextEntry = options.afterExit and "1h from exit" or clock(options.nextSeconds),
+        hourly = options.hourly or missing, entries24h = options.entries24h or missing,
+        nextEntry = options.pendingExit and "Pending" or clock(options.nextSeconds),
     }
 end
 

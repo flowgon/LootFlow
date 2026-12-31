@@ -524,7 +524,7 @@ local function compactPanel(parent, p)
     c.time = label(f, 201, 67, 54, 20, 13, "RIGHT", "", white, true)
     c.total = label(f, 12, 105, 88, 24, 14, "LEFT", "", white, true)
     c.hourly = label(f, 102, 105, 70, 24, 12, "CENTER")
-    c.daily = label(f, 175, 105, 80, 24, 12, "RIGHT")
+    c.entries24h = label(f, 175, 105, 80, 24, 12, "RIGHT")
     c.summary = metric(p,f,1,35,146,63,true)
     c.income = metric(p,f,1,99,99,36,true)
     c.entries = metric(p,f,100,99,165,36)
@@ -725,7 +725,7 @@ function addon.NewPanel(parent, options, dispatch)
     field("kills", 222, 111, 84, 12, "RIGHT", muted)
     local columns = {
         { "run", "runTime", "HOURLY", "hourly", 14, "LEFT" },
-        { "KILLS", "runKills", "DAILY", "daily", 111, "CENTER" },
+        { "KILLS", "runKills", "LAST 24H", "entries24h", 111, "CENTER" },
         { "RUN GOLD", "runGold", "NEXT ENTRY", "nextEntry", 208, "RIGHT" },
     }
     for i, col in ipairs(columns) do
@@ -823,7 +823,7 @@ local function refreshCompact(c, data)
     fit(c.time, 13, data.time)
     fit(c.total, 14, data.total)
     fit(c.hourly, 12, "Hour  " .. data.hourly:gsub(" / ", "/"))
-    fit(c.daily, 12, "Day  " .. data.daily:gsub(" / ", "/"))
+    fit(c.entries24h, 12, "24h  " .. data.entries24h)
     c.nextEntry = data.nextEntry
 end
 
@@ -952,9 +952,9 @@ function Panel:Refresh()
     local shown = self.frame:IsShown()
     if not shown and not watching then return end
     local visits = watching and {} or nil
-    local hourly,daily,wait
-    if self.options.updateEntries then hourly,daily,wait = self.options.updateEntries(visits) end
-    if watching then tip:Render(visits,hourly,daily,wait) end
+    local hourly,entries24h,wait
+    if self.options.updateEntries then hourly,entries24h,wait = self.options.updateEntries(visits) end
+    if watching then tip:Render(visits,hourly,entries24h,wait) end
     if not shown then return end
     self.profile:SetShown(self.options.canSwitch == true)
     self.compact.profile:SetShown(self.options.canSwitch == true)

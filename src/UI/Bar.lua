@@ -7,7 +7,7 @@ local keys = { "zone", "rate", "total", "run", "session", "entries", "loot", "ru
 local spec = {
     zone = { "Location", 116, 106 }, rate = { "Gold / H", 155, 114 },
     total = { "Total gold", 116, 95 }, run = { "Run time", 91, 73 },
-    session = { "Session time", 105, 76 }, entries = { "Entries left", 127, 100 },
+    session = { "Session time", 105, 76 }, entries = { "Entries", 127, 100 },
     loot = { "Loot", 62, 58 }, runGold = { "Run gold", 125, 92 },
     kills = { "Kills", 108, 86 }, next = { "Next entry", 96, 80 },
 }
@@ -345,11 +345,11 @@ function Bar:Refresh(d)
     self.play.hint = d.actionLabel
     local captions = { zone="Location", rate="GOLD / H", total=self.panel.options.expenses and "Net" or "Total",
         run=d.run:gsub("RUN","Run"), session=running and "Session" or d.state:gsub("^%l",string.upper),
-        entries="Hour  ·  Day", runGold="Run gold", kills="Kills", next="Next", loot="Loot" }
-    local hour, day = d.hourly:gsub(" / ","/"), d.daily:gsub(" / ","/")
+        entries="Hour  ·  24h", runGold="Run gold", kills="Kills", next="Next", loot="Loot" }
+    local hour = d.hourly:gsub(" / ","/")
     local stacked = self.cfg.stacked
     self.values = { zone=d.zone, rate=d.rate, total=d.total, run=d.runTime, session=d.time,
-        entries=stacked and hour.."   "..day or "H "..hour.."   D "..day,
+        entries=stacked and hour.."   "..d.entries24h or "H "..hour.."   24h "..d.entries24h,
         runGold=d.runGold, kills=d.runKills.." / "..d.kills:gsub(" kills",""), next=d.nextEntry,
         loot=stacked and "Open" or "Loot" }
     for key, cell in pairs(self.cells) do
