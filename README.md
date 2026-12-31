@@ -66,6 +66,8 @@ For a party reset while offline, LootFlow uses your logout time for the previous
 
 Hover the entry counters, **Next entry** or the minimap button to see each active hourly slot and when it frees up. The earliest countdown appears first. Hover your gold per hour or total for a breakdown of earnings and costs. Item links still use WoW's own tooltips.
 
+When an hourly lockout expires, LootFlow shows a private chat message with the updated number of available entries. Lockouts that expire together share one message. Alerts work with the tracker hidden or no session running. Login and reload skip past expirations. Alerts are on by default for each character. Turn them off under **Settings → Tracking → Instance entry**.
+
 Declining the session prompt, starting, stopping or clearing a session leaves both counters alone. Returning to the same dungeon within an hour of leaving uses another slot only after a confirmed reset. After that hour, the next entry counts again.
 
 ## Dashboard settings
@@ -74,7 +76,7 @@ Use **Show tracker** or **Hide tracker** in the sidebar to toggle the tracker wh
 
 Open **Settings** from the dashboard or type `/lf settings`. Changes apply immediately. The live preview on **Appearance** renders a separate Sunken Temple example with sample prices, loot and expenses.
 
-- **Tracking** controls dungeon entry and personal value.
+- **Tracking** controls dungeon entry, lockout alerts, personal value and tracker confirmations.
 - **Appearance** controls tracker visibility, layout, scale and opacity. Change the Panel loot list height or choose Bar blocks and labels. Switch between a sample backdrop and the game behind the preview.
 - **Font** in Appearance changes LootFlow text for this character. Open the list and type to search WoW fonts and fonts registered by loaded addons through LibSharedMedia. Press Enter to select the first visible match or Escape to cancel. Use **Default** to restore Barlow Semi Condensed. If a provider is missing, LootFlow uses Barlow until the font is available again on login or reload.
 - **Pricing → Quality** sets default sources by rarity. To edit an item before farming, enter its ID, drag it from a bag or focus the field and Shift-click an item where supported. Choose **Edit item**.

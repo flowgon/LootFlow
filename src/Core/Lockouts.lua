@@ -140,9 +140,12 @@ local function freesFirst(a,b)
     return a.seconds<b.seconds
 end
 
+local function expiresAt(self,row)
+    return (self.exits[row] or row.at)+hour
+end
+
 -- Only an open tooltip requests the individual visits. Never sort the saved log.
-function Ledger:Remaining(details)
-    local t = self:Time()
+local function remaining(self,t,details)
     if not t then return end
     -- Preview the current copy from its original entry, even after a
     -- reload. Its preview can never release a slot or outrank an exit.
@@ -150,7 +153,7 @@ function Ledger:Remaining(details)
     for i,row in ipairs(self.entries) do
         if row.at+day>t then entries24h=entries24h+1 end
         local inside = row==self.inside
-        local expiry = (self.exits[row] or row.at)+hour
+        local expiry = expiresAt(self,row)
         local seconds = expiry-t
         if inside then
             if row.at+hour>t then preview=row.at+hour-t end
@@ -165,4 +168,25 @@ function Ledger:Remaining(details)
     local count = #expires+(self.inside and 1 or 0)
     local expiry = expires[math.max(1,count-4)]
     return math.max(0, 5 - count), entries24h, expiry and expiry - t or preview
+end
+
+function Ledger:Remaining(details)
+    return remaining(self,self:Time(),details)
+end
+
+-- Only the live controller polls. Tooltip and panel reads never consume
+-- alerts. The first observation skips expirations during logout or reload.
+function Ledger:PollExpirations()
+    local now,previous = timestamp(self),self.checkedAt
+    if not now or (previous and now<=previous) then return end
+    self.checkedAt = now
+    if not previous then return end
+    local expired = 0
+    for _,row in ipairs(self.entries) do
+        local expiry = expiresAt(self,row)
+        if row~=self.inside and expiry>previous and expiry<=now then
+            expired = expired+1
+        end
+    end
+    if expired>0 then return expired,(remaining(self,now)) end
 end
