@@ -147,12 +147,17 @@ local function summary(f,title,rows,height)
     return fields
 end
 
-local function confirmation(s,f,y,key,title)
+local function characterOption(s,f,y,key,title)
     s[key] = option(f,15,y,446,title,function()
         local p = s.c.panel
         local layout = p.options.layout
         if layout[key]~=nil and type(layout[key])~="boolean" then return end
-        p:DismissConfirmation()
+        if key=="lockoutAlert" then
+            -- Skip any expiry since the last timer tick while muted.
+            if layout[key]==false then s.c:CheckLockouts() end
+        else
+            p:DismissConfirmation()
+        end
         layout[key] = layout[key]==false
         s:Refresh()
     end)
@@ -165,16 +170,17 @@ local function tracking(s,f)
     note(help,52,"Stop saves the result. Clear empties the tracker.")
     note(help,78,"History and instance entries stay intact.")
     heading(f,12,"INSTANCE ENTRY")
-    preference(s,f,52,"autoStart","Start automatically on dungeon entry")
-    preference(s,f,94,"askStart","Ask before starting a session")
-    note(f,134,"Manual start is the default. Auto-start skips the prompt.")
-    heading(f,180,"LIVE TOTALS")
-    preference(s,f,220,"personal","Include personal value in gold and GOLD / H")
-    note(f,260,"Personal values stay separate from recorded earnings.")
-    heading(f,312,"TRACKER CONFIRMATIONS")
-    confirmation(s,f,352,"confirmStop","Ask before stopping a session")
-    confirmation(s,f,394,"confirmNextRun","Ask before manually starting the next run")
-    note(f,438,"Confirmations apply to this character. Automatic runs are unaffected.")
+    preference(s,f,48,"autoStart","Start automatically on dungeon entry")
+    preference(s,f,85,"askStart","Ask before starting a session")
+    note(f,119,"Manual start is the default. Auto-start skips the prompt.")
+    characterOption(s,f,148,"lockoutAlert","Show a chat alert when an hourly lockout expires")
+    heading(f,198,"LIVE TOTALS")
+    preference(s,f,236,"personal","Include personal value in gold and GOLD / H")
+    note(f,272,"Personal values stay separate from recorded earnings.")
+    heading(f,314,"TRACKER CONFIRMATIONS")
+    characterOption(s,f,352,"confirmStop","Ask before stopping a session")
+    characterOption(s,f,394,"confirmNextRun","Ask before manually starting the next run")
+    note(f,438,"Alerts and confirmations apply to this character. Automatic runs are unaffected.")
 end
 
 local function step(s,f,y,key,title,min,max,delta)
@@ -654,7 +660,7 @@ function Settings:Refresh()
     if show then
         self:Preview()
     elseif self.tab=="Tracking" then
-        for _,key in ipairs({"confirmStop","confirmNextRun"}) do
+        for _,key in ipairs({"confirmStop","confirmNextRun","lockoutAlert"}) do
             local value = p.options.layout[key]
             self[key]:Select(value~=false)
             self[key]:SetEnabled(value==nil or type(value)=="boolean")
