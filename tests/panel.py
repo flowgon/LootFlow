@@ -17,6 +17,11 @@ def click(widget):
     widget.Fire(widget, "OnClick")
 
 
+def confirm(panel, widget):
+    click(widget)
+    click(panel.confirmation.accept)
+
+
 def plain(field):
     text = re.sub(r"\|T[^|]+Graphite\.tga:12:12:0:0:128:128:96:128:64:96\|t", "◇", field.text)
     return re.sub(r"\|c[0-9a-f]{8}|\|r", "", text)
@@ -560,7 +565,7 @@ class Panel(unittest.TestCase):
         self.c.api.advance(1)
         f.Fire(f, "OnUpdate", 1)
         self.assertEqual(p.fields.time.text, "37:01")
-        click(p.stop)
+        confirm(p, p.stop)
         self.assertEqual(s.state, "stopped")
         self.assertEqual(len(self.c.api.actions), 0)
 

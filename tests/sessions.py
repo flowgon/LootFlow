@@ -1,7 +1,7 @@
 import unittest
 
 from integration import ClientFixture
-from panel import click, plain
+from panel import click, confirm, plain
 from recovery import plain_data
 
 
@@ -12,7 +12,7 @@ class Sessions(ClientFixture, unittest.TestCase):
         s = self.ctrl.session
         s.Record(s, "coins", "coins", coins)
         self.api.advance(seconds)
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
 
     def open(self):
         self.g.SlashCmdList.LOOTFLOW("sessions")
@@ -61,7 +61,7 @@ class Sessions(ClientFixture, unittest.TestCase):
         self.login(saved=saved)
         self.g.LootFlowItemLinksDB = self.c.lua.table_from(links)
         self.enter()
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         s = self.open()
         click(s.tabs.Loot)
         self.assertEqual(len(s.value.loot), 2)
@@ -107,7 +107,7 @@ class Sessions(ClientFixture, unittest.TestCase):
         session.Location(session, "party:Sunken Temple:2")
         session.Record(session, "runes", "loot", 3, 12662, self.c.lua.table(personal=1000), self.c.lua.table())
         self.api.advance(60)
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         r = self.g.LootFlowHistoryDB.sessions[1]
         r.deduct, r.costs = True, 100
         s = self.open()

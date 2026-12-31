@@ -1,7 +1,7 @@
 import unittest
 
 from integration import ClientFixture
-from panel import click, plain
+from panel import click, confirm, plain
 from recovery import plain_data
 
 
@@ -62,7 +62,7 @@ class Loot(ClientFixture, unittest.TestCase):
         self.loot(1, "x" + str(qty))
         self.loot(2)
         self.api.advance(60)
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         rows = self.g.LootFlowHistoryDB.sessions
         return rows[len(rows)]
 

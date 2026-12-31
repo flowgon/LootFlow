@@ -2,7 +2,7 @@
 import unittest
 
 from integration import ClientFixture
-from panel import click, plain
+from panel import click, confirm, plain
 from recovery import plain_data
 
 
@@ -23,7 +23,7 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.enter()
         self.assertEqual(self.p.fields.runKills.text, "0")
         self.assertEqual(self.p.fields.kills.text, "73 kills")
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         self.api.emit("UNIT_DIED", "opaque")
         self.assertEqual(self.ctrl.session.total.kills, 73)
 
@@ -97,7 +97,7 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.assertEqual(self.p.fields.kills.text, "347 kills")
         self.assertEqual(plain(self.p.fields.total), "◇ 139g 22s")
         self.assertEqual(plain(self.p.fields.rate), "◇ 226g 27s")
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         self.assertEqual(self.ctrl.session.state, "stopped")
         self.assertEqual(len(self.api.actions), 0)
 
@@ -156,7 +156,7 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.enter("Maraudon")
         self.assertEqual(self.ctrl.session.state, "running")
         self.assertFalse(self.ctrl.prompt.shown)
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         click(e.autoStart)
         self.assertTrue(e.askStart.enabled)
         self.enter("Sunken Temple")
@@ -540,7 +540,7 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.enter("Maraudon")
         self.api.advance(600)
         self.enter(None)
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         click(self.p.stop)
         self.assertIsNone(self.ctrl.session)
         self.check_slots(3, 3, "50:00")
@@ -760,7 +760,7 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.assertEqual(self.ctrl.session.state, "paused")
         self.assertEqual(len(self.ctrl.session.runs), 6)
         self.check_slots(0, 6)
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         self.check_slots(0, 6)
 
     def test_rolling_entries_above_thirty_midnight_and_offline(self):
@@ -825,7 +825,7 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.reset()
         self.enter()
         self.assertEqual(self.ctrl.session.state, "paused")
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         self.enter()
         self.assertEqual(self.ctrl.session.state, "stopped")
         self.reset()
@@ -963,7 +963,7 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.p.frame.Show(self.p.frame)
         self.assertEqual(self.p.fields.kills.text, "4 kills")
         self.assertEqual(self.p.fields.runKills.text, "1")
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         self.event("PARTY_KILL", "Creature-8")
         self.assertEqual(self.ctrl.session.total.kills, 4)
 

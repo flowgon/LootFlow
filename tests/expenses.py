@@ -1,7 +1,7 @@
 import unittest
 
 from integration import ClientFixture
-from panel import click, plain
+from panel import click, confirm, plain
 from recovery import plain_data
 
 
@@ -194,13 +194,13 @@ class Expenses(ClientFixture, unittest.TestCase):
         self.interval(v, 2, 3, 3)
         click(self.p.play)
         s = self.ctrl.session
-        click(self.p.nextRun)
+        confirm(self.p, self.p.nextRun)
         self.enter(None)
         self.enter()
         self.assertEqual((len(s.runs), s.total.costs), (1, 57500))
         for i in range(2, 8):
             self.loot(i)
-            click(self.p.nextRun)
+            confirm(self.p, self.p.nextRun)
             self.assertEqual(s.current.index, i)
             self.assertEqual(s.current.costs, 37500 if i in (4, 7) else 0)
         self.assertEqual(s.total.costs, 132500)
@@ -488,7 +488,7 @@ class Expenses(ClientFixture, unittest.TestCase):
         click(self.p.play)
         for i in range(1, 11):
             self.loot(i)
-            click(self.p.nextRun)
+            confirm(self.p, self.p.nextRun)
         click(v.tabs.Ledger)
         click(v.choose)
         self.assertTrue(v.scroll.shown and v.searchBox.shown)
@@ -645,7 +645,7 @@ class Expenses(ClientFixture, unittest.TestCase):
         click(v.toggle)
         self.assertEqual(plain(v.stats[3]), "-5g 00s")
         self.api.advance(10)
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         record = self.ctrl.history.db.sessions[1]
         self.assertEqual(record.costs, 50000)
         click(v.rows[1].remove)
@@ -681,12 +681,12 @@ class Expenses(ClientFixture, unittest.TestCase):
         click(self.p.play)
         s = self.ctrl.session
         self.assertEqual(s.total.costs, 57500)
-        click(self.p.nextRun)
+        confirm(self.p, self.p.nextRun)
         self.enter(None)
         self.enter()
         self.assertEqual(s.total.costs, 57500)
         self.loot(1)
-        click(self.p.nextRun)
+        confirm(self.p, self.p.nextRun)
         self.assertEqual(s.total.costs, 95000)
         self.assertEqual(s.current.costs, 37500)
         self.api.emit("PLAYER_LOGOUT")
@@ -785,7 +785,7 @@ class Expenses(ClientFixture, unittest.TestCase):
         v = self.preset(False)
         click(self.p.play)
         self.loot(1)
-        click(self.p.nextRun)
+        confirm(self.p, self.p.nextRun)
         v.frame.Fire(v.frame, "OnUpdate", 1)
         click(v.tabs.Ledger)
         click(v.scope)
@@ -829,7 +829,7 @@ class Expenses(ClientFixture, unittest.TestCase):
         self.assertEqual(self.ctrl.session.total.costs, 57500)
         self.ctrl.Action(self.ctrl, "profile")
         self.loot(1)
-        click(self.p.nextRun)
+        confirm(self.p, self.p.nextRun)
         self.assertEqual(self.ctrl.session.total.costs, 57500)
 
     def test_late_item_cancel_no_duplicate_and_ledger_shortcut(self):

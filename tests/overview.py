@@ -1,7 +1,7 @@
 import unittest
 
 from integration import ClientFixture
-from panel import click, plain
+from panel import click, confirm, plain
 from recovery import plain_data
 
 
@@ -25,6 +25,35 @@ class Overview(ClientFixture, unittest.TestCase):
                     self.assertNotEqual(list(tab.border.color.values()), edge)
                 tab.Fire(tab, "OnLeave")
                 self.assertEqual(list(tab.border.color.values()), edge)
+
+    def test_confirmation_settings_are_independent_and_character_local(self):
+        settings = self.settings_page()
+        self.assertTrue(settings.confirmStop.check.shown and settings.confirmNextRun.check.shown)
+        click(settings.confirmNextRun)
+        self.login(layout=plain_data(self.g.LootFlowLayoutDB))
+        self.enter()
+        click(self.p.play)
+        self.loot(1)
+        click(self.p.nextRun)
+        self.assertEqual(self.p.session.current.index, 2)
+        click(self.p.stop)
+        click(self.p.confirmation.cancel)
+        settings = self.settings_page()
+        self.assertFalse(settings.confirmNextRun.check.shown)
+        click(settings.confirmNextRun)
+        click(settings.confirmStop)
+        click(self.p.nextRun)
+        self.assertEqual(self.p.confirmation.title.text, "Restart timer?")
+        click(self.p.confirmation.cancel)
+        click(self.p.stop)
+        self.assertEqual(self.p.session.state, "stopped")
+        self.assertIsNone(self.g.LootFlowPricingDB.confirmStop)
+        self.login(layout={"version": 1, "confirmStop": "unknown"})
+        settings = self.settings_page()
+        self.assertFalse(settings.confirmStop.enabled)
+        click(settings.confirmStop)
+        self.assertEqual(self.g.LootFlowLayoutDB.confirmStop, "unknown")
+        self.assertTrue(settings.confirmStop.check.shown)
 
     def test_preview_uses_isolated_state(self):
         self.enter()
@@ -250,7 +279,7 @@ class Overview(ClientFixture, unittest.TestCase):
         click(self.p.play)
         self.ctrl.Action(self.ctrl, "clear")
         self.assertEqual(self.ctrl.session.state, "paused")
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         self.assertEqual(plain(self.p.stop.caption), "Clear")
         history = plain_data(self.g.LootFlowHistoryDB)
         entries = plain_data(self.g.LootFlowEntriesDB)
@@ -276,7 +305,7 @@ class Overview(ClientFixture, unittest.TestCase):
             click(self.p.play)
             self.api.advance(10)
             self.loot(1)
-            click(self.p.stop)
+            confirm(self.p, self.p.stop)
             self.g.SlashCmdList.LOOTFLOW(mode)
             click(self.p.bar.stop if mode == "bar" else self.p.compact.clear)
             self.assertIsNone(self.ctrl.session)
@@ -375,7 +404,7 @@ class Overview(ClientFixture, unittest.TestCase):
         s = self.ctrl.session
         s.Record(s, "coins", "coins", coins)
         self.api.advance(seconds)
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         return s
 
     def test_calendar_and_login(self):
@@ -397,7 +426,7 @@ class Overview(ClientFixture, unittest.TestCase):
         click(self.p.play)
         self.api.advance(180)
         self.loot(3, "x2")
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         self.g.LootFlowHistoryDB.sessions[2].realm = "East"
         d = self.open_dashboard()
         self.assertEqual(d.view.current.profit, 5500)
@@ -448,7 +477,9 @@ class Overview(ClientFixture, unittest.TestCase):
         self.api.emit("PLAYER_LOGOUT")
         self.login(history=plain_data(self.g.LootFlowHistoryDB), saved=plain_data(self.g.LootFlowSessionDB))
         self.enter()
+        self.assertEqual(self.p.stop.caption.text,"Clear")
         click(self.p.stop)
+        self.assertIsNone(self.p.confirmation)
         d = self.open_dashboard()
         self.assertEqual(len(d.view.days), 7)
         self.assertEqual(len(d.view.current.rows), 2)
@@ -475,7 +506,7 @@ class Overview(ClientFixture, unittest.TestCase):
             s:Record("market", "loot", 1, 12, {"tsmMin"}, {tsmMin=1000})
         """, s)
         self.enter(None)
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         self.ctrl.options.expenses = False
         self.g.price = 100
         d = self.open_dashboard()
@@ -567,7 +598,7 @@ class Overview(ClientFixture, unittest.TestCase):
     def test_empty_stops_and_capacity_do_not_overwrite_results(self):
         self.enter()
         click(self.p.play)
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         self.assertEqual(len(self.g.LootFlowHistoryDB.sessions), 0)
         self.finish()
         self.ctrl.history.details = 50000
@@ -596,7 +627,7 @@ class Overview(ClientFixture, unittest.TestCase):
         self.login(saved=plain_data(self.g.LootFlowSessionDB), price=None,
                    before_login='function GetZoneText() return "Town" end')
         self.enter(None)
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         d = self.open_dashboard()
         self.assertEqual(d.view.richest.data.farm, "Swamp of Sorrows")
         self.assertEqual(d.view.current.pending, 1)

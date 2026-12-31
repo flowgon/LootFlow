@@ -235,7 +235,7 @@ local ui = addon.Graphite
 local function iconButton(parent, x, name, hint, action, y)
     local b = button(parent, x, y or 6, 30, 32, "", function(self)
         ui.hideTip(self)
-        action()
+        action(self)
     end)
     b.hint = hint
     if name == "nextRun" then
@@ -329,8 +329,8 @@ function addon.Graphite.layoutButton(p, f, x, y)
 end
 
 local function nextRunButton(p, f, x, y)
-    return iconButton(f, x, "nextRun", "End this run and start the next", function()
-        p:Send("nextRun")
+    return iconButton(f, x, "nextRun", "End this run and start the next", function(owner)
+        p:Request(owner,"nextRun")
     end, y)
 end
 addon.Graphite.nextRunButton = nextRunButton
@@ -437,7 +437,10 @@ local function trackerFrame(parent, p, mode)
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function() f:StartMoving() end)
+    f:SetScript("OnDragStart", function()
+        p:DismissConfirmation()
+        f:StartMoving()
+    end)
     local function finish()
         f:StopMovingOrSizing()
         local x, y = f:GetCenter()
@@ -452,6 +455,7 @@ local function trackerFrame(parent, p, mode)
         if p.frame == f and p.onVisibilityChanged then p.onVisibilityChanged(f:IsShown()) end
     end
     f:SetScript("OnHide", function()
+        if p.frame == f then p:DismissConfirmation() end
         ui.hideTip(f)
         f:StopMovingOrSizing()
         visibilityChanged()
@@ -760,7 +764,7 @@ function addon.NewPanel(parent, options, dispatch)
     p.play = button(p.footer, 13, 9, 109, 31, "", function() play(p) end)
     rect(p.play, 0, 0, 109, 31, { .165, .21, .215 })
     p.play.caption:SetTextColor(unpack(mint))
-    p.stop = button(p.footer, 129, 9, 86, 31, "Stop", function() p:StopOrClear() end)
+    p.stop = button(p.footer, 129, 9, 86, 31, "Stop", function(owner) p:StopOrClear(owner) end)
     p.reset = button(p.footer, 219, 9, 86, 31, "Reset", function() p:Send("reset") end)
     p.actionIcon = icon(p.play, "play", 20, 8, 15, mint)
     p.stopIcon = icon(p.stop, "stop", 16, 8, 15)
@@ -775,16 +779,24 @@ function addon.NewPanel(parent, options, dispatch)
     return p
 end
 
-function Panel:StopOrClear()
-    if self.session then self:Send(self.session.state == "stopped" and "clear" or "stop") end
+function Panel:StopOrClear(owner)
+    if not self.session then return end
+    if self.session.state == "stopped" then return self:Send("clear") end
+    self:Request(owner,"stop")
+end
+
+function Panel:DismissConfirmation()
+    if self.confirmation then self.confirmation:Hide() end
 end
 
 function Panel:Send(action, item)
+    self:DismissConfirmation()
     if self.dispatch then self.dispatch(action, item) end
     self:Refresh()
 end
 
 function Panel:SetSession(session)
+    self:DismissConfirmation()
     self.session, self.whole = session, false
     self.browse, self.inspected, self.runOffset, self.runCount = nil, nil, 0, 0
     self:Refresh()
@@ -945,6 +957,7 @@ local function refreshBrowser(p)
 end
 
 function Panel:Refresh()
+    if self.confirmation then self.confirmation:Refresh() end
     -- Sample the ledger once for this tracker and its open card. Only the
     -- minimap can still need that sample while the tracker is hidden.
     local tip = ui.tooltip
@@ -1122,7 +1135,7 @@ local function dock(tip,w,h)
     end
     local x,y,scale = center(tip.host)
     local cx,cy = center(tip.owner)
-    if not x or not cx then return ui.hideTip() end
+    if not x or not cx then return false end
     local dx,dy = tip.host:GetWidth()*scale/2+8,tip.host:GetHeight()*scale/2+8
     local left,right,above,below = x-dx-w,x+dx,y-dy-h,y+dy
     local px,py = cx-w/2,cy-36
@@ -1137,11 +1150,14 @@ local function dock(tip,w,h)
         if above>=0 then return above end
     end
     local sx,sy = side(),vertical()
-    if sx and not (sy and tip.horizontal) then px=sx
+    if sx and not (sy and tip.horizontal) then
+        px=sx
+        if tip.panel then py=tip.action=="stop" and y+dy-8-h or cy-h/2 end
     elseif sy then py=sy
     else px = cx<sw/2 and sw-w or 0 end
     place(tip,UIParent,math.max(0,math.min(px,sw-w)),math.max(0,math.min(py,sh-h)),w,h)
     tip:Show()
+    return true
 end
 
 local function renderTip(tip,...)
@@ -1196,10 +1212,11 @@ local function renderTip(tip,...)
         r:Show()
     end
     for i=#lines+1,#tip.rows do tip.rows[i]:Hide() end
-    dock(tip,w,h)
+    if not dock(tip,w,h) then ui.hideTip() end
 end
 
 local function showTip(owner,host,w,model,horizontal,live,entryPanel)
+    if ui.confirmation and ui.confirmation:IsShown() then return end
     local tip = ui.tooltip
     if not tip then
         tip = CreateFrame("Frame",nil,UIParent)
@@ -1285,6 +1302,117 @@ function ui.action(b, kind)
     b:HookScript("OnLeave", function() b.over = false paint() end)
     b:HookScript("OnHide", function() b.over = false paint() end)
     return b
+end
+
+-- Only tracker clicks come through Request. Dungeon transitions can supersede
+-- an open question, including an empty run acquiring its first drop.
+local function confirmationValid(f)
+    local p,s = f.panel,f.session
+    return p and p.frame==f.host and f.owner:IsVisible() and p.session==s
+        and s.state==f.state and s.current==f.run and #s.runs==f.count
+        and (not f.run or f.run.clock==f.runClock)
+        and (f.action=="stop" or s:RunIsEmpty()==f.empty)
+        and p.options.zone==f.zone and GetTime()<f.expires
+end
+
+local function newConfirmation()
+    local f = CreateFrame("Frame","LootFlowTrackerConfirmation",UIParent)
+    f:Hide()
+    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    f:SetClampedToScreen(true)
+    f:EnableMouse(true)
+    if UISpecialFrames then table.insert(UISpecialFrames,"LootFlowTrackerConfirmation") end
+    framed(f,0,0,268,110,line,surface)
+    f.rule = rect(f,0,0,268,2,mint,"OVERLAY")
+    f.title = label(f,13,9,165,24,16,"LEFT","",white,true)
+    f.time = label(f,180,9,75,24,13,"RIGHT","",muted)
+    f.detail = label(f,13,33,242,22,13,"LEFT","",muted)
+    f.cancel = ui.action(button(f,13,64,103,33,"Cancel",function() f:Hide() end))
+    local function confirm(b)
+        if not f:IsShown() or b~=f.accept then return end
+        if not confirmationValid(f) then return f:Hide() end
+        local panel,action = f.panel,f.action
+        f:Hide()
+        panel:Send(action)
+    end
+    f.stop = ui.action(button(f,123,64,132,33,"Stop session",confirm),"destructive")
+    f.advance = ui.action(button(f,123,64,132,33,"",confirm),"primary")
+    function f:Refresh()
+        if not confirmationValid(self) then return self:Hide() end
+        local scope = self.action=="nextRun" and self.run or self.session.total
+        fit(self.time,13,addon.PanelClock(scope.clock:Elapsed()))
+    end
+    local function outside()
+        if f.owner and not f:IsMouseOver() and not f.owner:IsMouseOver() then f:Hide() end
+    end
+    f:SetScript("OnEvent",outside)
+    f:SetScript("OnShow",function()
+        f.listen = pcall(f.RegisterEvent,f,"GLOBAL_MOUSE_DOWN")
+    end)
+    f:SetScript("OnUpdate",function()
+        if not confirmationValid(f) then return f:Hide() end
+        if not f.listen and IsMouseButtonDown and
+            (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton")) then outside() end
+    end)
+    function f:Reset()
+        if self.listen then self:UnregisterEvent("GLOBAL_MOUSE_DOWN") end
+        if self.owner then self.owner.pendingFill:Hide() end
+        if self.panel then self.panel.confirmation = nil end
+        self.listen,self.panel,self.host,self.owner = nil,nil,nil,nil
+        self.session,self.run,self.runClock = nil,nil,nil
+    end
+    f:SetScript("OnHide",f.Reset)
+    return f
+end
+
+function Panel:Request(owner,action)
+    local s = self.session
+    if not self.dispatch or not s or s.state=="stopped" or not owner:IsVisible() then return end
+    local stop = action=="stop"
+    local key = stop and "confirmStop" or "confirmNextRun"
+    if (self.options.layout or self.layout)[key]==false then return self:Send(action) end
+    local f = ui.confirmation or newConfirmation()
+    ui.confirmation = f
+    -- A second click on the original control cancels. Only the separate
+    -- action button on the card can accept, even on a double-click.
+    local same = f.owner==owner
+    f:Hide()
+    if same then return end
+    ui.hideTip()
+    local run,n = s.current,#s.runs
+    local title,detail,caption
+    if stop then
+        title,detail = "Stop session?", "End tracking and keep the result."
+        if n>1 then detail = "Keep all "..n.." runs in the result." end
+    elseif s:RunIsEmpty() then
+        title,detail,caption = "Restart timer?", "Only the timer for Run "..run.index.." restarts.", "Restart timer"
+    else
+        title = run and "End Run "..run.index.."?" or "Start a run?"
+        detail,caption = "Run "..(n+1).." starts without resetting the dungeon.", "Start Run "..(n+1)
+    end
+    local color = stop and styles.destructive.text or mint
+    f.rule:SetColorTexture(unpack(color))
+    f.title:SetTextColor(unpack(color))
+    fit(f.title,16,title)
+    fit(f.detail,13,detail)
+    if caption then fit(f.advance.caption,13,caption) end
+    f.accept = stop and f.stop or f.advance
+    f.stop:SetShown(stop)
+    f.advance:SetShown(not stop)
+    f.panel,f.host,f.owner,f.action = self,self.frame,owner,action
+    f.horizontal = self.layout.mode=="bar"
+    f.session,f.state,f.run,f.count = s,s.state,run,n
+    f.runClock,f.empty = run and run.clock,s:RunIsEmpty()
+    f.zone,f.expires = self.options.zone,GetTime()+8
+    self.confirmation = f
+    if not owner.pendingFill then
+        owner.pendingFill = owner:CreateTexture(nil,"BACKGROUND")
+        owner.pendingFill:SetAllPoints(owner)
+        owner.pendingFill:SetColorTexture(color[1],color[2],color[3],.16)
+    end
+    owner.pendingFill:Show()
+    if not dock(f,268,110) then return f:Reset() end
+    f:Refresh()
 end
 
 function ui.withIcon(b, symbol, color)

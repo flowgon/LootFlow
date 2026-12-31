@@ -1,7 +1,7 @@
 import unittest
 
 from client import Client, ROOT
-from panel import click, plain
+from panel import click, confirm, plain
 
 LINK = "|cffffffff|Hitem:8170:::::::::|h[Rugged Leather]|h|r"
 
@@ -86,6 +86,104 @@ class ClientFixture:
 
 
 class Integration(ClientFixture, unittest.TestCase):
+    def test_attached_stop_only_accepts_a_separate_click(self):
+        self.login(before_login="UISpecialFrames = {}")
+        self.enter()
+        p = self.p
+        click(p.play)
+        self.loot(1)
+        p.frame.center = p.stop.center = 1700
+        click(p.stop)
+        f = p.confirmation
+        self.assertEqual(self.g.UISpecialFrames[1], "LootFlowTrackerConfirmation")
+        self.assertEqual((f.title.text, f.accept.caption.text), ("Stop session?", "Stop session"))
+        self.assertLess(f.x + f.w, (1700 - p.frame.w / 2) * p.frame.scale)
+        self.api.advance(3)
+        self.loot(2)
+        p.frame.Fire(p.frame, "OnUpdate", 3)
+        self.assertEqual(f.time.text, "00:03")
+        self.assertEqual(len(self.ctrl.history.db.sessions), 0)
+        click(p.stop)
+        self.assertFalse(f.shown or p.stop.pendingFill.shown)
+        click(f.accept)
+        self.assertEqual(p.session.state, "running")
+        p.frame.center = p.stop.center = 170
+        click(p.stop)
+        self.assertGreater(f.x, (170 + p.frame.w / 2) * p.frame.scale)
+        click(f.cancel)
+        self.assertIsNone(p.confirmation)
+        click(p.stop)
+        f.Hide(f)  # Escape hides the named special frame.
+        self.assertIsNone(p.confirmation)
+        confirm(p, p.stop)
+        click(f.accept)
+        self.assertEqual(len(self.ctrl.history.db.sessions), 1)
+        self.assertEqual((p.session.state, p.session.total.vendor), ("stopped", 5000))
+        click(p.stop)
+        self.assertIsNone(p.session)
+
+    def test_confirmation_dismissal_and_expiry(self):
+        self.enter()
+        p = self.p
+        click(p.play)
+        click(p.nextRun)
+        f = p.confirmation
+        f.IsMouseOver = lambda widget: True
+        f.Fire(f, "OnEvent", "GLOBAL_MOUSE_DOWN")
+        self.assertTrue(f.shown)
+        f.IsMouseOver = p.nextRun.IsMouseOver = lambda widget: False
+        f.Fire(f, "OnEvent", "GLOBAL_MOUSE_DOWN")
+        self.assertFalse(f.shown)
+        click(p.stop)
+        self.api.advance(8)
+        click(f.accept)  # Expired before the next frame.
+        self.assertEqual(p.session.state, "running")
+        click(p.stop)
+        self.api.advance(8)
+        f.Fire(f, "OnUpdate", 8)
+        self.assertIsNone(p.confirmation)
+        click(p.stop)
+        click(p.play)
+        self.assertFalse(f.shown)
+        self.assertEqual(p.session.state, "paused")
+        click(p.nextRun)
+        self.g.SlashCmdList.LOOTFLOW("compact")
+        self.assertIsNone(p.confirmation)
+        click(p.compact.nextRun)
+        self.assertEqual(f.title.text, "Restart timer?")
+        self.g.SlashCmdList.LOOTFLOW("hide")
+        self.assertIsNone(p.confirmation)
+        self.g.SlashCmdList.LOOTFLOW("bar")
+        p.frame.centerY = p.bar.stop.centerY = 130
+        click(p.bar.stop)
+        self.assertTrue(f.horizontal)
+        self.assertLess(f.y + f.h, 1080 - (130 + p.frame.h / 2) * p.frame.scale)
+        click(f.cancel)
+        self.assertEqual(p.session.state, "paused")
+
+    def test_changed_run_cannot_accept_stale_question(self):
+        self.enter()
+        p = self.p
+        click(p.play)
+        click(p.nextRun)
+        f = p.confirmation
+        self.assertEqual(f.accept.caption.text, "Restart timer")
+        self.api.advance(5)
+        self.loot(1)
+        click(f.accept)
+        self.assertEqual((len(p.session.runs), p.fields.runTime.text), (1, "00:05"))
+        click(p.nextRun)
+        self.assertEqual((f.title.text, f.accept.caption.text), ("End Run 1?", "Start Run 2"))
+        self.enter(None)
+        self.assertFalse(f.shown)
+        self.api.emit("CHAT_MSG_SYSTEM", "Sunken Temple has been reset.")
+        click(p.stop)
+        self.enter()
+        click(f.accept)
+        self.assertIsNone(p.confirmation)
+        self.assertEqual((p.session.state, p.session.current.index), ("running", 2))
+        self.assertEqual(len(self.api.actions), 0)
+
     MAP = """
         Minimap = CreateFrame("Frame", nil, UIParent)
         Minimap:SetSize(140, 140)
@@ -339,7 +437,7 @@ class Integration(ClientFixture, unittest.TestCase):
         self.loot(2)
         self.g.SlashCmdList.LOOTFLOW("")
         self.assertEqual(plain(b.cells.total.value), "Total  1g 25s")
-        click(b.stop)
+        confirm(self.p, b.stop)
         self.assertEqual(self.ctrl.session.state, "stopped")
 
     def test_compact_controls_and_lockout_hover(self):
@@ -434,7 +532,7 @@ class Integration(ClientFixture, unittest.TestCase):
             self.assertEqual(p.layout.mode, mode)
             self.assertEqual(self.ctrl.session.state, "running")
             click(d.close)
-        click(p.bar.stop)
+        confirm(p, p.bar.stop)
         self.assertEqual(p.bar.play.hint, "Start")
 
     def test_shared_layout_menu(self):
@@ -485,7 +583,7 @@ class Integration(ClientFixture, unittest.TestCase):
         self.assertEqual((c.time.text, c.runTime.text), ("02:00", "—"))
         click(c.layoutButton)
         click(self.p.layoutMenu.choices.panel)
-        click(p.stop)
+        confirm(p, p.stop)
         click(p.layoutButton)
         click(self.p.layoutMenu.choices.compact)
         self.assertEqual((c.status.text, plain(c.total)), ("Stopped", "25s 00c"))
@@ -539,7 +637,7 @@ class Integration(ClientFixture, unittest.TestCase):
         self.loot(3)
         click(self.p.play)
         self.loot(3)
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         self.loot(4)
         self.assertEqual(s.total.vendor, 2500)
         click(self.p.play)
@@ -689,7 +787,7 @@ class Integration(ClientFixture, unittest.TestCase):
         self.ctrl.options["items"][8170] = None
         self.g.price = None
         self.loot(2)
-        click(self.p.stop)
+        confirm(self.p, self.p.stop)
         self.g.price = 1000
         click(self.p.rows[1])
         self.assertEqual(self.ctrl.session.total.vendor, 500)
