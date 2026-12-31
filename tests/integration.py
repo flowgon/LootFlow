@@ -604,6 +604,43 @@ class Integration(ClientFixture, unittest.TestCase):
         self.assertEqual(self.ctrl.session.total.pending, 0)
         self.assertEqual(self.p.rows[1].title.text, "Rugged Leather")
 
+    def test_protected_chat_text_never_reaches_a_matcher(self):
+        self.login(restricted=True)
+        # Plain Lua strings still allow method calls. Fail if any of the
+        # localized parsers tries to match our stand-in for protected text.
+        self.c.lua.execute("""
+            local match = string.match
+            function string.match(text, ...)
+                assert(not issecretvalue(text), "matched protected text")
+                return match(text, ...)
+            end
+        """)
+        self.api.emit("CHAT_MSG_SYSTEM", "opaque")
+        self.enter()
+        click(self.p.play)
+        s = self.ctrl.session
+        for event in ("CHAT_MSG_SYSTEM", "CHAT_MSG_LOOT", "CHAT_MSG_MONEY"):
+            self.api.emit(event, "opaque", *([None] * 9), 42)
+        self.assertEqual((s.total.vendor, s.total.coins, len(s.runs)), (0, 0, 1))
+        self.loot(42)
+        self.api.emit("CHAT_MSG_MONEY", "You loot 2 Gold")
+        self.assertEqual((s.total.vendor, s.total.coins), (2500, 20000))
+        self.enter(None)
+        self.api.emit("CHAT_MSG_SYSTEM", "Sunken Temple has been reset.")
+        self.enter()
+        self.assertEqual(len(s.runs), 2)
+
+    def test_protected_line_ids_use_local_keys_for_readable_messages(self):
+        self.c.lua.execute("function issecretvalue(value) return value == 42 end")
+        click(self.p.play)
+        for line in (42, 42, 43, 43):
+            self.loot(line)
+            self.api.emit("CHAT_MSG_MONEY", "You loot 1 Silver", *([None] * 9), line)
+        s = self.ctrl.session
+        self.assertEqual((s.total.vendor, s.total.coins), (7500, 300))
+        self.assertIsNone(s.events["CHAT_MSG_LOOT:42"])
+        self.assertIsNone(s.events["CHAT_MSG_MONEY:42"])
+
     def test_texture_coins_and_missing_line_ids(self):
         click(self.p.play)
         self.loot(None)

@@ -232,6 +232,20 @@ class Tracking(ClientFixture, unittest.TestCase):
         self.assertEqual(len(alt.g.sent), 0)
         return alt
 
+    def test_protected_system_message_cannot_confirm_a_party_reset(self):
+        self.login(before_login=self.PARTY + self.CHANNEL + " leader=true")
+        self.enter(None)
+        self.c.lua.execute("""
+            function issecretvalue(value) return value == "Maraudon has been reset." end
+        """)
+        self.api.emit("CHAT_MSG_SYSTEM", "Maraudon has been reset.")
+        self.api.emit("CHAT_MSG_ADDON", "LootFlowReset1", "Q:123", "WHISPER", "Main")
+        self.assertEqual(len(self.g.sent), 0)
+        self.api.emit("CHAT_MSG_SYSTEM", "Sunken Temple has been reset.")
+        self.api.emit("CHAT_MSG_ADDON", "LootFlowReset1", "Q:124", "WHISPER", "Main")
+        self.assertEqual(len(self.g.sent), 1)
+        self.assertEqual(self.g.sent[1][2], "R:124:1800000000:Sunken Temple")
+
     def test_two_accounts_use_only_one_targeted_confirmation(self):
         saved = self.logout_inside()
         alt = self.reset_from_alt()
