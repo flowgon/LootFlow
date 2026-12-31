@@ -558,6 +558,8 @@ function Controller:DisenchantOutput(id, count)
 end
 
 function Controller:Chat(event, text, line)
+    -- Protected chat still has string type, but cannot be pattern-matched.
+    if issecretvalue and issecretvalue(text) then return end
     if type(text) ~= "string" then return end
     if event == "CHAT_MSG_SYSTEM" then
         local name = self.messages.reset(text)
@@ -570,6 +572,8 @@ function Controller:Chat(event, text, line)
     end
     local s = self.session
     if not s or s.state == "stopped" then return end
+    -- Keep readable loot and money on the existing missing-ID path.
+    if issecretvalue and issecretvalue(line) then line = nil end
     self.serial = self.serial + 1
     local key = event .. (type(line) == "number" and line > 0 and ":" .. line or ":local:" .. self.serial)
     if event == "CHAT_MSG_LOOT" then
