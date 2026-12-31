@@ -180,7 +180,7 @@ local function tracking(s,f)
     heading(f,314,"TRACKER CONFIRMATIONS")
     characterOption(s,f,352,"confirmStop","Ask before stopping a session")
     characterOption(s,f,394,"confirmNextRun","Ask before manually starting the next run")
-    note(f,438,"Alerts and confirmations apply to this character. Automatic runs are unaffected.")
+    note(f,438,"Character-specific settings. Automatic runs are unaffected.")
 end
 
 local function step(s,f,y,key,title,min,max,delta)
