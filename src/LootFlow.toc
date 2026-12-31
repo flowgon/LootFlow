@@ -5,7 +5,7 @@
 ## SavedVariables: LootFlowPricingDB, LootFlowHistoryDB, LootFlowCategoryDB, LootFlowMembershipDB, LootFlowExpenseDB
 ## OptionalDeps: Auctionator, TradeSkillMaster
 ## Author: flowgon
-## Version: 0.1.9
+## Version: 0.1.10
 
 Core/Clock.lua
 Core/Valuation.lua
