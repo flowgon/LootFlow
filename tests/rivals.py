@@ -178,6 +178,62 @@ class Rivals(ClientFixture, unittest.TestCase):
         self.receive("X")
         self.assertIsNone(v.group.other)
 
+    def test_pair_scale_zero_tie_and_missing_run(self):
+        self.attempt()
+        v = self.view()
+        week = v.group.me.entry.week
+        self.receive(f"0001:1/1:Sunken Temple;{week};1800;2;0;D;0;700,900;8170x2")
+        click(v.compare)
+        first = v.duel.rows[1]
+        a, b = first.bars[1], first.bars[2]
+        self.assertEqual(a.x, b.x)
+        self.assertLess(a.y + a.h, b.y)
+        self.assertEqual(a.w * 2, b.w)
+        self.assertEqual(b.w, first.tracks[2].w)
+        self.assertLess(b.x + b.w, first.fields[2].x)
+        self.assertEqual(plain(v.opponentKey), "Fern")
+        click(v.compareTabs.Breakdown)
+        self.assertTrue(first.tracks[1].shown and first.tracks[2].shown)
+        self.assertFalse(a.shown or b.shown)
+        click(v.compareTabs.Runs)
+        second = v.duel.rows[2]
+        self.assertFalse(second.tracks[1].shown or second.bars[1].shown)
+        self.assertTrue(second.bars[2].shown)
+        self.assertEqual(plain(second.fields[2]), "—")
+        self.assertEqual(plain(second.fields[4]), "—")
+        click(v.compareTabs.Overview)
+        self.assertTrue(second.tracks[1].shown)
+        self.assertFalse(second.bars[1].shown or second.bars[2].shown)
+        self.api.advance(5)
+        self.receive(f"0002:1/1:Sunken Temple;{week};1800;1;0;D;0;1800;8170x1")
+        click(v.compareTabs.Loot)
+        self.assertTrue(a.shown and b.shown)
+        self.assertEqual(a.w, b.w)
+
+    def test_chase_scenes_follow_dungeon_when_scrolling(self):
+        self.attempt()
+        v = self.view()
+        week = v.group.me.entry.week
+        tiles = {"Blackrock Depths": 1, "Maraudon": 2, "Shadowfang Keep": 3,
+                 "Sunken Temple": 4, "Unknown": 0, "Zul'Farrak": 5}
+        for i, name in enumerate(tiles, 1):
+            self.receive(f"{i:04}:1/1:{name};{week};1800;1;0;D;0;1800;8170x2")
+        click(v.tabs["Dungeon chase"])
+        seen = set()
+        for step in (0, -1, 1):
+            if step:
+                v.chase.Fire(v.chase, "OnMouseWheel", step)
+            for i in range(1, 6):
+                row = v.chase.rows[i]
+                name = row.item[1]
+                seen.add(name)
+                tile = tiles[name]
+                x, y = tile % 2 * 256, tile // 2 * 80
+                self.assertTrue(row.banner.icon.endswith("Dungeons.tga"))
+                self.assertEqual([row.banner.coords[j] * 512 for j in range(1, 5)],
+                                 [x + 1, x + 255, y + 1, y + 79])
+        self.assertEqual(seen, set(tiles))
+
     def test_detailed_chase_duel_and_audience_isolation(self):
         self.attempt()
         v = self.view()

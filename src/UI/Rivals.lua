@@ -46,11 +46,7 @@ local function grid(parent,x,y,w,height,limit,columns)
                     ui.fit(t,col[5],item[j] or "")
                     t:SetTextColor(unpack(item.colors and item.colors[j] or col[7] or white))
                 end
-                for j,bar in ipairs(b.bars) do
-                    local value = item.bars and item.bars[j] or 0
-                    bar:SetShown(value > 0)
-                    if value > 0 then ui.place(bar,b,columns[j+1][1],height-7,math.max(1,value*columns[j+1][3]),3) end
-                end
+                if b.paintBars then b.paintBars(item) end
             end
         end
     end
@@ -65,15 +61,12 @@ local function grid(parent,x,y,w,height,limit,columns)
             if row.item.click then row.item.click() end
         end)
         kit.tooltip(b)
-        b.fields,b.bars = {},{}
+        b.fields = {}
         b.fill = ui.rect(b,0,0,w-8,height-2,ui.bar)
         b.stripe = ui.rect(b,0,0,2,height-2,mint,"BORDER")
         b.icon = ui.place(b:CreateTexture(nil,"ARTWORK"),b,9,(height-28)/2,26,26)
         for j,c in ipairs(columns) do
             b.fields[j] = label(b,c[1],c[2],c[3],c[4],c[5],"",c[7],c[6],c[8])
-        end
-        if columns.bars then
-            for j=1,2 do b.bars[j] = ui.rect(b,0,0,4,3,j==1 and mint or indigo,"BORDER") end
         end
         f.rows[i] = b
     end
@@ -245,28 +238,27 @@ function View:Standings(g,s)
     self.compare:SetShown(me ~= nil and s ~= me)
 end
 
--- A low skyline leaves the dungeon name on a solid, dark foreground.
-local skies = {{.21,.48,.44},{.68,.37,.22},{.40,.33,.55},{.53,.22,.21},{.28,.39,.57}}
+-- Two columns of 256 x 80 illustrations, in scripts/banners.py order.
+-- Unknown and localized names get the mountain pass, never a random dungeon.
+local scenes = {
+    ["Blackrock Depths"]=1, ["Blackrock Spire"]=1, ["Lower Blackrock Spire"]=1, ["Upper Blackrock Spire"]=1,
+    ["Maraudon"]=2, ["Shadowfang Keep"]=3, ["Sunken Temple"]=4, ["The Temple of Atal'Hakkar"]=4,
+    ["Temple of Atal'Hakkar"]=4, ["Zul'Farrak"]=5, ["Dire Maul"]=6, ["The Deadmines"]=7,
+    ["Deadmines"]=7, ["Scarlet Monastery"]=8, ["Stratholme"]=9, ["Wailing Caverns"]=10,
+    ["Scholomance"]=11,
+}
 local function landscape(b)
-    local sky = ui.rect(b,3,0,226,70,skies[1],"BORDER")
-    local sun = ui.rect(b,0,0,20,20,{.99,.84,.56},"BORDER")
-    local ridge = {}
-    for i=1,28 do
-        ridge[i] = ui.rect(b,0,0,9,38,{.08,.12,.17,.59},"ARTWORK")
-    end
-    ui.rect(b,3,39,226,31,{.07,.10,.13},"ARTWORK")
+    local art = ui.place(b:CreateTexture(nil,"ARTWORK"),b,3,0,226,70)
+    art:SetTexture("Interface\\AddOns\\LootFlow\\Media\\Dungeons.tga")
+    b.banner = art
     local last
     function b.paintScene(name)
-        if name == last then return end
-        last = name
-        local seed = 0
-        for i=1,#name do seed = (seed*31+name:byte(i))%997 end
-        sky:SetColorTexture(unpack(skies[seed%#skies+1]))
-        ui.place(sun,b,42+seed%134,6,20,20)
-        for i,t in ipairs(ridge) do
-            local y = 22+math.floor(8*math.sin(i*.68+seed)+5*math.sin(i*1.6+seed))
-            ui.place(t,b,4+8*(i-1),y,9,40-y)
-        end
+        local scene = scenes[name] or 0
+        if scene == last then return end
+        last = scene
+        local x,y = scene%2*256,math.floor(scene/2)*80
+        -- Inset the crop to keep adjacent scenes out of the filtered edges.
+        art:SetTexCoord((x+1)/512,(x+255)/512,(y+1)/512,(y+79)/512)
     end
 end
 
@@ -314,6 +306,30 @@ function View:Chase(group)
     ui.fit(self.goal,13,goal)
 end
 
+-- Every row uses a shared zero and scale. The two values sit directly
+-- beside their bars and keep the same order even when colours look alike.
+local plotX,plotWidth = 303,236
+local function comparisonBars(b)
+    b.bars,b.tracks = {},{}
+    for j,color in ipairs({mint,indigo}) do
+        local y = j==1 and 8 or 27
+        b.tracks[j] = ui.rect(b,plotX,y,plotWidth,10,ui.line,"BORDER")
+        b.bars[j] = ui.rect(b,plotX,y,plotWidth,10,color,"ARTWORK")
+    end
+    function b.paintBars(item)
+        local values = item.bars
+        local peak = math.max(values[1] or 0,values[2] or 0)
+        for j,bar in ipairs(b.bars) do
+            local value = values[j]
+            b.tracks[j]:SetShown(value ~= nil)
+            bar:SetShown((value or 0)>0)
+            if value and value>0 then
+                ui.place(bar,b,plotX,j==1 and 8 or 27,math.max(1,plotWidth*value/peak),10)
+            end
+        end
+    end
+end
+
 local function makeCompare(v,f)
     local top = kit.card(f,0,0,838,114)
     v.opponent = picker(v,top,568,8,252,function(name) v.rival=name end)
@@ -332,13 +348,18 @@ local function makeCompare(v,f)
             v:Refresh()
         end)
     end
-    v.columns = {}
-    for i,x in ipairs({12,313,492,671}) do
-        v.columns[i] = label(f,x,164,i==1 and 280 or 150,25,13,"",muted,i==1 and "LEFT" or "RIGHT")
-    end
+    v.metric = label(f,12,164,276,25,13,"",muted)
+    v.gapLabel = label(f,683,164,138,25,13,"",muted,"RIGHT")
+    ui.rect(f,plotX,169,18,5,mint)
+    ui.rect(f,plotX,178,18,5,ui.line)
+    label(f,plotX+26,164,48,25,13,"You",mint)
+    ui.rect(f,plotX+80,169,18,5,ui.line)
+    ui.rect(f,plotX+80,178,18,5,indigo)
+    v.opponentKey = label(f,plotX+106,164,256,25,13,"",indigo)
     v.duel = grid(f,0,193,846,47,5,{
-        {44,0,246,43,14,nil,white,true},{313,0,150,38,14,"RIGHT"},{492,0,150,38,14,"RIGHT"},
-        {671,0,150,43,14,"RIGHT"},bars=true})
+        {44,0,246,45,14,nil,white,true},{548,3,121,20,13,"RIGHT",mint},{548,22,121,20,13,"RIGHT",indigo},
+        {683,0,138,45,14,"RIGHT"}})
+    for _,b in ipairs(v.duel.rows) do comparisonBars(b) end
     v.insight = label(f,12,440,810,40,14,"",mint)
 end
 
@@ -365,13 +386,16 @@ function View:Compare(g,s)
         b:Select(name==page or name==(hourly and "Per hour" or "Total"))
     end
     local suffix = hourly and " / h" or ""
-    local headings = {page..suffix,"You",s and s.name or "Opponent","Your gap"..suffix}
-    for i,t in ipairs(self.columns) do ui.fit(t,13,headings[i]) end
+    self.metric:SetText((page=="Loot" and "Items" or page)..suffix)
+    self.gapLabel:SetText(page=="Runs" and "Time gap" or (page=="Loot" and "Gold gap" or "Your gap")..suffix)
+    ui.fit(self.opponentKey,13,s and s.name or "Opponent")
     local rows = {}
     local function row(name,a,b,fmt,diff,icon)
-        local peak = math.max(1,a,b)
-        table.insert(rows,{name,fmt(a),fmt(b),diff or "",icon=icon,bars={a/peak,b/peak},
-            colors={[4]=a>b and mint or a<b and loss or muted}})
+        local left,right = fmt(a),fmt(b)
+        local change = a and b and (a-b) or 0
+        if page=="Runs" then change = -change end
+        table.insert(rows,{name,left,right,diff or "",icon=icon,bars={a,b},
+            colors={[4]=change>0 and mint or change<0 and loss or muted}})
     end
     local hint = "You need a qualifying record and a rival in the same dungeon."
     if both then
@@ -394,7 +418,7 @@ function View:Compare(g,s)
         elseif page=="Runs" then
             for i=1,math.max(#a.runs,#b.runs) do
                 local x,y = a.runs[i],b.runs[i]
-                rows[i] = {"Run "..i,clock(x),clock(y),x and y and ((x>y and "+" or x<y and "-" or "")..clock(math.abs(x-y))) or "—"}
+                row("Run "..i,x,y,clock,x and y and ((x>y and "+" or x<y and "-" or "")..clock(math.abs(x-y))) or "—")
             end
         else
             local items = R.Items(me,s,self.prices,self.mode,hourly)

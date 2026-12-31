@@ -17,7 +17,8 @@ EXPECTED = [
     "LootFlow/Core/Rivals.lua", "LootFlow/Core/Session.lua",
     "LootFlow/Core/Valuation.lua", "LootFlow/LICENSE.txt", "LootFlow/LootFlow.toc",
     "LootFlow/Media/BarlowSemiCondensed-Medium.ttf", "LootFlow/Media/BarlowSemiCondensed-SemiBold.ttf",
-    "LootFlow/Media/Brilliant.tga", "LootFlow/Media/Dashboard.tga", "LootFlow/Media/Graphite.tga", "LootFlow/Media/OFL.txt",
+    "LootFlow/Media/Brilliant.tga", "LootFlow/Media/Dashboard.tga", "LootFlow/Media/Dungeons.tga",
+    "LootFlow/Media/Graphite.tga", "LootFlow/Media/OFL.txt",
     "LootFlow/Pricing/Providers.lua", "LootFlow/Pricing/Rules.lua",
     "LootFlow/Storage/History.lua", "LootFlow/Storage/Session.lua",
     "LootFlow/UI/Bar.lua", "LootFlow/UI/CategoryBrowser.lua", "LootFlow/UI/Dashboard.lua", "LootFlow/UI/Expenses.lua", "LootFlow/UI/Farms.lua", "LootFlow/UI/Loot.lua", "LootFlow/UI/Minimap.lua", "LootFlow/UI/Panel.lua", "LootFlow/UI/PanelModel.lua", "LootFlow/UI/PriceEditor.lua",
@@ -37,6 +38,13 @@ def validate(archive):
 
 
 class Package(unittest.TestCase):
+    def test_dungeon_artwork(self):
+        banners = runpy.run_path(str(ROOT / "scripts/banners.py"))
+        with ZipFile(PACKAGE) as z:
+            data = z.read("LootFlow/Media/Dungeons.tga")
+        self.assertEqual(len(data), 18 + 512 * 512 * 4)
+        self.assertEqual(data, banners["atlas"]())
+
     def test_brilliant_panel_mark(self):
         with ZipFile(PACKAGE) as z:
             atlas = z.read("LootFlow/Media/Graphite.tga")

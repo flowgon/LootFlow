@@ -17,7 +17,7 @@ FILES = (
     "UI/Values.lua", "UI/Bar.lua", "UI/Unlock.lua", "UI/Minimap.lua",
     "Core/Lockouts.lua", "Client/Kills.lua", "Client/Resets.lua", "Client/Rivals.lua",
     "Core/Expenses.lua", "UI/Expenses.lua",
-    "Media/Brilliant.tga", "Media/Dashboard.tga", "Media/Graphite.tga", "Media/OFL.txt",
+    "Media/Brilliant.tga", "Media/Dashboard.tga", "Media/Dungeons.tga", "Media/Graphite.tga", "Media/OFL.txt",
     "Media/BarlowSemiCondensed-Medium.ttf", "Media/BarlowSemiCondensed-SemiBold.ttf",
 )
 
