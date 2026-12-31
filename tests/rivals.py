@@ -175,8 +175,68 @@ class Rivals(ClientFixture, unittest.TestCase):
         self.assertIn("private", v.insight.text)
         click(v.compareTabs.Overview)
         self.assertEqual(len(v.duel.data), 3)
+        self.assertTrue(v.summary.shown)
+        self.assertFalse(v.insight.shown)
+        for page in ("Breakdown", "Runs", "Loot"):
+            click(v.compareTabs[page])
+            self.assertFalse(v.summary.shown)
+            self.assertTrue(v.insight.shown)
+            self.assertIn("private", plain(v.insight))
+            self.assertEqual(len(v.duel.data), 0)
         self.receive("X")
         self.assertIsNone(v.group.other)
+
+    def test_comparison_insights_follow_units_and_opposing_gaps(self):
+        self.attempt()
+        v = self.view()
+        week = v.group.me.entry.week
+        self.receive(f"0001:1/1:Sunken Temple;{week};3600;1;0;D;2500;1851;8170x3")
+        click(v.compare)
+        self.assertIn("75% of the hourly gap", plain(v.insight))
+        click(v.compareTabs.Breakdown)
+        box = v.summary
+        self.assertTrue(box.shown)
+        self.assertEqual(plain(box.unit), "PER HOUR")
+        self.assertIn("Item value accounts for 75%", plain(box.details[1]))
+        self.assertIn("75s 00c / h less", plain(box.details[2]))
+        self.assertIn("51s faster", plain(box.details[3]))
+        click(v.compareTabs.Total)
+        self.assertEqual(plain(box.unit), "TOTAL")
+        self.assertIn("86% of the", plain(box.details[1]))
+        self.assertIn("1g 50s less", plain(box.details[2]))
+        self.assertNotIn("/ h", plain(box.details[2]))
+        click(v.compareTabs["Per hour"])
+        self.api.advance(5)
+        self.receive(f"0002:1/1:Sunken Temple;{week};3600;1;0;D;2500;1800;8170x1")
+        self.assertIn("offset", plain(box.details[1]))
+        self.assertNotIn("%", plain(box.details[2]))
+        self.assertIn("tied", plain(box.details[3]))
+        self.api.advance(5)
+        self.receive(f"0003:1/1:Sunken Temple;{week};3600;1;0;D;7500;1800;8170x1")
+        self.assertIn("cancel out", plain(box.details[1]))
+        self.assertNotIn("%", plain(box.details[2]))
+        click(v.compareTabs.Overview)
+        self.assertIn("Session pace", plain(box.heading))
+        self.assertIn("30:00", plain(box.details[2]))
+        self.assertIn("1:00:00", plain(box.details[2]))
+        self.receive("X")
+        self.assertFalse(box.shown)
+        self.assertTrue(v.insight.shown)
+
+    def test_run_gap_wording_and_unmatched_run(self):
+        self.attempt()
+        v = self.view()
+        week = v.group.me.entry.week
+        click(v.tabs["Head-to-head"])
+        click(v.compareTabs.Runs)
+        for i, (duration, expected) in enumerate(((1800, "Tied"), (1851, "51s faster"),
+                                                  (1740, "1m slower"), (1672, "2m 8s slower")), 1):
+            self.api.advance(5)
+            self.receive(f"{i:04}:1/1:Sunken Temple;{week};3600;2;0;D;0;{duration},900;8170x1")
+            self.assertEqual(plain(v.duel.rows[1].fields[4]), expected)
+            self.assertEqual(plain(v.duel.rows[2].fields[4]), "—")
+            self.assertIn(expected.lower(), plain(v.insight).lower())
+            self.assertIn("only matched run", plain(v.insight))
 
     def test_pair_scale_zero_tie_and_missing_run(self):
         self.attempt()

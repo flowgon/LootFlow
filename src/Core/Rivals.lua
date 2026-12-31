@@ -111,3 +111,35 @@ function R.Items(left,right,prices,mode,hourly)
     end)
     return items
 end
+
+-- Pair splits by run number. Unmatched runs still count for the session rate.
+function R.MatchedRuns(a,b)
+    local count = math.min(#a,#b)
+    if count == 0 then return 0 end
+    local delta = 0
+    for i=1,count do delta = delta+a[i]-b[i] end
+    return count,delta/count
+end
+
+-- Only describe a share when it contributes in the direction of the gap.
+-- An offsetting gain can make an individual difference larger than the net.
+function R.GapShare(part,gap)
+    if part*gap <= 0 or math.abs(part)>math.abs(gap) then return end
+    return math.floor(100*part/gap+.5)
+end
+
+function R.Breakdown(me,other,hourly)
+    local function split(player)
+        local e = player.entry
+        -- Scale each component before display rounding. Subtracting rounded
+        -- rates can change a gap by a silver at the half-silver boundary.
+        local factor = hourly and 3600/e.seconds or 1
+        return {coins=e.coins*factor,items=(player.total-e.coins)*factor,
+            gross=hourly and player.rate or player.total}
+    end
+    local a,b = split(me),split(other)
+    local coins,items = a.coins-b.coins,a.items-b.items
+    local byItems = math.abs(items) >= math.abs(coins)
+    local share = R.GapShare(byItems and items or coins,items+coins)
+    return a,b,byItems,share
+end

@@ -360,7 +360,73 @@ local function makeCompare(v,f)
         {44,0,246,45,14,nil,white,true},{548,3,121,20,13,"RIGHT",mint},{548,22,121,20,13,"RIGHT",indigo},
         {683,0,138,45,14,"RIGHT"}})
     for _,b in ipairs(v.duel.rows) do comparisonBars(b) end
+    local box = kit.card(f,0,346,838,144)
+    v.summary = box
+    box.heading = label(box,16,6,620,28,16,"",mint,nil,true)
+    box.unit = label(box,646,6,176,28,12,"",muted,"RIGHT")
+    ui.rect(box,16,38,806,1,ui.line)
+    box.labels,box.details = {},{}
+    for i=1,3 do
+        local y = 44+(i-1)*31
+        box.labels[i] = label(box,16,y,154,29,13,"",muted)
+        box.details[i] = label(box,178,y,644,29,14,"",white)
+    end
     v.insight = label(f,12,440,810,40,14,"",mint)
+end
+
+local function timeGap(delta)
+    if not delta then return "—" end
+    if delta==0 then return "Tied" end
+    local n = math.floor(math.abs(delta)+.5)
+    local time = n==0 and "<1s" or n.."s"
+    if n>=3600 then time = clock(n)
+    elseif n>=60 then time = math.floor(n/60).."m"..(n%60>0 and " "..(n%60).."s" or "") end
+    return time..(delta<0 and " faster" or " slower")
+end
+
+local function runInsight(a,b)
+    local count,delta = R.MatchedRuns(a.runs,b.runs)
+    if count==0 then return "No matched runs." end
+    if count==1 then
+        return delta==0 and "You tied on the only matched run." or "You were "..timeGap(delta).." on the only matched run."
+    end
+    local scope = count.." matched runs"
+    if delta==0 then return "Same average time across "..scope.."." end
+    return "You averaged "..timeGap(delta).." across "..scope.."."
+end
+
+local function lootInsight(top,gap,hourly)
+    if not top then return "No items recorded." end
+    if math.abs(top.gap)<.5 then return "Both players earned the same value from each item." end
+    local value = money(math.abs(top.gap))..(hourly and " / h" or "")
+    local text = top.price.name.."   ·   "..value..(top.gap>0 and " more" or " less")
+    local share = R.GapShare(top.gap,gap)
+    if share and share>0 then
+        text = text.."   ·   "..share.."% of the "..(hourly and "hourly" or "total").." gap"
+    end
+    return text
+end
+
+local function showSummary(box,title,unit,lines)
+    box:Show()
+    box.heading:SetText(title)
+    box.unit:SetText(unit)
+    for i,line in ipairs(lines) do
+        box.labels[i]:SetText(line[1])
+        ui.fit(box.details[i],14,line[2])
+    end
+end
+
+local function mainDifference(a,b,byItems,share,hourly)
+    local gap = a.gross-b.gross
+    if gap==0 then
+        return math.abs(a.coins-b.coins)<.5 and "Coins and item value are tied." or "Coins and item value cancel out for a tie."
+    end
+    local source = byItems and "Item value" or "Looted gold"
+    if not share then
+        return byItems and "Coins offset part of the item value gap." or "Items offset part of the coin gap."
+    end
+    return source.." accounts for "..share.."% of the "..money(math.abs(gap))..(hourly and " hourly" or " total").." gap."
 end
 
 function View:Compare(g,s)
@@ -375,8 +441,8 @@ function View:Compare(g,s)
     for i,side in ipairs(self.sides) do
         local p = me
         if i==2 then p=s end
-        side[1]:SetText(p and money(p.rate) or "—")
-        side[2]:SetText(p and clock(p.entry.seconds).."  ·  "..p.entry.count.." runs" or "")
+        ui.fit(side[1],26,p and money(p.rate).." / h" or "—")
+        side[2]:SetText(p and clock(p.entry.seconds).."  ·  "..p.entry.count..(p.entry.count==1 and " run" or " runs") or "")
     end
     local page = self.detail
     local hourly = self.hourly and page~="Runs"
@@ -397,38 +463,54 @@ function View:Compare(g,s)
         table.insert(rows,{name,left,right,diff or "",icon=icon,bars={a,b},
             colors={[4]=change>0 and mint or change<0 and loss or muted}})
     end
+    self.summary:Hide()
     local hint = "You need a qualifying record and a rival in the same dungeon."
     if both then
         local a,b = me.entry,s.entry
         local function number(n) return string.format(hourly and "%.1f" or "%.0f",n) end
-        local function metric(name,x,y,fmt)
+        local function metric(name,x,y)
             x,y = x*(hourly and 3600/a.seconds or 1),y*(hourly and 3600/b.seconds or 1)
-            row(name,x,y,fmt,fmt==money and signed(x-y) or number(x-y))
+            row(name,x,y,number,number(x-y))
         end
-        hint = "Both records use the full session clock, including time between runs."
+        local function amount(name,x,y) row(name,x,y,money,signed(x-y)) end
         if page=="Overview" then
-            metric("Gross value",me.total,s.total,money)
-            metric("Kills",a.kills,b.kills,number)
-            metric("Runs",a.count,b.count,number)
+            amount("Gross value",hourly and me.rate or me.total,hourly and s.rate or s.total)
+            metric("Kills",a.kills,b.kills)
+            metric("Runs",a.count,b.count)
+            local function pair(x,y) return "You   "..x.."     ·     "..s.name.."   "..y end
+            showSummary(self.summary,"Session pace","PER RUN",{
+                {"Average gross",pair(money(me.total/a.count),money(s.total/b.count))},
+                {"Average time",pair(clock(math.floor(a.seconds/a.count+.5)),clock(math.floor(b.seconds/b.count+.5)))},
+                {"Session clock","Includes time between runs. Rankings always use gold per hour."},
+            })
         elseif b.summary then hint = "Summary only. This player kept loot, splits and earnings details private."
         elseif page=="Breakdown" then
-            metric("Coins",a.coins,b.coins,money)
-            metric("Items",me.total-a.coins,s.total-b.coins,money)
-            metric("Gross value",me.total,s.total,money)
+            local x,y,byItems,share = R.Breakdown(me,s,hourly)
+            amount("Coins",x.coins,y.coins)
+            amount("Items",x.items,y.items)
+            amount("Gross value",x.gross,y.gross)
+            local top = R.Items(me,s,self.prices,self.mode,hourly)[1]
+            showSummary(self.summary,"What's driving the difference?",hourly and "PER HOUR" or "TOTAL",{
+                {"Earnings",mainDifference(x,y,byItems,share,hourly)},
+                {"Largest loot gap",lootInsight(top,x.gross-y.gross,hourly)},
+                {"Run pace",runInsight(a,b)},
+            })
         elseif page=="Runs" then
             for i=1,math.max(#a.runs,#b.runs) do
                 local x,y = a.runs[i],b.runs[i]
-                row("Run "..i,x,y,clock,x and y and ((x>y and "+" or x<y and "-" or "")..clock(math.abs(x-y))) or "—")
+                row("Run "..i,x,y,clock,timeGap(x and y and x-y))
             end
+            hint = runInsight(a,b)
         else
             local items = R.Items(me,s,self.prices,self.mode,hourly)
             for _,t in ipairs(items) do row(t.price.name,t.a,t.b,number,signed(t.gap),t.price.icon) end
-            local top = items[1]
-            hint = top and "Largest loot difference    "..top.price.name.."    "..signed(top.gap)..suffix or "No items recorded."
+            hint = lootInsight(items[1],hourly and gap or me.total-s.total,hourly)
+            if items[1] and math.abs(items[1].gap)>=.5 then hint = "Largest loot gap    "..hint end
         end
     end
     self.duel:Fill(rows,page..(self.dungeon or "")..(s and s.name or ""))
-    ui.fit(self.insight,14,hint)
+    self.insight:SetShown(not self.summary:IsShown())
+    ui.fit(self.insight,14,self.summary:IsShown() and "" or hint)
 end
 
 local function makePrices(v,f)
