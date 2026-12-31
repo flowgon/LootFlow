@@ -1383,12 +1383,12 @@ function Panel:Request(owner,action)
     local title,detail,caption
     if stop then
         title,detail = "Stop session?", "End tracking and keep the result."
-        if n>1 then detail = "Keep all "..n.." runs in the result." end
+        if n>1 then detail = "All "..n.." runs will be saved." end
     elseif s:RunIsEmpty() then
         title,detail,caption = "Restart timer?", "Only the timer for Run "..run.index.." restarts.", "Restart timer"
     else
         title = run and "End Run "..run.index.."?" or "Start a run?"
-        detail,caption = "Run "..(n+1).." starts without resetting the dungeon.", "Start Run "..(n+1)
+        detail,caption = "This won't reset the dungeon.", "Start Run "..(n+1)
     end
     local color = stop and styles.destructive.text or mint
     f.rule:SetColorTexture(unpack(color))

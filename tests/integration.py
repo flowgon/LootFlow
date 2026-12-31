@@ -161,6 +161,28 @@ class Integration(ClientFixture, unittest.TestCase):
         click(f.cancel)
         self.assertEqual(p.session.state, "paused")
 
+    def test_confirmation_details_follow_the_live_run(self):
+        self.enter()
+        p = self.p
+        click(p.play)
+        for i in range(1, 8):
+            self.loot(i)
+            if i < 7:
+                confirm(p, p.nextRun)
+        click(p.stop)
+        f = p.confirmation
+        self.assertEqual(f.detail.text, "All 7 runs will be saved.")
+        click(f.cancel)
+        click(p.nextRun)
+        self.assertEqual(f.detail.text, "This won't reset the dungeon.")
+        self.assertEqual(f.accept.caption.text, "Start Run 8")
+        click(f.accept)
+        click(p.nextRun)
+        self.assertEqual(f.detail.text, "Only the timer for Run 8 restarts.")
+        click(f.cancel)
+        confirm(p, p.stop)
+        self.assertEqual(len(self.ctrl.history.db.sessions[1].runs), 8)
+
     def test_changed_run_cannot_accept_stale_question(self):
         self.enter()
         p = self.p
