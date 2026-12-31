@@ -42,9 +42,9 @@ end
 
 function R.Entries(c,scope)
     local list = {}
-    local player = UnitName("player")
+    local player = addon.CharacterName("player")
     for _,r in ipairs(c.history.db.sessions) do
-        if r.character == player then
+        if player and r.soloOwner == player then
             local e = R.Attempt(r)
             if e then table.insert(list,e) end
         end
@@ -110,11 +110,12 @@ end
 
 -- Records and partial messages are bounded and live only until logout/reload.
 function R.Receive(c,key,data,channel,sender)
+    if not c.exchange.ready then return end
     if issecretvalue and (issecretvalue(key) or issecretvalue(data) or issecretvalue(sender) or issecretvalue(channel)) then return end
     local scope = audiences[channel]
     if not scope or key ~= prefix or not safe(sender) or type(data) ~= "string" or #data > 220 then return end
-    sender = sender:match("^[^-]+")
-    if not sender or sender == UnitName("player") or not available(scope,sender) then return end
+    local player = addon.CharacterName("player")
+    if not player or sender == player or not available(scope,sender) then return end
     local list = c.exchange[scope]
     local buffer = scope..":"..sender
     local pending = c.exchange.pending
@@ -154,7 +155,7 @@ end
 
 function R.PartyChanged(c)
     local names = {}
-    for i=1,4 do names[i] = UnitName("party"..i) or "" end
+    for i=1,4 do names[i] = addon.CharacterName("party"..i) or "" end
     local roster = table.concat(names,";")
     if c.exchange.roster ~= roster or not available("Party") then
         c.exchange.roster = roster
@@ -201,7 +202,9 @@ function R.Send(c,scope,target,level,record)
     else
         local data = record and encode(record,level)
         if not data or #data > 1600 then return "Record too large or unavailable. Try a Vendor summary." end
-        local ok = pcall(decode,data,UnitName("player"))
+        local player = addon.CharacterName("player")
+        if not player or not record or record.entry.name ~= player then return "Record unavailable." end
+        local ok = pcall(decode,data,player)
         if not ok then return "Record is outside the sharing limits." end
         x.serial = ((x.serial or 0)+1)%10000
         local n = math.ceil(#data/200)

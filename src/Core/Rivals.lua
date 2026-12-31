@@ -9,7 +9,7 @@ end
 
 function R.Attempt(r)
     if r.soloDungeon ~= true or r.seconds < 1800 or #r.runs == 0 then return end
-    local entry = {name=r.character, dungeon=r.farm, week=R.Week(r.ended),
+    local entry = {name=r.soloOwner, dungeon=r.farm, week=R.Week(r.ended),
         seconds=math.floor(r.seconds), kills=r.kills, coins=r.coins, count=#r.runs,
         runs={}, items={}, mine=true}
     for i,run in ipairs(r.runs) do entry.runs[i] = math.floor(run.elapsed) end

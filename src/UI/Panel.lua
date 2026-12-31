@@ -159,7 +159,8 @@ local function icon(parent, name, x, y, size, color)
     -- The header and summary fills also use ARTWORK. Keep symbols above them.
     local t = parent:CreateTexture(nil, "OVERLAY")
     t:SetTexture(media .. "Graphite.tga")
-    t:SetVertexColor(unpack(color or muted))
+    -- The Brilliant tile already carries the mint and gold from the artwork.
+    if name ~= "mark" then t:SetVertexColor(unpack(color or muted)) end
     tile(t, name)
     return place(t, parent, x, y, size, size)
 end
@@ -229,10 +230,11 @@ local function button(parent, x, y, w, h, text, click)
 end
 
 addon.Graphite = { rect = rect, label = label, button = button, icon = icon, bar = bar, surface = surface, muted = muted, mint = mint }
+local ui = addon.Graphite
 
 local function iconButton(parent, x, name, hint, action, y)
     local b = button(parent, x, y or 6, 30, 32, "", function(self)
-        if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+        ui.hideTip(self)
         action()
     end)
     b.hint = hint
@@ -243,11 +245,10 @@ local function iconButton(parent, x, name, hint, action, y)
         b.symbolIcon = icon(b, name, 7, 8, 16)
     end
     b:SetScript("OnEnter", function()
-        GameTooltip:SetOwner(b, "ANCHOR_CURSOR")
-        GameTooltip:SetText(b.hint)
-        GameTooltip:Show()
+        ui.hint(b, parent, b.hint)
     end)
-    b:SetScript("OnLeave", function() if GameTooltip:IsOwned(b) then GameTooltip:Hide() end end)
+    b:SetScript("OnLeave", ui.hideTip)
+    b:SetScript("OnHide", ui.hideTip)
     return b
 end
 
@@ -259,12 +260,10 @@ function addon.Graphite.dashboardButton(p, f, x, y, size)
         p:Send("dashboard")
     end, y)
     place(b.symbolIcon, b, (30-size)/2, (32-size)/2, size, size)
-    b.symbolIcon:SetVertexColor(unpack(mint))
     return b
 end
 
 local function newLayoutMenu(p)
-    local ui = addon.Graphite
     local menu = CreateFrame("Frame", "LootFlowLayoutMenu", p.parent)
     menu:Hide()
     menu:SetSize(174, 148)
@@ -337,7 +336,7 @@ end
 addon.Graphite.nextRunButton = nextRunButton
 
 -- A separate non-modal frame keeps entry prompts available with the panel hidden.
-function addon.NewEntryPrompt(accept)
+function addon.NewEntryPrompt(accept, returning, decline)
     local f = CreateFrame("Frame", nil, UIParent)
     f:Hide()
     f:SetFrameStrata("DIALOG")
@@ -347,13 +346,16 @@ function addon.NewEntryPrompt(accept)
     f:EnableMouse(true)
     framed(f, 0, 0, 368, 158, edge, surface)
     rect(f, 1, 1, 366, 38, bar, "ARTWORK")
-    f.mark = icon(f, "mark", 13, 10, 19, mint)
+    f.mark = icon(f, "mark", 13, 10, 19)
     label(f, 39, 5, 68, 28, 13, "LEFT", "LootFlow", mint, true)
     local zone = label(f, 110, 5, 241, 28, 13, "RIGHT", "", muted)
-    label(f, 18, 48, 332, 24, 16, "LEFT", "No session is running.")
-    label(f, 18, 72, 332, 21, 14, "LEFT", "Do you want to start one?", muted)
-    f.later = button(f, 16, 107, 136, 34, "Not now", function() f:Hide() end)
-    f.start = button(f, 160, 107, 192, 34, "Start session", function()
+    label(f, 18, 48, 332, 24, 16, "LEFT", returning and "Did your party reset the dungeon?" or "No session is running.")
+    label(f, 18, 72, 332, 21, 14, "LEFT", returning and "A new run counts one dungeon entry." or "Do you want to start one?", muted)
+    f.later = button(f, 16, 107, 136, 34, returning and "Same run" or "Not now", function()
+        f:Hide()
+        if decline then decline() end
+    end)
+    f.start = button(f, 160, 107, 192, 34, returning and "New run" or "Start session", function()
         if not f:IsShown() then return end
         local key = f.entry
         f:Hide()
@@ -377,6 +379,7 @@ end
 
 local function showItem(row)
     if not row.item then return end
+    ui.hideTip()
     local right = row:GetCenter() * row:GetEffectiveScale() < UIParent:GetWidth() * UIParent:GetEffectiveScale() / 2
     GameTooltip:SetOwner(row, right and "ANCHOR_RIGHT" or "ANCHOR_LEFT")
     GameTooltip:SetHyperlink(row.link)
@@ -443,11 +446,13 @@ local function trackerFrame(parent, p, mode)
             p.layout[mode] = { x = x - cx / f:GetScale(), y = y - cy / f:GetScale() }
         end
     end
+    f.finishDrag = finish
     f:SetScript("OnDragStop", finish)
     local function visibilityChanged()
         if p.frame == f and p.onVisibilityChanged then p.onVisibilityChanged(f:IsShown()) end
     end
     f:SetScript("OnHide", function()
+        ui.hideTip(f)
         f:StopMovingOrSizing()
         visibilityChanged()
     end)
@@ -464,6 +469,29 @@ local function trackerFrame(parent, p, mode)
         visibilityChanged()
     end)
     return f, finish
+end
+
+local function metric(p, f, x,y,w,h, income)
+    local region = place(CreateFrame("Frame", nil, f), f, x,y,w,h)
+    region:EnableMouse(true)
+    region:RegisterForDrag("LeftButton")
+    region:SetScript("OnDragStart", function()
+        ui.hideTip(region)
+        f:StartMoving()
+    end)
+    region:SetScript("OnDragStop", f.finishDrag)
+    region:SetScript("OnEnter", function()
+        if income then ui.earnings(region,f,p,"Right-click for the expense ledger")
+        else ui.lockouts(region,f,p) end
+    end)
+    if income then
+        region:SetScript("OnMouseUp",function(_,key)
+            if key=="RightButton" then ui.hideTip(region) p:Send("expenses") end
+        end)
+    end
+    region:SetScript("OnLeave", ui.hideTip)
+    region:SetScript("OnHide", ui.hideTip)
+    return region
 end
 
 local function compactPanel(parent, p)
@@ -497,22 +525,9 @@ local function compactPanel(parent, p)
     c.total = label(f, 12, 105, 88, 24, 14, "LEFT", "", white, true)
     c.hourly = label(f, 102, 105, 70, 24, 12, "CENTER")
     c.daily = label(f, 175, 105, 80, 24, 12, "RIGHT")
-    c.entries = place(CreateFrame("Frame", nil, f), f, 100, 99, 165, 36)
-    c.entries:EnableMouse(true)
-    function c:ShowCountdown()
-        GameTooltip:SetText("Next entry")
-        GameTooltip:AddLine(self.nextEntry)
-        GameTooltip:Show()
-    end
-    c.entries:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
-        c:ShowCountdown()
-    end)
-    local function dismiss(self)
-        if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
-    end
-    c.entries:SetScript("OnLeave", dismiss)
-    c.entries:SetScript("OnHide", dismiss)
+    c.summary = metric(p,f,1,35,146,63,true)
+    c.income = metric(p,f,1,99,99,36,true)
+    c.entries = metric(p,f,100,99,165,36)
     responsive(f, 266)
     return c
 end
@@ -576,13 +591,107 @@ function Panel:SetLayout(mode)
     target:Show()
 end
 
+-- Browsing is local to the panel. Never change which run receives drops.
+local historyTint = { mint[1], mint[2], mint[3], .13 }
+local detailHeight = rowHeight + 2
+
+local function browse(p, page)
+    if not p.session then return end
+    if type(page) == "number" then
+        local run = p.session.runs[page]
+        if not run then return end
+        if run == p.session.current then page = "current" end
+    end
+    if page == "runs" and type(p.browse) == "number" then
+        -- Arrows may have taken us beyond the old window. Scroll only as
+        -- far as needed on return, then let the player scroll freely.
+        p.inspected = p.browse
+        local position = #p.session.runs - p.inspected
+        local visible = math.max(1,p.count-2)
+        p.runOffset = math.min(position,math.max(p.runOffset,position-visible+1))
+    end
+    p.whole = page == "session"
+    p.browse = (page == "runs" or type(page) == "number") and page or nil
+    if not p.browse then p.inspected, p.runOffset = nil, 0 end
+    if p.closed then p.closed, p.layout.collapsed = false, false end
+    p:Refresh()
+end
+
+local function runColumns(parent, heading)
+    local color = heading and muted or white
+    parent.name = label(parent, 0, 0, 1, rowHeight, 12, "LEFT", "Run", color)
+    parent.duration = label(parent, 0, 0, 1, rowHeight, 12, "RIGHT", "Time", color, not heading)
+    parent.kills = label(parent, 0, 0, 1, rowHeight, 12, "RIGHT", "Kills", color)
+    parent.gold = label(parent, 0, 0, 1, rowHeight, 12, "RIGHT", "Gold", color)
+end
+
+local function arrangeColumns(row, w, inset)
+    local space = w - 2*inset
+    place(row.name, row, inset, 0, space*.22, rowHeight)
+    place(row.duration, row, inset+space*.22, 0, space*.24, rowHeight)
+    place(row.kills, row, inset+space*.46, 0, space*.16, rowHeight)
+    place(row.gold, row, inset+space*.63, 0, space*.37, rowHeight)
+end
+
+local function runBrowser(p, f)
+    local function tab(x, w, text, page)
+        return addon.Graphite.tab(button(f,x,258,w,27,text,function() browse(p,page) end))
+    end
+    p.runTab = tab(30,62,"","current")
+    p.sessionTab = tab(94,65,"Session","session")
+    p.runsTab = tab(161,49,"Runs","runs")
+    p.lootTitle = label(f,30,257,62,30,13,"LEFT","Loot",muted)
+    p.coin = label(f,214,257,96,30,12,"RIGHT","",muted)
+    local list = CreateFrame("Frame", nil, f)
+    p.runList, p.runOffset = list, 0
+    list.rows = {}
+    list.heading = CreateFrame("Frame", nil, list)
+    runColumns(list.heading,true)
+    list.average = label(list,0,0,1,rowHeight,12,"LEFT","",muted)
+    list.best = label(list,0,0,1,rowHeight,12,"RIGHT","",mint)
+    list.thumb = rect(list,0,0,3,10,mint)
+    list:EnableMouseWheel(true)
+    list:SetScript("OnMouseWheel",function(_, delta)
+        p.runOffset = p.runOffset - delta
+        p:Refresh()
+    end)
+    local detail = CreateFrame("Frame", nil, f)
+    p.detail = detail
+    detail.fill = rect(detail,0,0,width-2,detailHeight,historyTint)
+    detail.line = rect(detail,0,detailHeight,width-2,1,{mint[1],mint[2],mint[3],.35},"BORDER")
+    strokes[detail.line].bottom = true
+    runColumns(detail)
+    detail.name:SetTextColor(unpack(mint))
+    detail.kills:SetJustifyH("LEFT")
+    local function arrow(step)
+        local b = button(detail,0,0,26,detailHeight,"",function()
+            if type(p.browse) == "number" then browse(p,p.browse+step) end
+        end)
+        b.arrow = icon(b,"right",4,2,18,mint)
+        if step < 0 then b.arrow:SetRotation(math.pi) end
+        return b
+    end
+    detail.prev,detail.next = arrow(-1),arrow(1)
+end
+
+local function runRow(p)
+    local b = button(p.runList,0,0,1,rowHeight,"",function(self)
+        if self.index then browse(p,self.index) end
+    end)
+    runColumns(b)
+    b.inspected = rect(b,1,0,width-9,rowHeight,historyTint)
+    b.arrow = icon(b,"right",0,3,14,mint)
+    b.current = rect(b,3,2,2,rowHeight-4,mint,"BORDER")
+    return b
+end
+
 -- Construct only when a controller supplies the session and action handlers.
 function addon.NewPanel(parent, options, dispatch)
     local p = setmetatable({
         parent = parent, layout = options.layout or {}, options = options, dispatch = dispatch, fields = {}, rows = {},
         offset = 0, loot = {},
     }, Panel)
-    local f, finish = trackerFrame(parent, p, "panel")
+    local f = trackerFrame(parent, p, "panel")
     p.frame, p.full = f, f
     p.compact = compactPanel(parent, p)
     p.outline = outline(f, { .28, .285, .31 })
@@ -608,33 +717,8 @@ function addon.NewPanel(parent, options, dispatch)
     field("rate", 14, 69, 198, 32)
     field("label", 14, 112, 60, 13, "LEFT", muted)
     field("total", 80, 110, 135, 16)
-    local summary = place(CreateFrame("Frame", nil, f), f, 8, 48, 208, 93)
-    summary:EnableMouse(true)
-    summary:RegisterForDrag("LeftButton")
-    summary:SetScript("OnDragStart", function() f:StartMoving() end)
-    summary:SetScript("OnDragStop", finish)
-    function p.ShowIncome(self)
-        if not p.session then return end
-        local t = addon.Totals(p.session.total, options.expenses, options.personal)
-        local money = addon.PanelMoney
-        GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
-        GameTooltip:SetText("LootFlow")
-        GameTooltip:AddDoubleLine("Coin looted", money(t.coins))
-        GameTooltip:AddDoubleLine("Gross", money(t.gross))
-        GameTooltip:AddDoubleLine("Expenses", money(t.costs))
-        GameTooltip:AddDoubleLine("Net", money(t.net))
-        GameTooltip:AddDoubleLine("Financial / h", money(t.financialRate))
-        GameTooltip:AddDoubleLine("Personal", money(t.personal, true))
-        GameTooltip:AddDoubleLine("Displayed / h", money(t.displayRate, options.personal and t.personal > 0))
-        if self==summary then GameTooltip:AddLine("Right-click for the expense ledger") end
-        GameTooltip:Show()
-    end
-    summary:SetScript("OnEnter", p.ShowIncome)
-    summary:SetScript("OnMouseUp",function(_,key)
-        if key=="RightButton" then GameTooltip:Hide() p:Send("expenses") end
-    end)
-    summary:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    p.summary = summary
+    p.summary = metric(p,f,8,48,208,93,true)
+    p.entries = metric(p,f,1,200,width-2,53)
     p.live = icon(f, "dot", 243, 62, 12, mint)
     field("status", 225, 58, 81, 12, "RIGHT", muted)
     field("time", 222, 77, 84, 24, "RIGHT")
@@ -653,22 +737,12 @@ function addon.NewPanel(parent, options, dispatch)
         field(col[4], x, 225, 98, 15, align)
     end
     p.nextRun = nextRunButton(p, f, 75, 156)
-    p.toggle = button(f, 5, 257, 72, 30, "", function()
+    p.toggle = button(f, 2, 257, 28, 30, "", function()
         p.closed = not p.closed
         p.layout.collapsed = p.closed
         p:Refresh()
     end)
     p.chevron = icon(p.toggle, "down", 7, 8, 14)
-    place(p.toggle.caption, p.toggle, 24, 0, 38, 30)
-    p.toggle.caption:SetText("Loot")
-    p.coin = label(f, 78, 257, 138, 30, 12, "CENTER", "", muted)
-    p.switch = button(f, 218, 257, 96, 30, "", function()
-        if p.session and p.session.current then p.whole = not p.whole end
-        p:Refresh()
-    end)
-    p.swap = icon(p.switch, "swap", 73, 7, 16, mint)
-    place(p.switch.caption, p.switch, 0, 0, 67, 30)
-    p.switch.caption:SetJustifyH("RIGHT")
     p.list = CreateFrame("Frame", nil, f)
     p.list:EnableMouseWheel(true)
     p.list:SetScript("OnMouseWheel", function(_, delta)
@@ -679,6 +753,7 @@ function addon.NewPanel(parent, options, dispatch)
     p.thumb = rect(p.list, 313, 0, 3, 10, mint)
     p.footer = CreateFrame("Frame", nil, f)
     responsive(f, width, p.fields.total)
+    runBrowser(p,f)
     p.footer.layoutParts = {}
     p.backgrounds = { header, metrics, p.body, p.footerFill }
     rect(p.footer, 0, 0, 318, 1, edge, "BORDER")
@@ -711,6 +786,7 @@ end
 
 function Panel:SetSession(session)
     self.session, self.whole = session, false
+    self.browse, self.inspected, self.runOffset, self.runCount = nil, nil, 0, 0
     self:Refresh()
 end
 
@@ -718,6 +794,8 @@ function Panel:SetRows(count)
     self.height = nil
     self.count = math.max(1, math.min(maxRows, math.floor(count)))
     for i = #self.rows + 1, self.count do self.rows[i] = makeRow(self.list, i, self) end
+    local rows = self.runList.rows
+    for i = #rows + 1, math.max(1,self.count-2) do rows[i] = runRow(self) end
     self:Refresh()
 end
 
@@ -746,15 +824,138 @@ local function refreshCompact(c, data)
     fit(c.total, 14, data.total)
     fit(c.hourly, 12, "Hour  " .. data.hourly:gsub(" / ", "/"))
     fit(c.daily, 12, "Day  " .. data.daily:gsub(" / ", "/"))
-    if c.nextEntry ~= data.nextEntry then
-        c.nextEntry = data.nextEntry
-        if GameTooltip:IsOwned(c.entries) then c:ShowCountdown() end
+    c.nextEntry = data.nextEntry
+end
+
+local function scrollThumb(thumb, parent, x, top, visible, total, offset)
+    thumb:SetShown(total > visible)
+    if total > visible then
+        local track = visible * rowHeight
+        local h = math.max(10, track * visible / total)
+        local y = (track - h) * offset / (total - visible)
+        place(thumb, parent, x, top+y, 3, h)
     end
 end
 
+local function showFigures(row, run, options, detail)
+    local data = addon.PanelFigures(run, options)
+    fit(row.name,12,"Run "..run.index)
+    fit(row.duration,12,data.time)
+    local suffix = detail and not options.unknownKills and (data.kills == "1" and " kill" or " kills") or ""
+    fit(row.kills,12,data.kills..suffix)
+    fit(row.gold,12,data.total)
+end
+
+local function drawRuns(p, w, visible)
+    local list, s = p.runList, p.session
+    local count = #s.runs
+    p.runOffset = math.max(0,math.min(p.runOffset,count-visible))
+    local first = p.runOffset + 1
+    fit(p.coin,12,first.."–"..math.min(count,first+visible-1).." / "..count)
+    local average, best, fastest = addon.PanelPace(s)
+    fit(list.average,12,average and "Average  "..average or "No past times")
+    fit(list.best,12,best and "Fastest  Run "..best.." · "..fastest or "")
+    list.heading.gold:SetText(p.options.expenses and "Net" or "Gold")
+    scrollThumb(list.thumb,list,w-7,rowHeight,visible,count,p.runOffset)
+    for i,row in ipairs(list.rows) do
+        local run = i <= visible and s.runs[count-p.runOffset-i+1]
+        row.index = run and run.index or nil
+        row:SetShown(not not run)
+        row.inspected:SetShown(row.index ~= nil and row.index == p.inspected)
+        if run then
+            local current = s.current == run and s.state ~= "stopped"
+            row.current:SetShown(current)
+            row.name:SetTextColor(unpack(current and mint or white))
+            row.duration:SetTextColor(unpack(run.index == best and mint or white))
+            showFigures(row,run,p.options)
+        end
+    end
+end
+
+local function layoutRuns(p, w, slots)
+    local list = p.runList
+    place(p.coin,p.full,214,257,w-224,30)
+    place(list,p.full,0,289,w-2,slots*rowHeight)
+    place(list.heading,list,0,0,w-16,rowHeight)
+    arrangeColumns(list.heading,w-16,12)
+    for i,row in ipairs(list.rows) do
+        place(row,list,0,i*rowHeight,w-8,rowHeight)
+        row.hoverFill:SetSize(w-8,rowHeight)
+        row.inspected:SetSize(w-9,rowHeight)
+        arrangeColumns(row,w-16,12)
+        place(row.arrow,row,w-24,3,14,14)
+    end
+    local bottom = (slots-1)*rowHeight
+    place(list.average,list,12,bottom,w*.4,rowHeight)
+    place(list.best,list,w*.45,bottom,w*.55-12,rowHeight)
+    -- Use the space above the first loot row without moving the footer.
+    local d, space = p.detail, w-60
+    place(d,p.full,1,289+rowHeight-detailHeight,w-2,detailHeight)
+    d.fill:SetSize(w-2,detailHeight)
+    place(d.line,d,0,detailHeight,w-2,1)
+    place(d.next,d,w-28,0,26,detailHeight)
+    local function column(field,x,span)
+        place(field,d,29+x,0,span,detailHeight)
+        field.lastText = nil
+    end
+    local fieldWidth = math.floor(space*.215)
+    local kills = 2*fieldWidth + 12
+    local gold = kills + fieldWidth + 4
+    column(d.name,0,fieldWidth-2)
+    column(d.duration,fieldWidth,fieldWidth)
+    column(d.kills,kills,fieldWidth)
+    column(d.gold,gold,space-gold)
+end
+
+local function refreshBrowser(p)
+    local s = p.session
+    local count = s and #s.runs or 0
+    local current = s and s.current
+    if p.runCount ~= count or (current and p.browse == current.index) then
+        p.runCount, p.browse, p.inspected, p.runOffset = count, nil, nil, 0
+    end
+    if current and p.inspected == current.index then p.inspected = nil end
+    local listing = p.browse == "runs"
+    local selected = type(p.browse) == "number" and s.runs[p.browse]
+    p.lootTitle:SetShown(not current)
+    p.runTab:SetShown(current ~= nil)
+    p.runsTab:SetShown(count > 0)
+    p.runTab:Select(not p.browse and not p.whole and current ~= nil)
+    p.sessionTab:Select(not p.browse and (p.whole or not current))
+    p.runsTab:Select(not not p.browse)
+    if current then fit(p.runTab.caption,13,"Run "..current.index) end
+    if selected then
+        p.detail.prev:SetEnabled(selected.index > 1)
+        p.detail.prev:SetAlpha(selected.index > 1 and 1 or .3)
+        p.detail.next:SetEnabled(selected.index < count)
+        p.detail.next:SetAlpha(selected.index < count and 1 or .3)
+    end
+    -- Reserve a heading, at least one result and the pace summary even
+    -- when the player normally displays just one or two loot rows.
+    local slots = p.browse and math.max(3,p.count) or p.count
+    local visible = selected and math.min(p.count, slots-1) or p.count
+    if not listing then
+        addon.PanelLoot(p,s,selected,visible)
+        fit(p.coin,12,p.scope and ("Coin  " .. addon.PanelMoney(p.scope.coins)) or "")
+    end
+    p.list:SetShown(not p.closed and not listing)
+    p.runList:SetShown(not p.closed and listing)
+    p.detail:SetShown(not p.closed and not not selected)
+    return slots, visible, selected
+end
+
 function Panel:Refresh()
-    if not self.frame:IsShown() then return end
-    if self.options.updateEntries then self.options.updateEntries() end
+    -- Sample the ledger once for this tracker and its open card. Only the
+    -- minimap can still need that sample while the tracker is hidden.
+    local tip = ui.tooltip
+    local watching = tip and tip.entryPanel==self
+    local shown = self.frame:IsShown()
+    if not shown and not watching then return end
+    local visits = watching and {} or nil
+    local hourly,daily,wait
+    if self.options.updateEntries then hourly,daily,wait = self.options.updateEntries(visits) end
+    if watching then tip:Render(visits,hourly,daily,wait) end
+    if not shown then return end
     self.profile:SetShown(self.options.canSwitch == true)
     self.compact.profile:SetShown(self.options.canSwitch == true)
     local data = addon.PanelSummary(self.session, self.options)
@@ -791,15 +992,13 @@ function Panel:Refresh()
         if sizes[key] then fit(font, sizes[key], data[key]) else font:SetText(data[key]) end
     end
     fit(self.play.caption, 13, data.actionLabel)
-    local scope = addon.PanelLoot(self, self.session)
-    self.coin:SetText(self.scope and ("Coin  " .. addon.PanelMoney(self.scope.coins)) or "")
-    self.switch.caption:SetText(scope)
-    self.swap:SetShown(not not (self.session and self.session.current))
+    local slots, visible, inspected = refreshBrowser(self)
+    local inset = inspected and rowHeight or 0
     tile(self.chevron, self.closed and "right" or "down")
-    local height = self.closed and 0 or self.count * rowHeight + 6
-    if self.height ~= height then
-        self.height = height
-        local w = self.width or width
+    local height = self.closed and 0 or slots * rowHeight + 6
+    local w = self.width or width
+    if self.height ~= height or self.inset ~= inset then
+        self.height, self.inset = height, inset
         self.frame:SetSize(w, 341 + height)
         self.outline(w, 341 + height)
         place(self.body, self.frame, 0, 145, w, 146 + height)
@@ -813,24 +1012,21 @@ function Panel:Refresh()
             place(row.price, row, w-101, 0, 87, rowHeight)
         end
         place(self.footer, self.frame, 1, 291 + height, w-2, 49)
-        place(self.list, self.frame, 0, 289, w-2, self.count * rowHeight)
+        place(self.list, self.frame, 0, 289+inset, w-2, visible * rowHeight)
+        layoutRuns(self,w,slots)
     end
-    self.list:SetShown(not self.closed)
     if self.closed then return end
-    addon.DrawLoot(self)
+    if self.browse == "runs" then return drawRuns(self,w,slots-2) end
+    if inspected then showFigures(self.detail,inspected,self.options,true) end
+    addon.DrawLoot(self,visible)
 end
 
-function addon.DrawLoot(self)
+function addon.DrawLoot(self,visible)
+    visible = visible or self.count
     self.empty:SetShown(#self.loot == 0)
-    self.thumb:SetShown(#self.loot > self.count)
-    if #self.loot > self.count then
-        local track = self.count * rowHeight
-        local h = math.max(10, track * self.count / #self.loot)
-        local y = (track - h) * self.offset / (#self.loot - self.count)
-        place(self.thumb, self.list, (self.width or width)-7, y, 3, h)
-    end
+    scrollThumb(self.thumb,self.list,(self.width or width)-7,0,visible,#self.loot,self.offset)
     for i, row in ipairs(self.rows) do
-        local entry = i <= self.count and self.loot[self.offset + i]
+        local entry = i <= visible and self.loot[self.offset + i]
         if entry then
             local info = (self.options.items or {})[entry.item] or {}
             local link = self.scope.items[entry.item].link or "item:" .. entry.item
@@ -853,7 +1049,6 @@ function addon.DrawLoot(self)
     end
 end
 
-local ui = addon.Graphite
 ui.fontChoices = fontChoices
 
 function ui.inputFont(box)
@@ -907,6 +1102,160 @@ local selected = { .145, .245, .235 }
 local idle = { .145, .153, .17 }
 local line = { .24, .25, .28 }
 ui.line = line
+
+-- A single passive card for LootFlow information. Item links stay on GameTooltip.
+function ui.hideTip(owner)
+    local tip = ui.tooltip
+    if tip and (not owner or tip.owner==owner or tip.host==owner) then
+        tip.owner,tip.host,tip.model,tip.entryPanel = nil,nil,nil,nil
+        tip:Hide()
+    end
+end
+
+-- Convert both frames to UIParent coordinates before choosing an outside edge.
+local function dock(tip,w,h)
+    local sw,sh = UIParent:GetWidth(),UIParent:GetHeight()
+    local function center(f)
+        local scale = f:GetEffectiveScale()/UIParent:GetEffectiveScale()
+        local x,y = f:GetCenter()
+        if x and y then return x*scale,sh-y*scale,scale end
+    end
+    local x,y,scale = center(tip.host)
+    local cx,cy = center(tip.owner)
+    if not x or not cx then return ui.hideTip() end
+    local dx,dy = tip.host:GetWidth()*scale/2+8,tip.host:GetHeight()*scale/2+8
+    local left,right,above,below = x-dx-w,x+dx,y-dy-h,y+dy
+    local px,py = cx-w/2,cy-36
+    local function side()
+        if (tip.pointerX or cx)<=x and left>=0 then return left end
+        if right+w<=sw then return right end
+        if left>=0 then return left end
+    end
+    local function vertical()
+        if cy<=y and above>=0 then return above end
+        if below+h<=sh then return below end
+        if above>=0 then return above end
+    end
+    local sx,sy = side(),vertical()
+    if sx and not (sy and tip.horizontal) then px=sx
+    elseif sy then py=sy
+    else px = cx<sw/2 and sw-w or 0 end
+    place(tip,UIParent,math.max(0,math.min(px,sw-w)),math.max(0,math.min(py,sh-h)),w,h)
+    tip:Show()
+end
+
+local function renderTip(tip,...)
+    local title,meta,lines = tip.model(...)
+    if not title then return ui.hideTip() end
+    local w,h = tip.width, #lines==0 and 38 or 46+#lines*23
+    if h>UIParent:GetHeight() then
+        local limit = math.max(1,math.floor((UIParent:GetHeight()-46)/23))
+        lines[limit] = {"+"..(#lines-limit+1).." more"}
+        for i=#lines,limit+1,-1 do lines[i]=nil end
+        h = 46+#lines*23
+    end
+    if tip:GetWidth()~=w or tip:GetHeight()~=h or tip.hasMeta~=(meta~="") then
+        tip.hasMeta = meta~=""
+        place(tip.border,tip,0,0,w,h)
+        place(tip.header,tip,1,1,w-2,36)
+        place(tip.rule,tip,0,0,w,2)
+        place(tip.title,tip,13,3,tip.hasMeta and w-125 or w-26,33)
+        place(tip.meta,tip,w-111,3,98,33)
+        tip.title.lastText = nil
+    end
+    fit(tip.title,15,title)
+    fit(tip.meta,12,meta)
+    for i,values in ipairs(lines) do
+        local left,right,kind = unpack(values,1,3)
+        local r = tip.rows[i]
+        if not r then
+            r = CreateFrame("Frame",nil,tip)
+            r.fill = rect(r,0,0,w-2,23,selected)
+            r.divider = rect(r,12,0,w-26,1,line)
+            r.left = label(r,0,0,1,23,13)
+            r.right = label(r,0,0,1,23,13,"RIGHT","",white,true)
+            tip.rows[i] = r
+        end
+        local split = right and 104 or 0
+        if r:GetWidth()~=w-2 or r.split~=split then
+            r.split,r.left.lastText = split,nil
+            place(r,tip,1,40+23*(i-1),w-2,23)
+            place(r.fill,r,0,0,w-2,23)
+            place(r.divider,r,12,0,w-26,1)
+            place(r.left,r,12,0,w-26-split,23)
+            place(r.right,r,w-115,0,102,23)
+        end
+        r.fill:SetShown(kind=="accent")
+        r.divider:SetShown(kind=="subtotal" or kind=="footer")
+        local color = kind=="accent" and mint or kind=="subtotal" and white or kind and muted
+        r.left:SetTextColor(unpack(color or muted))
+        r.right:SetTextColor(unpack(color or white))
+        local size = kind=="caption" and 11 or kind=="footer" and 12 or 13
+        fit(r.left,size,left)
+        fit(r.right,size,right or "")
+        r:Show()
+    end
+    for i=#lines+1,#tip.rows do tip.rows[i]:Hide() end
+    dock(tip,w,h)
+end
+
+local function showTip(owner,host,w,model,horizontal,live,entryPanel)
+    local tip = ui.tooltip
+    if not tip then
+        tip = CreateFrame("Frame",nil,UIParent)
+        ui.tooltip = tip
+        tip:Hide()
+        tip:SetFrameStrata("TOOLTIP")
+        tip:SetClampedToScreen(true)
+        tip:EnableMouse(false)
+        tip.border = framed(tip,0,0,w,38,line,surface)
+        tip.header = rect(tip,1,1,w-2,36,bar,"ARTWORK")
+        tip.rule = rect(tip,0,0,w,2,mint,"OVERLAY")
+        tip.title = label(tip,0,0,w,33,15,"LEFT","",mint,true)
+        tip.meta = label(tip,0,0,98,33,12,"RIGHT","",muted)
+        tip.rows = {}
+        tip.Render = renderTip
+        tip:SetScript("OnUpdate",function(self,dt)
+            if not self.owner or not self.owner:IsVisible() then return ui.hideTip() end
+            if not self.live then return end
+            if self.entryPanel and self.entryPanel.frame:IsShown() then return end
+            self.elapsed = self.elapsed+dt
+            if self.elapsed>=1 then
+                self.elapsed = self.elapsed%1
+                if self.entryPanel then self.entryPanel:Refresh() else self:Render() end
+            end
+        end)
+    end
+    tip.owner,tip.host,tip.width,tip.model = owner,host,w,model
+    tip.pointerX = GetCursorPosition and GetCursorPosition()/UIParent:GetEffectiveScale()
+    tip.horizontal,tip.live,tip.elapsed,tip.entryPanel = horizontal,live,0,entryPanel
+    if entryPanel then entryPanel:Refresh() else tip:Render() end
+end
+
+function ui.hint(owner,host,title,note,horizontal)
+    showTip(owner,host,note and 380 or 280,function()
+        return title,"",note and {{note}} or {}
+    end,horizontal)
+end
+
+function ui.earnings(owner,host,p,hint,horizontal)
+    showTip(owner,host,280,function()
+        return addon.IncomeTip(p.session,p.options,hint)
+    end,horizontal,true)
+end
+
+function ui.lockouts(owner,host,panel,horizontal,minimap)
+    showTip(owner,host,280,function(...)
+        local title,meta,rows = addon.HourlyTip(...)
+        if minimap then
+            title = "LootFlow  ·  Hourly"
+            rows[#rows+1] = {"Left-click","Toggle tracker"}
+            rows[#rows+1] = {"Right-click","Dashboard"}
+            if owner:GetParent()==Minimap then rows[#rows+1] = {"Drag to move",nil,"footer"} end
+        end
+        return title,meta,rows
+    end,horizontal,true,panel)
+end
 
 local styles = {
     secondary = { fill=idle, edge={.31,.33,.36}, text=white },

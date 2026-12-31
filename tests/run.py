@@ -38,7 +38,7 @@ class Foundation(unittest.TestCase):
             "Storage/Session.lua", "Storage/History.lua", "Core/Overview.lua", "Core/Inspection.lua", "Core/Farms.lua", "Core/Loot.lua", "Core/Rivals.lua",
             "Pricing/Providers.lua", "Pricing/Rules.lua", "Core/Expenses.lua", "UI/PanelModel.lua",
             "UI/Panel.lua", "UI/Minimap.lua", "UI/Bar.lua", "UI/Unlock.lua", "UI/PriceEditor.lua", "UI/Values.lua", "UI/Dashboard.lua", "UI/Sessions.lua", "UI/Farms.lua", "UI/Loot.lua", "UI/Rivals.lua", "UI/CategoryBrowser.lua", "UI/Expenses.lua", "UI/Settings.lua", "Client/Messages.lua",
-            "Client/Kills.lua", "Client/Rivals.lua", "Client/Controller.lua", "Bootstrap.lua",
+            "Client/Kills.lua", "Client/Resets.lua", "Client/Rivals.lua", "Client/Controller.lua", "Bootstrap.lua",
         ])
         c.api.emit("ADDON_LOADED", "AnotherAddon")
         self.assertIsNone(c.addon.sessionClock)

@@ -14,7 +14,7 @@ Prefer a manual install? Download the asset ending in **`-forever.zip`** from [G
 
 ## Your first farm
 
-Click **Start** to begin. Click the mint diamond on any tracker to open the dashboard overview. Kill, loot, skin or gather as usual. Hover **GOLD / H** in Panel mode for a breakdown. Click **Pause** for breaks. Hiding the tracker leaves the session running.
+Click **Start** to begin. Click the mint and gold diamond on any tracker to open the dashboard overview. Kill, loot, skin or gather as usual. Hover **GOLD / H** in Panel mode for a breakdown. Click **Pause** for breaks. Hiding the tracker leaves the session running.
 
 | Control | What happens |
 | --- | --- |
@@ -23,6 +23,12 @@ Click **Start** to begin. Click the mint diamond on any tracker to open the dash
 | **Stop** | Ends the session and leaves the result visible. Starting another session replaces the tracker display. Recorded sessions remain in the dashboard. |
 
 **Dashboard → Settings → Tracking** offers an optional entry reminder and automatic dungeon start. Both start off. Auto-start takes priority over the reminder.
+
+## Check earlier runs while farming
+
+In **Panel**, click **Runs** above the loot list to compare times, kills and earnings for this session, newest first. Scroll to older runs. The average and fastest times exclude the active or paused run and zero-length runs.
+
+Click a row to see its loot and coins. Use the arrows to browse adjacent runs, **Runs** to return to the list or the current run number to jump back to live loot. **Session** shows everything collected, including drops between runs. The timers and totals above the tabs keep following your live session while you browse.
 
 ## How gold per hour works
 
@@ -34,6 +40,28 @@ LootFlow adds looted coins and the value of acquired items, then divides by acti
 - **Personal value** — Assign a per-item amount to personal drops. It replaces that item's financial price. Toggle inclusion in **Setup → Session**.
 - **Expenses** — Enter costs while running. Adding a cost enables deductions. Turning deductions off keeps the entries.
 
+## When an alt resets the dungeon
+
+Keep your session open when you log out inside a dungeon such as Maraudon. Have your party leader reset while you are offline. Log back into the same character inside the dungeon.
+
+With LootFlow on both characters, a same-account leader can leave a reset confirmation in shared saves. On separate accounts, keep the leader online and in the party while the main logs in. LootFlow asks the leader for confirmation by an automatic, targeted addon whisper. The leader replies only for an offline party member after a successful reset. Messages contain a request number and, on success, the reset time and dungeon name. No loot or earnings are sent.
+
+Automatic matching requires a recent reset within the past hour. If the leader logged off, reloaded, or lacks LootFlow, you can still confirm the reset yourself.
+
+If LootFlow asks **Did your party reset the dungeon?** choose **New run** for a fresh copy or **Same run** if you reconnected without a reset. New run counts one entry toward both limits and starts the run clock at login. Session totals and pause state carry over. A UI reload alone never confirms a reset.
+
+Keep using **Reset** outside the dungeon for normal exit and re-entry. **Next Run** splits the timer without using an entry.
+
+## Dungeon entries
+
+The tracker estimates **5 hourly** and **30 daily** entries across all dungeons for this character. Both counters show slots remaining. A fresh entry uses one slot immediately. The hourly slot frees 60 minutes after you leave that copy. The daily estimate still uses 24 hours from entry. Both clocks include offline time.
+
+**Next entry** shows when a slot frees up, taking both limits into account. If only your current visit is active, it shows **1h from exit**. For a party reset while offline, LootFlow uses your logout time for the previous copy. Logging back into the same copy or reloading does not add another entry. Older visits without a recorded exit fall back to their entry time.
+
+Hover the entry counters, **Next entry** or the minimap button to see each active hourly slot and when it frees up. The earliest countdown appears first. Hover your gold per hour or total for a breakdown of earnings and costs. Item links still use WoW's own tooltips.
+
+Declining the session prompt, starting, stopping or clearing a session leaves both counters alone. Returning to the same dungeon within an hour of leaving uses another slot only after a confirmed reset. After that hour, the next entry counts again.
+
 ## Rivals
 
 Open **Rivals** or type `/lf rivals` to compare solo dungeon records. Start inside a dungeon, stay solo for at least 30 active minutes and click **Stop**. Partial clears count. You can step outside to reset, but kills or loot outside, changing dungeons, joining a group or reloading mid-attempt keep that session in ordinary history only. Older sessions lack solo tracking and cannot qualify.
@@ -43,7 +71,7 @@ Open **Rivals** or type `/lf rivals` to compare solo dungeon records. Start insi
 - **Market** values everyone's detailed loot with your own TSM Market quotes, falling back to Auctionator and then vendor prices. Gear always uses vendor prices. Select **Prices** to inspect or refresh quotes. Other players may see different rankings.
 - **Vendor** compares coins and vendor values, including summary records. Both boards ignore personal values, overrides and expenses. Results are self-reported.
 
-**Sharing is off by default.** Choose **Sharing** to review and confirm one send to your entire guild, current party or one online character friend. Friends need each other on their character lists. A **Summary** on Vendor includes your character, dungeon, week, duration, kills, run count and vendor total. **Detailed** shares coins, item IDs, quantities and run times so others can value the drops. No automatic broadcasts or replies.
+**Sharing is off by default.** Choose **Sharing** to review and confirm one send to your entire guild, current party or one online character friend. Friends need each other on their character lists. A **Summary** on Vendor includes your character, dungeon, week, duration, kills, run count and vendor total. **Detailed** shares coins, item IDs, quantities and run times so others can value the drops. Rivals never sends records or replies automatically.
 
 Players need compatible builds online together. Each share replaces the previous entry for that character, dungeon and week in that audience. Received records stay in memory until reload or logout and can clear sooner when membership changes. **Withdraw** asks the selected audience to remove all your shared records. It cannot recall copies or reach offline players.
 
@@ -64,9 +92,18 @@ Open **Settings** from the dashboard or type `/lf settings`. Changes apply immed
 ### Consumables and expenses
 
 1. In **Settings → Expenses → Preset library**, choose **New preset** and name your supplies. Presets are shared across your account.
-2. Enter an item ID or Shift-click a bag item, then choose **Add item**. Adjust the quantity and click the swap arrows to switch between **Session** and **Each run**. Open **Unit cost** to compare TSM Min Buyout, Auctionator, TSM Market and Vendor prices or enter a fixed cost. **No quote** blocks the charge until a price is available or you choose another source.
-3. In **Session ledger**, choose the preset and run. **To add** previews the new charges. Hover over it for the full list and individual costs. **After Apply** shows projected expenses and net profit. Changing the selection leaves recorded charges intact. Click **Apply** while running to recheck prices and add only missing charges. Session items are charged once. **Session only** skips run items.
-4. Optionally assign the preset to a farm and turn on **Charge automatically**. One preset can run automatically per farm. Starting a session books session supplies and the first run's supplies if inside. New runs book only their own supplies. Pauses, profile switches and empty timer restarts never backfill charges.
+2. Enter an item ID or Shift-click a bag item, then choose **Add item**. Set the quantity and **Frequency** for each supply. Open **Unit cost** to compare TSM Min Buyout, Auctionator, TSM Market and Vendor prices or enter a fixed cost. **No quote** blocks the charge until a price is available or you choose another source.
+3. Optionally assign the preset to a farm and turn on **Charge automatically**. One preset can run automatically per farm. Enabling it mid-session leaves earlier charges alone.
+4. In **Session ledger**, select a preset and run to preview missing charges under **To add**. **After Apply** shows projected expenses and net profit. Click **Apply** while running to recheck prices and add eligible supplies for the selected run and current time interval. **Session only** skips run items.
+
+| Frequency | When automatic charges apply |
+|---|---|
+| **Once per session** | At session start. |
+| **Each run** | When a new run begins, including Run 1. |
+| **Every X runs** | Starting at Run 1. For example, every 3 runs charges on runs 1, 4, 7 and so on. Restarting an empty timer doesn't advance the count. |
+| **Every X minutes** | At session start and every X active minutes afterward. A 30-minute supply appears in the session ledger at 0, 30, 60 minutes and so on. Paused and offline time are excluded. |
+
+Use whole numbers from 1 to 999. Check the first four charges as you type. For interval presets, **Initial cost** combines session start and Run 1. Hover over **Recurring costs** for the split and the schedule for each item. Timed supplies follow the session clock across runs. Each charge keeps its original price. Older builds cannot edit presets containing custom intervals, so back up saved variables before downgrading.
 
 Search farms by name or location. Long farm, preset and run lists support search, the mouse wheel and a draggable scrollbar. **Unassigned** and **Session only** stay at the top of their lists.
 
@@ -78,7 +115,7 @@ After **Stop**, choose **Clear** to return to an empty tracker. In Bar, use the 
 
 ## Tracker controls
 
-Left-click the mint diamond on the minimap to show or hide the tracker. Right-click to open the dashboard. Drag the button around the minimap to move it. Each character remembers the position and visibility.
+Left-click the mint and gold diamond on the minimap to show or hide the tracker. Right-click to open the dashboard. Drag the button around the minimap to move it. Each character remembers the position and visibility.
 
 Use `/lf` as a shortcut for any command below. If another addon already uses `/lf` at login, use `/lootflow`.
 
@@ -107,13 +144,13 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 
 Drag either panel header to move it. On Bar, drag the left grip to move or the right grip to resize. In Unlock Mode, use the lower-right grip for width, Snap for 10-unit steps and Nudge for one-unit adjustments.
 
-## What to expect in v0.1.5
+## What to expect in v0.1.8
 
 Designed for solo farming. Normal logout and reload save one recovery slot per character. Each character has its own tracker layout and font. Pricing preferences, category membership, expense presets and history are shared across the account.
 
-Upgrading from v0.1.4 keeps your saved sessions, pricing rules and tracker layouts. Automatic charges are off until you enable them for a farm. You can still enter costs by hand without creating a preset.
+Upgrading from v0.1.7 keeps your sessions, recorded entries, expense presets and tracker layouts. Existing presets keep their schedules. LootFlow uses the entry time for older visits without a recorded exit, so the hourly estimate may be early while those visits are still active.
 
-Before downgrading, close all clients and back up your LootFlow saved variables. Versions before v0.1.5 do not save expense presets. Versions before v0.1.2 do not save category rules or membership changes.
+Before downgrading, close all clients and back up your LootFlow saved variables. Versions before v0.1.8 cannot edit presets with custom intervals. Versions before v0.1.5 do not save expense presets. Versions before v0.1.2 do not save category rules or membership changes.
 
 ### Dashboard and history
 
@@ -143,9 +180,9 @@ Select an item to see how its value has changed. **Today’s prices** uses the o
 
 History pauses with a warning at 2,000 sessions or 50,000 combined loot batches, runs and expense entries. Existing results stay intact. Back up saved variables before returning to an older build without history support.
 
-Hourly slots follow the current or most recent dungeon. Daily slots cover this character's observed entries over 24 hours. Earlier entries and missed resets can affect counts. Nearby deaths can contribute to kills. Some group or localized loot messages may be missed, and disenchant output detection is approximate.
+Entry counts are based on what LootFlow observes. Missed entries or resets can affect them. Nearby deaths can contribute to kills. Some group or localized loot messages may be missed, and disenchant output detection is approximate.
 
-[Release notes](docs/releases/v0.1.5.md) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
+[Release notes](docs/releases/v0.1.8.md) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
 
 ## Build and test
 

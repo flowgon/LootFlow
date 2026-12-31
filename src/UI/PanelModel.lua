@@ -34,19 +34,64 @@ end
 addon.PanelMoney = money
 addon.PanelClock = clock
 
+function addon.HourlyTip(visits,hourly,daily,wait)
+    local rows = {}
+    if not hourly then
+        return "Hourly lockouts", "", {{"Entry history unavailable"}}
+    end
+    if #visits==0 then
+        rows[1] = {"No active hourly lockouts"}
+    else
+        rows[1] = {"DUNGEON", "FREES IN", "caption"}
+        local marked
+        for i,v in ipairs(visits) do
+            local nextUp = not marked and v.seconds and v.seconds==wait
+            local suffix = not v.seconds and "  ·  Inside" or nextUp and "  ·  Next" or ""
+            rows[i+1] = {v.name..suffix, v.seconds and clock(v.seconds) or "1h from exit", nextUp and "accent"}
+            marked = marked or nextUp
+        end
+    end
+    if daily==0 then rows[#rows+1] = {"Daily limit  ·  Next entry", clock(wait)}
+    elseif #visits==0 and wait then rows[#rows+1] = {"Next daily slot",clock(wait)} end
+    rows[#rows+1] = {"All dungeons", (5-hourly).." of 5 used", "footer"}
+    return "Hourly lockouts", hourly.." remaining", rows
+end
+
+function addon.IncomeTip(session, options, hint)
+    if not session then return end
+    local t = addon.Totals(session.total, options.expenses, options.personal)
+    local pending = t.pending>0
+    local rows = {
+        {"Coin looted", money(t.coins)},
+        {"Loot value", money(t.vendor+t.market,false,pending)},
+        {"Gross", money(t.gross,false,pending)},
+        {options.expenses and "Expenses" or "Expenses (off)", money(t.costs)},
+        {"Net profit", money(t.net,false,pending), "subtotal"},
+        {"Personal value", money(t.personal,true)},
+    }
+    if options.personal and t.personal>0 then
+        rows[#rows+1] = {"Financial / h", money(t.financialRate,false,pending)}
+    end
+    rows[#rows+1] = {"Gold / h", money(t.displayRate,options.personal and t.personal>0,pending), "accent"}
+    if hint then rows[#rows+1] = {hint,nil,"footer"} end
+    local count = #session.runs
+    return "Session earnings", count..(count==1 and " run" or " runs"), rows
+end
+
+function addon.PanelFigures(scope, options)
+    local t = addon.Totals(scope, options.expenses, options.personal)
+    local marked = options.personal and t.personal > 0
+    return {
+        time = clock(t.seconds), kills = options.unknownKills and missing or tostring(t.kills),
+        total = money(t.display, marked, t.pending > 0),
+        rate = money(t.displayRate, marked, t.pending > 0),
+    }
+end
+
 function addon.PanelSummary(session, options)
     local run = session and session.current
-    local function figures(scope)
-        local t = addon.Totals(scope, options.expenses, options.personal)
-        local marked = options.personal and t.personal > 0
-        return {
-            time = clock(t.seconds), kills = options.unknownKills and missing or tostring(t.kills),
-            total = money(t.display, marked, t.pending > 0),
-            rate = money(t.displayRate, marked, t.pending > 0),
-        }
-    end
-    local t = session and figures(session.total)
-    local r = run and figures(run)
+    local t = session and addon.PanelFigures(session.total, options)
+    local r = run and addon.PanelFigures(run, options)
     return {
         zone = options.profile or options.zone or "LootFlow",
         state = session and session.state or "idle",
@@ -56,12 +101,28 @@ function addon.PanelSummary(session, options)
         run = run and "RUN " .. run.index or "RUN", runTime = r and r.time or missing,
         runKills = r and r.kills or missing, runGold = r and r.total or missing,
         hourly = options.hourly or missing, daily = options.daily or missing,
-        nextEntry = clock(options.nextSeconds),
+        nextEntry = options.afterExit and "1h from exit" or clock(options.nextSeconds),
     }
 end
 
-function addon.PanelLoot(view, session)
-    local run = session and session.current
+-- The open run (including a paused one) and zero-length splits are not
+-- useful pace comparisons. Between entries the times reflect play so far.
+function addon.PanelPace(session)
+    local sum, count, best, index = 0, 0
+    for i,run in ipairs(session.runs) do
+        if run ~= session.current or session.state == "stopped" then
+            local seconds = run.clock:Elapsed()
+            if seconds > 0 then
+                sum, count = sum + seconds, count + 1
+                if not best or seconds < best then best, index = seconds, i end
+            end
+        end
+    end
+    if best then return clock(math.floor(sum/count + .5)), index, clock(best) end
+end
+
+function addon.PanelLoot(view, session, selected, visible)
+    local run = selected or (session and session.current)
     local scope = session and (not view.whole and run or session.total)
     if scope ~= view.scope then
         view.offset, view.scope, view.revision, view.loot = 0, scope, nil, {}
@@ -76,7 +137,7 @@ function addon.PanelLoot(view, session)
             end
         end
     end
-    view.offset = math.max(0, math.min(view.offset, #view.loot - view.count))
+    view.offset = math.max(0, math.min(view.offset, #view.loot - (visible or view.count)))
     return run and not view.whole and "Run " .. run.index or "Session"
 end
 

@@ -1,4 +1,5 @@
 """Check the versioned ZIP independently before executing packaged Lua."""
+import hashlib
 import runpy
 import tempfile
 import unittest
@@ -8,11 +9,11 @@ from zipfile import ZipFile
 from client import ROOT
 import run
 
-VERSION = "0.1.6-dev"
+VERSION = "0.1.8"
 PACKAGE = ROOT / "dist" / f"LootFlow-{VERSION}-forever.zip"
 EXPECTED = [
     "LootFlow/BRANDING.txt", "LootFlow/Bootstrap.lua", "LootFlow/Client/Controller.lua", "LootFlow/Client/Kills.lua",
-    "LootFlow/Client/Messages.lua", "LootFlow/Client/Rivals.lua", "LootFlow/Core/Clock.lua", "LootFlow/Core/Expenses.lua", "LootFlow/Core/Farms.lua", "LootFlow/Core/Inspection.lua", "LootFlow/Core/Lockouts.lua", "LootFlow/Core/Loot.lua", "LootFlow/Core/Overview.lua",
+    "LootFlow/Client/Messages.lua", "LootFlow/Client/Resets.lua", "LootFlow/Client/Rivals.lua", "LootFlow/Core/Clock.lua", "LootFlow/Core/Expenses.lua", "LootFlow/Core/Farms.lua", "LootFlow/Core/Inspection.lua", "LootFlow/Core/Lockouts.lua", "LootFlow/Core/Loot.lua", "LootFlow/Core/Overview.lua",
     "LootFlow/Core/Rivals.lua", "LootFlow/Core/Session.lua",
     "LootFlow/Core/Valuation.lua", "LootFlow/LICENSE.txt", "LootFlow/LootFlow.toc",
     "LootFlow/Media/BarlowSemiCondensed-Medium.ttf", "LootFlow/Media/BarlowSemiCondensed-SemiBold.ttf",
@@ -39,17 +40,30 @@ class Package(unittest.TestCase):
     def test_brilliant_panel_mark(self):
         with ZipFile(PACKAGE) as z:
             atlas = z.read("LootFlow/Media/Graphite.tga")
+        # Preserve every edge and gap of the original single-colour tile.
+        tile = b"".join(atlas[i:i+128] for i in (18+(127-y)*512 for y in range(32)))
+        self.assertEqual(hashlib.sha256(tile[3::4]).hexdigest(),
+                         "6cb8b7a26ec27d7ee4803fd2e2cd93a4e873e0c57028a8d6b7762f68163a1b24")
+        mint, gold = (208, 222, 148, 255), (114, 202, 255, 255)
+        centre = [tuple(tile[i:i+4]) for i in range(16*4, len(tile), 128)]
+        self.assertEqual([centre[y] for y in (8, 16, 23)], [mint, gold, mint])
         # Bottom-up BGRA. Sample through the centre of the 21-unit header mark.
         alpha = [atlas[18 + 4*((127-int((y+.5)*32/21))*128+16) + 3] for y in range(21)]
         bands = [a >= 128 for a in alpha]
         self.assertEqual(sum(on and not prev for prev, on in zip([False]+bands, bands)), 3)
         self.assertFalse(bands[0] or bands[-1])
 
-    def test_drawer_crop_preserves_entire_mint_mark(self):
+    def test_drawer_crop_preserves_gold_ribbon_mark(self):
         with ZipFile(PACKAGE) as z:
             data = z.read("LootFlow/Media/Brilliant.tga")
         self.assertEqual(len(data), 18 + 64 * 64 * 4)
         alpha = data[21::4]
+        self.assertEqual(hashlib.sha256(alpha).hexdigest(),
+                         "a32e82cf655cdd3f6c4bb57442f68272679f239255a0fdf2b3cf8c521c114bd1")
+        # Sample the original diamond on both sides of the gold stream.
+        mint, gold = (208, 222, 148, 255), (114, 202, 255, 255)
+        column = [tuple(data[i:i+4]) for i in range(18+32*4, len(data), 64*4)]
+        self.assertEqual([column[63-y] for y in (18, 33, 45)], [mint, gold, mint])
         for i, a in enumerate(alpha):
             if a:
                 self.assertTrue(4 <= i % 64 < 60 and 4 <= i // 64 < 60)

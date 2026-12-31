@@ -14,6 +14,7 @@ events:SetScript("OnEvent", function(self, event, ...)
         self:UnregisterEvent(event)
         addon.controller = addon.Connect()
         addon.RegisterKills(self, addon.controller)
+        if addon.Resets then addon.Resets.Connect(self,addon.controller) end
         if addon.Rivals then addon.Rivals.Connect(self,addon.controller) end
         local unavailable = {}
         for _, key in ipairs({
@@ -33,6 +34,7 @@ events:SetScript("OnEvent", function(self, event, ...)
     end
     local c = addon.controller
     if event == "CHAT_MSG_ADDON" then
+        addon.Resets.Receive(c,...)
         addon.Rivals.Receive(c,...)
     elseif event == "GROUP_ROSTER_UPDATE" then
         addon.Rivals.Observe(c)
@@ -49,6 +51,7 @@ events:SetScript("OnEvent", function(self, event, ...)
         addon.CombatEvent(c)
     elseif event == "PLAYER_LOGOUT" then
         c:Save()
+        c:SaveExits()
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         local unit, _, spell = ...
         if unit == "player" and spell == 13262 then c:Disenchanted() end

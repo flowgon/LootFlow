@@ -158,17 +158,48 @@ class Integration(ClientFixture, unittest.TestCase):
         self.enter()
         b = self.ctrl.minimap
         self.assertEqual(b.icon.icon, r"Interface\AddOns\LootFlow\Media\Brilliant.tga")
+        self.assertIsNone(b.icon.tint)
+        self.assertEqual((b.icon.w, b.icon.h), (22, 22))
         self.assertEqual(b.clicks[2], "RightButtonUp")
         b.Fire(b, "OnEnter")
-        self.assertEqual(self.g.GameTooltip.title, "LootFlow")
+        tip = self.c.addon.Graphite.tooltip
+        self.assertEqual(tip.title.text, "LootFlow  ·  Hourly")
+        self.assertEqual(tip.rows[2].left.text, "Sunken Temple  ·  Inside")
+        self.assertEqual(tip.rows[6].left.text, "Drag to move")
         b.Fire(b, "OnClick", "LeftButton")
-        self.assertFalse(self.g.GameTooltip.visible)
+        self.assertFalse(tip.shown)
+        b.Fire(b, "OnEnter")
+        self.assertTrue(tip.shown)
+        self.assertEqual(tip.meta.text, "4 remaining")
         self.assertFalse(self.p.frame.shown)
         b.Fire(b, "OnClick", "RightButton")
         self.assertTrue(self.ctrl.dashboard.frame.shown)
         self.assertFalse(self.p.frame.shown)
         b.Fire(b, "OnClick", "LeftButton")
         self.assertTrue(self.p.frame.shown)
+
+    def test_minimap_follows_tracker_and_keeps_ticking_while_hidden(self):
+        self.login(before_login=self.MAP)
+        self.enter()
+        self.enter(None)
+        b, p = self.ctrl.minimap, self.p
+        b.Fire(b, "OnEnter")
+        tip = self.c.addon.Graphite.tooltip
+        self.api.advance(17)
+        p.Refresh(p)
+        self.assertEqual((p.fields.nextEntry.text, tip.rows[2].right.text), ("59:43", "59:43"))
+        p.ToggleVisibility(p)
+        self.api.advance(1)
+        tip.Fire(tip, "OnUpdate", 1)
+        self.assertFalse(p.frame.shown)
+        self.assertEqual(tip.rows[2].right.text, "59:42")
+        self.api.advance(2)
+        p.ToggleVisibility(p)
+        self.assertEqual((p.fields.nextEntry.text, tip.rows[2].right.text), ("59:40", "59:40"))
+        p.SetLayout(p, "bar")
+        self.api.advance(1)
+        p.frame.Fire(p.frame, "OnUpdate", 1)
+        self.assertEqual((p.bar.data.nextEntry, tip.rows[2].right.text), ("59:39", "59:39"))
 
     def test_drawer_owns_icon_crop_and_button_position(self):
         self.login(before_login=self.MAP)
@@ -183,7 +214,8 @@ class Integration(ClientFixture, unittest.TestCase):
         self.assertEqual((b.x, b.y), (42, 18))
         self.assertEqual(b.icon.coords[1], .05)
         b.Fire(b, "OnEnter")
-        self.assertNotIn("Drag", self.g.GameTooltip.hint)
+        tip = self.c.addon.Graphite.tooltip
+        self.assertFalse(any("Drag" in r.left.text for r in tip.rows.values() if r.shown))
         b.Fire(b, "OnClick", "LeftButton")
         self.assertFalse(self.p.frame.shown)
         b.parent = m
@@ -321,21 +353,29 @@ class Integration(ClientFixture, unittest.TestCase):
         self.assertEqual((plain(c.total), c.time.text, c.runTime.text), ("1g 00s", "00:10", "00:10"))
         self.assertEqual((c.hourly.text, c.daily.text), ("Hour  4/5", "Day  29/30"))
         c.entries.Fire(c.entries, "OnEnter")
-        self.assertEqual(self.g.GameTooltip.hint, "59:50")
+        tip = self.c.addon.Graphite.tooltip
+        self.assertEqual(tip.rows[2].right.text, "1h from exit")
         self.api.advance(1)
         c.frame.Fire(c.frame, "OnUpdate", 1)
-        self.assertEqual(self.g.GameTooltip.hint, "59:49")
+        tip.Fire(tip, "OnUpdate", 1)
+        self.assertEqual(tip.rows[2].right.text, "1h from exit")
         c.entries.Fire(c.entries, "OnLeave")
-        self.assertFalse(self.g.GameTooltip.visible)
+        self.assertFalse(tip.shown)
         click(c.reset)
         self.assertEqual(len(self.api.actions), 0)
         self.enter(None)
         self.assertEqual(c.runTime.text, "—")
+        c.entries.Fire(c.entries, "OnEnter")
+        self.assertEqual(tip.rows[2].right.text, "1:00:00")
+        self.api.advance(1)
+        c.frame.Fire(c.frame, "OnUpdate", 1)
+        self.assertEqual((c.nextEntry, tip.rows[2].right.text), ("59:59","59:59"))
+        c.entries.Fire(c.entries, "OnLeave")
         click(c.reset)
         self.assertEqual(len(self.api.actions), 1)
         self.api.emit("CHAT_MSG_SYSTEM", "Sunken Temple has been reset.")
         self.enter()
-        self.assertEqual((c.run.text, c.runTime.text, c.time.text), ("Run 2", "00:00", "00:11"))
+        self.assertEqual((c.run.text, c.runTime.text, c.time.text), ("Run 2", "00:00", "00:12"))
         self.g.SlashCmdList.LOOTFLOW("hide")
         self.loot(2)
         self.g.SlashCmdList.LOOTFLOW("")
@@ -356,6 +396,9 @@ class Integration(ClientFixture, unittest.TestCase):
             shortcut = owner.dashboardButton
             self.assertEqual(shortcut.hint, "Open dashboard")
             self.assertEqual(shortcut.symbolIcon.symbol, "mark")
+            size = 21 if mode == "panel" else 18
+            self.assertEqual((shortcut.symbolIcon.w, shortcut.symbolIcon.h), (size, size))
+            self.assertIsNone(shortcut.symbolIcon.tint)
             if mode == "bar":
                 click(owner.settings)
                 click(owner.editor.rows[1])
@@ -367,6 +410,9 @@ class Integration(ClientFixture, unittest.TestCase):
             click(shortcut)
             d = self.ctrl.dashboard
             self.assertTrue(d.frame.shown and d.graph.shown)
+            mark, = [child for child in d.frame.children.values() if child.symbol == "mark"]
+            self.assertEqual((mark.x, mark.y, mark.w, mark.h), (14, 15, 23, 23))
+            self.assertIsNone(mark.tint)
             self.assertFalse(p.layoutMenu.shown)
             if mode == "bar":
                 self.assertFalse(owner.editor.shown)
@@ -423,11 +469,12 @@ class Integration(ClientFixture, unittest.TestCase):
         self.enter(None)
         p = self.p
         p.layoutButton.Fire(p.layoutButton, "OnEnter")
-        self.assertEqual(self.g.GameTooltip.title, "Switch tracker layout")
+        tip = self.c.addon.Graphite.tooltip
+        self.assertEqual(tip.title.text, "Switch tracker layout")
         click(p.layoutButton)
         click(self.p.layoutMenu.choices.compact)
         c = p.compact
-        self.assertFalse(self.g.GameTooltip.visible)
+        self.assertFalse(tip.shown)
         self.assertEqual((c.status.text, c.runTime.text), ("Idle", "—"))
         click(c.play)
         self.api.advance(120)

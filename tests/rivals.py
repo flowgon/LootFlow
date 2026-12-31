@@ -45,6 +45,57 @@ class Rivals(ClientFixture, unittest.TestCase):
     def receive(self, data, sender="Fern", channel="GUILD"):
         self.api.emit("CHAT_MSG_ADDON", "LootFlowR1", data, channel, sender)
 
+    def test_surnames_separate_owners_senders_and_party_changes(self):
+        names = """
+            function UnitName(unit)
+                if unit == "player" then return "River", "Vale" end
+                if unit == "party1" then return "River", companion end
+            end
+        """
+        self.login(before_login=self.network + names)
+        self.enter()
+        self.attempt()
+        v = self.view()
+        self.assertEqual(v.group.me.name, "River Vale")
+        history = plain_data(self.g.LootFlowHistoryDB)
+        self.assertEqual(history["sessions"][1]["character"], "River")
+        packet = f"0001:1/1:Sunken Temple;{v.group.me.entry.week};1800;1;0;D;0;1800;8170x2"
+        self.receive(packet, "River Vale")
+        self.assertIsNone(v.group.other)
+        self.receive(packet, "River Fern")
+        self.assertEqual(v.group.other.name, "River Fern")
+        self.g.grouped, self.g.companion = True, "Fern"
+        self.api.emit("GROUP_ROSTER_UPDATE")
+        self.choose(v, v.scopeButton, 2)
+        self.receive(packet, "River Fern", "PARTY")
+        self.assertEqual(v.group.other.name, "River Fern")
+        self.g.companion = "Ash"
+        self.api.emit("GROUP_ROSTER_UPDATE")
+        self.assertIsNone(v.group.other)
+        self.login(history=history, before_login=self.network + names.replace("Vale", "Ash"))
+        self.assertIsNone(self.view().group)
+        self.assertEqual(len(self.g.LootFlowHistoryDB.sessions), 1)
+
+    def test_rivals_and_reset_whispers_are_independent(self):
+        self.attempt()
+        v = self.view()
+        self.choose(v, v.scopeButton, 3)
+        packet = f"0001:1/1:Sunken Temple;{v.group.me.entry.week};1800;1;0;D;0;1800;8170x2"
+        self.api.emit("CHAT_MSG_ADDON", "LootFlowReset1", packet, "WHISPER", "Fern")
+        self.assertIsNone(v.group.other)
+        self.receive(packet, "Fern", "WHISPER")
+        self.assertEqual(v.group.other.name, "Fern")
+        self.api.emit("CHAT_MSG_ADDON", "LootFlowReset1", "X", "WHISPER", "Fern")
+        self.assertEqual(v.group.other.name, "Fern")
+        self.assertEqual(len(self.g.sent), 0)
+        self.login(before_login=self.network + """
+            C_ChatInfo.RegisterAddonMessagePrefix=function(key) return key=="LootFlowReset1" end
+        """)
+        self.assertTrue(self.ctrl.resetChannel)
+        self.assertFalse(self.ctrl.exchange.ready)
+        self.receive(packet, "Fern", "WHISPER")
+        self.assertEqual(len(self.ctrl.exchange.Friends), 0)
+
     def test_empty_and_unqualified_history(self):
         self.attempt(1799)
         v = self.view()

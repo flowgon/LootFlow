@@ -34,17 +34,20 @@ function Controller:ProfileLabel()
     end
 end
 
-function Controller:UpdateEntries()
+function Controller:UpdateEntries(visits)
     local options = self.options
     options.profile = self:ProfileLabel()
     options.hourly, options.daily, options.nextSeconds = nil, nil, nil
+    options.afterExit = nil
     if not self.ledger then return end
-    local hourly, daily, wait = self.ledger:Remaining(self.lastDungeon)
+    local hourly, daily, wait = self.ledger:Remaining(visits)
     if hourly then
         options.hourly = hourly .. " / 5"
         options.daily = daily .. " / 30"
         options.nextSeconds = wait
+        options.afterExit = hourly<5 and not wait
     end
+    return hourly, daily, wait
 end
 
 function Controller:DismissPrompt()
@@ -65,14 +68,26 @@ function Controller:Ask(name, key)
     self.prompt:Offer(name, key)
 end
 
-function Controller:ChargeSupplies(phase)
+function Controller:ChargeSupplies(phase,minute)
     local s = self.session
     if not s or s.state~="running" then return end
     local p = addon.Expenses.Match(self.expenseDB,s,true)
     if not p then return end
-    local n,reason = addon.Expenses.Apply(self,s,p,s.current and s.current.index,phase)
+    local n,reason = addon.Expenses.Apply(self,s,p,s.current and s.current.index,phase,minute)
     if not n then notice(reason.." Check Settings > Expenses.")
     elseif n>0 then notice(p.name.."  ·  Recorded "..addon.PanelMoney(n).." in expenses.") end
+end
+
+-- Use active session time, even with the tracker hidden. Cross each minute
+-- once so removing a charge doesn't cause the next frame to put it back.
+function Controller:CheckSupplies()
+    local s = self.session
+    if not s or s.state~="running" then return end
+    local minute = addon.Expenses.Minute(s)
+    local previous = self.supplyMinute or minute
+    if minute<=previous then return end
+    self.supplyMinute = minute
+    for at=previous+1,minute do self:ChargeSupplies("minute",at) end
 end
 
 function Controller:Start()
@@ -80,6 +95,7 @@ function Controller:Start()
     self.stoppedZone = nil
     self.options.layout.cleared = nil
     self.session = addon.StartSession(GetTime, self.instance)
+    self.supplyMinute = 0
     if addon.Rivals then addon.Rivals.Observe(self,true) end
     self.session.farm = self.options.zone
     self:PickProfile(self.options.zone)
@@ -90,7 +106,33 @@ function Controller:Start()
     if self.editor and self.editor.sessionPage then self.editor:OpenSession() end
 end
 
-function Controller:Zone(initial, reload)
+function Controller:EndReturn()
+    self.returning = nil
+    if self.returnPrompt then self.returnPrompt:Hide() end
+end
+
+function Controller:ConfirmReturn(expected)
+    local p,s = self.returning,self.session
+    self:EndReturn()
+    if not p or p.key ~= expected or self.instance ~= expected or not s or s.state == "stopped"
+        or s.current ~= p.run then return end
+    local name,base = location()
+    if name ~= p.name or base ~= "party:"..name then return end
+    local n = (self.generations[name] or 0)+1
+    -- Do not let a conflicting saved generation overwrite another run.
+    if s.byInstance[base..":"..n] then return end
+    self.generations[name] = n
+    self.instance = base..":"..n
+    if self.ledger then
+        self.ledger:Enter(name,p.at)
+    end
+    s:SplitReturn(self.instance,p)
+    self.panel.whole = false
+    self:ChargeSupplies("run")
+    self.panel:Refresh()
+end
+
+function Controller:Zone(initial, reload, priorKey)
     local name, key = location()
     if self.recovery or not self.worldReady then
         self.options.zone = name
@@ -98,18 +140,32 @@ function Controller:Zone(initial, reload)
         return
     end
     self.options.zone = self.stoppedZone or name
-    -- A map ID identifies a dungeon, not a particular copy. Reuse the
-    -- previous key unless the client explicitly confirmed a reset.
+    -- The map alone cannot distinguish two visits to the same dungeon.
     if key then
         self.lastDungeon = name
         key = key .. ":" .. (self.generations[name] or 0)
     end
     if key ~= self.instance then
+        self:CheckSupplies()
         self:DismissPrompt()
+        self:EndReturn()
+        if self.ledger and self.instance then self.ledger:Leave() end
+        local dungeon = key and key:match("^party:")
+        -- Reloading or resuming inside the same run is not an entry. Party
+        -- resets during logout are counted separately on confirmation.
+        if dungeon and self.ledger and (reload or key == priorKey) then
+            self.ledger:Resume(name)
+        elseif dungeon and self.ledger then
+            local counted = self.ledger:Enter(name)
+            local s = self.session
+            if counted and s and s.state ~= "stopped" and s.byInstance[key] then
+                -- A new entry after the old slot expired can reuse the map key.
+                self.generations[name] = (self.generations[name] or 0) + 1
+                key = "party:" .. name .. ":" .. self.generations[name]
+            end
+        end
         self.instance = key
         if addon.Rivals then addon.Rivals.Observe(self) end
-        local dungeon = key and key:match("^party:")
-        if dungeon and self.ledger then self.ledger:Enter(name) end
         local before = self.session and #self.session.runs
         if self.session then self.session:Location(key) end
         if key and self.session and not self.session.profileDungeon then
@@ -130,12 +186,23 @@ function Controller:Zone(initial, reload)
     self.panel:Refresh()
 end
 
+function Controller:SaveExits()
+    if not self.ledger or not self.worldReady then return end
+    local exits = self.ledger:SaveExits()
+    if LootFlowItemLinksDB==nil and exits then LootFlowItemLinksDB={} end
+    if type(LootFlowItemLinksDB)=="table" then LootFlowItemLinksDB.hourlyExits=exits end
+end
+
 function Controller:Save()
+    self:CheckSupplies()
     if self.readOnly or self.recovery or not self.session then return end
     local data = addon.WriteSession(self)
     if data then
-        LootFlowItemLinksDB = addon.SaveItemLinks(self.session)
+        local links = addon.SaveItemLinks(self.session)
+        if type(LootFlowItemLinksDB)=="table" then links.hourlyExits=LootFlowItemLinksDB.hourlyExits end
+        LootFlowItemLinksDB = links
         LootFlowItemLinksDB.profile = self.session.profile
+        if addon.Resets then addon.Resets.Save(self,LootFlowItemLinksDB) end
         LootFlowSessionDB = data
     else
         notice("Unable to save this session. Previous data left intact.")
@@ -144,6 +211,9 @@ end
 
 function Controller:EnterWorld(reload)
     local initial = not self.worldReady
+    if initial and self.ledger and type(LootFlowItemLinksDB)=="table" then
+        self.ledger:RestoreExits(LootFlowItemLinksDB.hourlyExits)
+    end
     self.worldReady = true
     local saved = self.recovery
     if not saved then return self:Zone(initial, reload) end
@@ -153,6 +223,7 @@ function Controller:EnterWorld(reload)
         return self:Zone(true, reload)
     end
     self.session, self.pending = saved.session, saved.pending
+    self.supplyMinute = addon.Expenses.Minute(self.session)
     addon.RestoreItemLinks(self.session,LootFlowItemLinksDB)
     self.session.farm = saved.zone
     local place = saved.zone
@@ -170,10 +241,15 @@ function Controller:EnterWorld(reload)
     if reload then
         for key in pairs(saved.lines) do self.session.events[key] = true end
     end
+    local prior = LootFlowSessionDB.current and LootFlowSessionDB.runs[LootFlowSessionDB.current]
     self.instance = nil
-    self:Zone(true)
+    local priorKey = prior and self.session.state ~= "stopped" and prior.key
+    self:Zone(true, reload, priorKey)
     if not self.instance then self.session:Location(nil) end
     if saved.running then self.session:Resume() end
+    if initial and not reload and priorKey and priorKey == self.instance and addon.Resets then
+        addon.Resets.Check(self)
+    end
     for id in pairs(self.session.total.items) do
         self:Resolve(id)
     end
@@ -209,16 +285,20 @@ function Controller:Action(action, item)
         self:Zone(true)
         if self.session == s then self:Start() end
     elseif action == "profile" and self:ProfileLabel() then
+        self:CheckSupplies()
         local ids = addon.FarmChoices(self.history.db,s.profilePlace)
         for i,id in ipairs(ids) do
             if id == s.profile then s.profile = ids[i%#ids+1] break end
         end
         notice("Current session  ·  "..self:ProfileLabel())
     elseif action == "pause" and s then
+        self:CheckSupplies()
         s:Pause()
     elseif action == "resume" and s then
         s:Resume()
     elseif action == "stop" and s and s.state ~= "stopped" then
+        self:CheckSupplies()
+        self:EndReturn()
         self.stoppedZone = self.options.zone
         if addon.Rivals then addon.Rivals.Observe(self) end
         s:Stop()
@@ -238,6 +318,7 @@ function Controller:Action(action, item)
         if self.panel.bar then self.panel.bar:Close() end
         self.panel:SetSession(nil)
     elseif action == "nextRun" and s and s.state ~= "stopped" then
+        self:EndReturn()
         if s:NextRun(self.instance) then
             self:ChargeSupplies("run")
             self.panel.whole = false
@@ -483,6 +564,7 @@ function Controller:Chat(event, text, line)
     if type(text) ~= "string" then return end
     if event == "CHAT_MSG_SYSTEM" then
         local name = self.messages.reset(text)
+        if name and not self.instance and addon.Resets then addon.Resets.Success(self,name) end
         if name and not self.instance and (name == self.lastDungeon or (self.ledger and self.ledger:Last(name))) then
             if self.ledger then self.ledger:Reset(name) end
             self.generations[name] = (self.generations[name] or 0) + 1
@@ -609,13 +691,21 @@ function addon.Connect()
     else
         notice("Entry counters unavailable. Existing lockout data left untouched.")
     end
-    c.options.updateEntries = function() c:UpdateEntries() end
+    c.options.updateEntries = function(visits) return c:UpdateEntries(visits) end
     c.options.expenses, c.options.personal = c.pricing.expenses, c.pricing.personal
     if c.pricingLocked then notice("Unknown pricing settings. Using vendor defaults without saving changes.") end
     c.options.layout = loadLayout()
     c.fontName = addon.Graphite.selectFont(c.options.layout.font)
     c.options.rows = c.options.layout.lootRows
     c.panel = addon.NewPanel(UIParent, c.options, function(...) c:Action(...) end)
+    c.expenseTimer = CreateFrame("Frame",nil,UIParent)
+    local elapsed = 0
+    c.expenseTimer:SetScript("OnUpdate",function(_,dt)
+        elapsed = elapsed+dt
+        if elapsed<.5 then return end
+        elapsed=0
+        c:CheckSupplies()
+    end)
     if c.options.layout.hidden then c.panel.frame:Hide() end
     if LootFlowSessionDB ~= nil then
         c.recovery = addon.ReadSession(LootFlowSessionDB)
@@ -664,7 +754,7 @@ function addon.Connect()
     end
     SlashCmdList.LOOTFLOW = dispatch
     if addon.NewMinimapButton then
-        c.minimap = addon.NewMinimapButton(c.options.layout, dispatch)
+        c.minimap = addon.NewMinimapButton(c.options.layout, dispatch, c.panel)
     end
     return c
 end
