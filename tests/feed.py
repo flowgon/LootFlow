@@ -41,6 +41,35 @@ class Feed(ClientFixture, unittest.TestCase):
         self.assertIsNone(f.scripts.OnUpdate)
         self.assertIsNone(self.ctrl.session)
 
+    def test_feed_fade_in_merge_and_staggered_sample(self):
+        f = self.ctrl.feed.frame
+        self.loot(1)
+        self.assertEqual(f.pool[1].alpha, 0)
+        self.tick(.075)
+        self.assertAlmostEqual(f.pool[1].alpha, .75, places=5)
+        self.tick(.075)
+        self.loot(2)
+        self.assertAlmostEqual(f.pool[1].alpha, 1)
+        self.tick(6)
+        click(self.settings().test)
+        self.assertEqual(f.pool[5].alpha, 0)
+        self.tick(.075)
+        self.assertAlmostEqual(f.pool[5].alpha, .75, places=5)
+        self.assertEqual(f.pool[4].alpha, 0)
+        self.tick(.175)
+        self.assertAlmostEqual(f.pool[4].alpha, .75, places=5)
+        self.tick(7)
+        self.assertFalse(f.shown)
+        self.assertIsNone(f.scripts.OnUpdate)
+
+    def test_feed_retired_icons_display_as_ledger_without_rewriting(self):
+        prefs = {"style": "Icons", "rows": 3, "duration": 8}
+        self.login(layout={"version": 1, "feed": prefs})
+        self.loot(1)
+        row = self.ctrl.feed.frame.pool[1]
+        self.assertTrue(row.name.shown and row.icon.shown)
+        self.assertEqual(plain_data(self.g.LootFlowLayoutDB.feed), prefs)
+
     def test_feed_active_only_pause_stop_and_hidden_tracker(self):
         self.login(layout={"version": 1, "hidden": True, "feed": {"sessionsOnly": True}})
         f = self.ctrl.feed.frame
@@ -86,7 +115,8 @@ class Feed(ClientFixture, unittest.TestCase):
         v = self.settings()
         f = self.ctrl.feed.frame
         click(v.checks.enabled)
-        for style in ["Slim", "Icons", "Ledger"]:
+        self.assertIsNone(v.styles.Icons)
+        for style in ["Slim", "Ledger"]:
             click(v.styles[style])
             click(v.views.Burst)
             click(v.views.Idle)
@@ -106,7 +136,7 @@ class Feed(ClientFixture, unittest.TestCase):
 
     def test_feed_capacity_filters_and_bounded_pool(self):
         self.login(layout={"version": 1, "feed": {"rows": 2, "duration": 2, "coins": False,
-                                                  "style": "Icons", "up": False, "value": False}})
+                                                  "style": "Slim", "up": False, "value": False}})
         f = self.ctrl.feed.frame
         self.api.emit("CHAT_MSG_MONEY", "You loot 30 Silver")
         self.assertFalse(f.shown)
@@ -116,7 +146,8 @@ class Feed(ClientFixture, unittest.TestCase):
         self.assertEqual(len(f.pool), 2)
         self.assertEqual(len(self.ctrl.feed.stream.rows), 2)
         self.assertEqual(len(self.ctrl.feed.stream.recent), 64)
-        self.assertFalse(f.pool[1].name.shown or f.pool[1].money.shown)
+        self.assertFalse(f.pool[1].icon.shown or f.pool[1].money.shown)
+        self.assertTrue(f.pool[1].name.shown)
         self.assertEqual(f.pool[1].y, 0)
         self.tick(2)
         self.assertFalse(f.shown)
@@ -144,7 +175,7 @@ class Feed(ClientFixture, unittest.TestCase):
         f = self.ctrl.feed.frame
         click(self.settings().unlock)
         t = self.p.tools
-        self.assertTrue(t.editingFeed and f.shown)
+        self.assertTrue(t.mode=="feed" and t.editor.shown and f.shown)
         click(t.widthMore)
         self.assertEqual(f.w, 326)
         click(t.undo)
@@ -170,6 +201,73 @@ class Feed(ClientFixture, unittest.TestCase):
         click(t.save)
         self.assertIsNone(db.feed.width)
         self.assertEqual(db.feed.duration, 7)
+
+    def test_unified_unlock_all_targets_hidden_tracker_and_disabled_feed(self):
+        self.login(layout={"version": 1, "mode": "bar", "hidden": True, "feed": {"enabled": False}})
+        p, db = self.p, self.g.LootFlowLayoutDB
+        before = plain_data(db)
+        for root in (p.full, p.compact.frame, p.bar.frame, self.ctrl.feed.frame):
+            self.assertEqual(root.strata, "HIGH")
+        self.g.SlashCmdList.LOOTFLOW("unlock")
+        t = p.tools
+        self.assertFalse(t.editor.shown)
+        self.assertEqual(t.box.strata, "FULLSCREEN_DIALOG")
+        for name in ("panel", "compact", "bar", "feed"):
+            self.assertTrue(t.frames[name].shown and t.covers[name].shown)
+            click(t.covers[name])
+            self.assertTrue(t.editor.shown)
+            self.assertEqual((t.mode, t.frames[name].strata), (name, "FULLSCREEN"))
+            click(t.close)
+            self.assertFalse(t.editor.shown)
+        click(t.panel)
+        click(t.rowsMore)
+        click(t.pairB)
+        click(t.bar)
+        click(t.pairA)
+        click(t.pairB)
+        click(t.feed)
+        click(t.pairB)
+        click(t.secondsMore)
+        click(t.down)
+        click(t.test)
+        self.tick(8)
+        self.assertTrue(t.frames.feed.shown)
+        self.assertIsNone(t.frames.feed.scripts.OnUpdate)
+        self.api.emit("UI_SCALE_CHANGED")
+        self.assertEqual(plain_data(db), before)
+        click(t.compact)
+        click(t.undo)
+        self.assertTrue(t.mode=="feed" and t.up.underline.shown)
+        click(t.save)
+        self.assertEqual((db.mode, db.lootRows, db.collapsed), ("bar", 8, True))
+        self.assertTrue(db.segments.hidden.entries)
+        self.assertEqual((db.feed.style, db.feed.duration), ("Slim", 6))
+        self.assertFalse(db.feed.enabled or p.frame.shown or t.frames.feed.shown)
+        self.assertEqual(t.frames.feed.strata, "HIGH")
+        self.assertIsNone(self.ctrl.session)
+        self.g.SlashCmdList.LOOTFLOW("unlock")
+        click(t.feed)
+        click(t.pairA)
+        t.box.Hide(t.box)
+        self.assertEqual(db.feed.style, "Slim")
+        self.assertFalse(t.editor.shown or t.frames.feed.shown or p.frame.shown)
+
+    def test_feed_native_controls_clear_rows_and_cancel_unlock(self):
+        for y in [300, -300]:
+            self.login(layout={"version": 1, "feed": {"y": y, "scale": 120}})
+            self.g.SlashCmdList.LOOTFLOW("unlock")
+            t, feed = self.p.tools, self.ctrl.feed
+            click(t.feed)
+            click(t.widthMore)
+            feed.NativeEnter(feed)
+            self.assertFalse(t.box.shown)
+            self.assertEqual(feed.frame.w, 316)
+            top = feed.handle.actions.y
+            if y>0:
+                self.assertGreater(top, 540-y*1.2+feed.frame.h*.6)
+            else:
+                self.assertLess(top+32, 540-y*1.2-feed.frame.h*.6)
+            click(feed.handle.cancel)
 
     def test_feed_native_mode_drag_cancel_and_commit(self):
         self.login(before_login="""

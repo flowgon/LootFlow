@@ -430,6 +430,7 @@ end
 
 local function trackerFrame(parent, p, mode)
     local f = CreateFrame("Frame", nil, parent)
+    if parent==UIParent then f:SetFrameStrata("HIGH") end
     f:Hide()
     f:SetScale(.88)
     positionTracker(f, parent, mode, p.layout[mode])

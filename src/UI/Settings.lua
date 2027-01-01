@@ -60,6 +60,10 @@ local function sample(c,opts,cost)
     return s
 end
 
+function ui.unlockSample(c,options)
+    return sample(c,options,0)
+end
+
 local function preview(s)
     local f = s.frame
     local top = card(f,650,105,346,44)
@@ -423,8 +427,8 @@ local function feedControls(s,parent)
     check("coins",148,122,126,"Coins")
     check("value",280,122,180,"Stack value")
     heading(f,167,"DISPLAY")
-    for i,style in ipairs({"Ledger","Slim","Icons"}) do
-        v.styles[style] = tab(f,16+(i-1)*150,204,144,32,style,function() change("style",style) end)
+    for i,style in ipairs({"Ledger","Slim"}) do
+        v.styles[style] = tab(f,16+(i-1)*225,204,219,32,style,function() change("style",style) end)
     end
     local function number(key,y,title,suffix,lo,hi)
         local function step(delta) change(key,addon.FeedOptions(layout)[key]+delta) end

@@ -10,7 +10,7 @@ local samples = {
     {item=12662,name="Demonic Rune",icon=134417,color={.12,1,.12},count=2,price=100000,source="personal"},
     {item=14047,name="Runecloth",icon=132903,count=18,price=640},
 }
-local heights = {Ledger=36,Slim=26,Icons=36}
+local heights = {Ledger=36,Slim=26}
 
 local function makeRow(parent)
     local f = CreateFrame("Frame",nil,parent)
@@ -28,17 +28,13 @@ local function draw(f,i,d,o)
     local h,w = heights[o.style],f:GetWidth()
     local row = f.pool[i] or makeRow(f)
     f.pool[i] = row
-    local coin,icons,slim = not d.item,o.style=="Icons",o.style=="Slim"
+    local coin,slim = not d.item,o.style=="Slim"
     local tint = d.color or (coin and {1,.79,.32} or {.96,.97,.99})
     local height = h-2
     local hasValue = coin or o.value
     local right = hasValue and math.min(100,math.floor(w*.32)) or 0
     local count = d.count>1 and not coin and 42 or 0
     local left = slim and 10 or 40
-    if icons then
-        w = math.min(w,50+right+count)
-        left = 38
-    end
     place(row,f,0,(o.up and o.rows-i or i-1)*h,w,height)
     place(row.fill,row,0,0,w,height)
     row.fill:SetAlpha(o.opacity/100)
@@ -49,12 +45,9 @@ local function draw(f,i,d,o)
         place(row.icon,row,6,3,28,28)
         row.icon:SetTexture(coin and 133784 or d.icon or 134400)
     end
-    row.name:SetShown(not icons)
-    if not icons then
-        place(row.name,row,left,0,w-left-count-right-12,height)
-        row.name:SetTextColor(unpack(tint))
-        row.name:SetText(coin and "Coins" or d.name or ("Item "..d.item))
-    end
+    place(row.name,row,left,0,w-left-count-right-12,height)
+    row.name:SetTextColor(unpack(tint))
+    row.name:SetText(coin and "Coins" or d.name or ("Item "..d.item))
     row.count:SetShown(count>0)
     if count>0 then
         place(row.count,row,w-10-right-count,0,count,height)
@@ -100,10 +93,12 @@ local function sample(f,o,animate,editor)
     local function tick()
         local elapsed = GetTime()-start
         for i=1,n do
-            local age = elapsed-(n-i)*.18
-            f.pool[i]:SetAlpha(age<0 and 0 or addon.FeedAlpha(age,o.duration))
+            local age = elapsed-(n-i)*.175
+            f.pool[i]:SetAlpha(addon.FeedAlpha(age,o.duration))
         end
-        if elapsed>=o.duration+.4+(n-1)*.18 then clear(f) end
+        if elapsed>=o.duration+.4+(n-1)*.175 then
+            if editor then sample(f,o,false,true) else clear(f) end
+        end
     end
     f:SetScript("OnUpdate",tick)
     tick()
@@ -130,6 +125,15 @@ function Feed:Position(o)
     f:ClearAllPoints()
     local x,y = math.max(-dx,math.min(dx,o.x)),math.max(-dy,math.min(dy,o.y))
     f:SetPoint("CENTER",UIParent,"CENTER",x,y)
+    if self.native and self.handle then
+        local h = self.handle
+        local w,height = f:GetWidth()*f:GetScale(),f:GetHeight()*f:GetScale()
+        h:SetSize(w,height)
+        local below = y>0
+        local left = (UIParent:GetWidth()-216)/2+x*f:GetScale()
+        local top = UIParent:GetHeight()/2-y*f:GetScale()+(below and height/2+6 or -height/2-38)
+        place(h.actions,UIParent,math.max(0,math.min(left,UIParent:GetWidth()-216)),top,216,32)
+    end
     return x,y
 end
 
@@ -158,7 +162,10 @@ function Feed:Render(o)
         if n==0 then clear(f) return end
         for i,row in ipairs(f.pool) do
             if i>n then row:Hide()
-            else row:SetAlpha(addon.FeedAlpha(now-rows[i].at,o.duration)) end
+            else
+                local d = rows[i]
+                row:SetAlpha(addon.FeedAlpha(now-d.at,o.duration,now-(d.appeared or d.at)))
+            end
         end
     end
     f:SetScript("OnUpdate",tick)
@@ -185,7 +192,7 @@ function Feed:Resolve(id)
     if dirty then self:Render(addon.FeedOptions(self.c.options.layout)) end
 end
 
-function Feed:Edit(layout)
+function Feed:Edit(layout,animate)
     local o = addon.FeedOptions(layout)
     self:Clear()
     self.editing = true
@@ -196,7 +203,7 @@ function Feed:Edit(layout)
         self.outline:SetColorTexture(.3,.9,.8,.14)
     end
     self.outline:Show()
-    sample(self.frame,o,false,true)
+    sample(self.frame,o,animate,true)
 end
 
 function Feed:CloseEditor()
@@ -226,22 +233,21 @@ end
 
 function Feed:NativeEnter()
     local c = self.c
+    if c.panel.tools and c.panel.tools.original then c.panel.tools:Finish(false) end
     local o = addon.FeedOptions(c.options.layout)
     if not o.enabled or self.native then return end
-    if c.panel.tools and c.panel.tools.original then c.panel.tools:Finish(false) end
     self.native = ui.copyLayout(o)
     self:Edit(c.options.layout)
     local h = self.handle
     if not h then
         h = CreateFrame("Frame",nil,UIParent)
         self.handle = h
-        h:SetFrameStrata("DIALOG")
+        h:SetFrameStrata("FULLSCREEN_DIALOG")
         h:EnableMouse(true)
         h:SetClampedToScreen(true)
         h:SetPoint("CENTER",self.frame,"CENTER",0,0)
         local actions = CreateFrame("Frame",nil,h)
-        actions:SetSize(216,32)
-        actions:SetPoint("CENTER",h,"CENTER",0,0)
+        h.actions = actions
         rect(actions,0,0,216,32,ui.surface)
         label(actions,6,0,84,32,13,"LEFT","Loot Feed",ui.mint,true)
         h.save = ui.action(ui.button(actions,90,2,60,28,"Save",function()
@@ -266,13 +272,13 @@ function Feed:NativeEnter()
         end)
         h:SetScript("OnDragStop",function() h:SetScript("OnUpdate",nil) end)
     end
-    h:SetSize(math.max(216,self.frame:GetWidth()*self.frame:GetScale()),self.frame:GetHeight()*self.frame:GetScale())
+    self:Position(self.native)
     h:Show()
 end
 
 function addon.NewFeed(c)
     local self = setmetatable({c=c,frame=container(UIParent),stream=addon.NewFeedStream()},Feed)
-    self.frame:SetFrameStrata("MEDIUM")
+    self.frame:SetFrameStrata("HIGH")
     if EventRegistry and EventRegistry.RegisterCallback then
         EventRegistry:RegisterCallback("EditMode.Enter",Feed.NativeEnter,self)
         EventRegistry:RegisterCallback("EditMode.SavedLayouts",Feed.NativeSave,self)

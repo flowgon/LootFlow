@@ -34,7 +34,12 @@ events:SetScript("OnEvent", function(self, event, ...)
     local c = addon.controller
     if event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
         addon.Graphite.refreshPixels()
-        if c.feed and c.feed.frame:IsShown() then
+        local tools = c.panel.tools
+        if tools and tools.original then
+            tools:Toolbar(false)
+            tools:RenderAll()
+            tools:Refresh()
+        elseif c.feed and c.feed.frame:IsShown() then
             c.feed:Position(c.feed.native or addon.FeedOptions(c.panel.layout))
         end
     elseif event == "CHAT_MSG_ADDON" then

@@ -4,7 +4,9 @@ local rect, label, button, place = ui.rect, ui.label, ui.button, ui.place
 local mint, muted = ui.mint, ui.muted
 local modes = { "panel", "compact", "bar" }
 local limits = { panel={300, 480}, compact={250, 400}, feed={220,520} }
-local W, H = 288, 342
+local W = 288
+local targets = {"panel","compact","bar","feed"}
+local titles = {panel="Panel",compact="Compact",bar="Bar",feed="Loot Feed"}
 local Tools = {}
 Tools.__index = Tools
 
@@ -48,127 +50,152 @@ end
 
 ui.copyLayout = copy
 
-local function target(p)
-    if p.tools.editingFeed then return p.feed.frame,"feed",addon.FeedOptions(p.layout) end
-    return p.frame,p.layout.mode,(p.layout.geometry or {})[p.layout.mode] or {}
+local function center(f)
+    local x,y = f:GetCenter()
+    local cx,cy = UIParent:GetCenter()
+    local scale = f:GetScale()
+    if not x or not y then return 0,0 end
+    return x*scale-cx,y*scale-cy
 end
 
-local function center(p)
-    local f = target(p)
-    local x, y = f:GetCenter()
-    local cx, cy = p.parent:GetCenter()
+local function move(t,x,y)
+    local f,mode,layout = t.frames[t.mode],t.mode,t.work
     local scale = f:GetScale()
-    return x * scale - cx, y * scale - cy
-end
-
-local function move(p, x, y)
-    local f = target(p)
-    local scale = f:GetScale()
-    local dx = math.max(0, (p.parent:GetWidth()/scale - f:GetWidth())/2)
-    local dy = math.max(0, (p.parent:GetHeight()/scale - f:GetHeight())/2)
-    local pos = { x=clamp(x/scale, -dx, dx), y=clamp(y/scale, -dy, dy) }
-    if p.tools.editingFeed then
-        p.layout.feed = p.layout.feed or {}
-        p.layout.feed.x,p.layout.feed.y = pos.x,pos.y
-    else
-        p.layout[p.layout.mode] = pos
-    end
+    local dx = math.max(0,(UIParent:GetWidth()/scale-f:GetWidth())/2)
+    local dy = math.max(0,(UIParent:GetHeight()/scale-f:GetHeight())/2)
+    x,y = clamp(x/scale,-dx,dx),clamp(y/scale,-dy,dy)
+    layout[mode] = layout[mode] or {}
+    layout[mode].x,layout[mode].y = x,y
     f:ClearAllPoints()
-    f:SetPoint("CENTER", p.parent, "CENTER", pos.x, pos.y)
+    f:SetPoint("CENTER",UIParent,"CENTER",x,y)
 end
 
 function Tools:Checkpoint()
     local stack = self.history
-    if #stack >= 40 then table.remove(stack, 1) end
-    stack[#stack+1] = {layout=copy(self.p.layout),feed=self.editingFeed}
+    if #stack >= 40 then table.remove(stack,1) end
+    stack[#stack+1] = {layout=copy(self.work),mode=self.mode}
 end
 
-function Tools:Select(mode)
-    local p = self.p
+-- One isolated sample drives all three tracker views. Nothing here changes
+-- the live panel's session, active mode, visibility preference or run selection.
+function Tools:Render(mode)
+    local v,f,layout = self.preview,self.frames[mode],self.work
     if mode=="feed" then
-        if p.bar then p.bar:Close() end
-        self.editingFeed = true
-        p.feed:Edit(p.layout)
-        self:Refresh()
+        if not self.feedLocked then self.p.feed:Edit(layout) end
         return
     end
-    if self.editingFeed then p.feed:CloseEditor() end
-    self.editingFeed = false
-    if p.bar then
-        p.bar:Close()
-        p.bar.cfg = p.layout.segments or ui.barDefaults()
-        if mode == "bar" then p.layout.segments = p.bar.cfg end
+    v.layout = {mode=mode,geometry=layout.geometry,[mode]=layout[mode]}
+    v.frame = f
+    v.closed = layout.collapsed
+    v.bar.cfg = layout.segments or ui.barDefaults()
+    f:Show()
+    if mode=="panel" then v:SetRows(layout.lootRows or self.p.count) end
+    v:ApplyGeometry()
+    -- Both unplaced tracker layouts normally share the right anchor.
+    -- Separate their samples until a position is explicitly chosen.
+    if mode~="bar" and not layout[mode] and mode~=self.original.mode
+        and (mode=="compact" or self.original.mode=="compact") then
+        f:ClearAllPoints()
+        f:SetPoint("LEFT",UIParent,"LEFT",64,0)
     end
-    p:SetLayout(mode)
+end
+
+function Tools:RenderAll()
+    for _,mode in ipairs(targets) do self:Render(mode) end
+end
+
+function Tools:Select(mode,open)
+    if mode=="feed" and self.feedLocked then return end
+    self.mode = mode
+    self.cover = self.covers[mode]
+    self.grip = self.cover.grip
+    self.editor:SetShown(open==true)
     self:Refresh()
 end
 
 function Tools:Finish(save)
-    local p, db = self.p, self.original
-    self.cover:SetScript("OnUpdate", nil)
-    self.box:SetScript("OnUpdate", nil)
+    local p,db = self.p,self.original
+    if not db then return end
+    self.original = nil
+    self.editor:SetScript("OnUpdate",nil)
     self.sliding = nil
-    self.cover:Hide()
+    self.editor:Hide()
     self.box:Hide()
     self.grid:Hide()
-    if save then
-        for _, name in ipairs({ "mode", "panel", "compact", "bar", "geometry", "segments", "snap", "grid", "feed" }) do
-            db[name] = p.layout[name]
-        end
+    for _,mode in ipairs(targets) do
+        local cover = self.covers[mode]
+        cover:SetScript("OnUpdate",nil)
+        cover:Hide()
+        if mode~="feed" then self.frames[mode]:Hide() end
     end
-    local stayHidden = not self.wasShown and (not save or self.editingFeed)
-    p.layout = db
-    self:Select(db.mode)
-    if save and not stayHidden then db.hidden = nil end
-    if stayHidden then p.frame:Hide() end
-    self.original, self.history = nil, nil
+    if not self.feedLocked then
+        p.feed:CloseEditor()
+        p.feed.frame:SetFrameStrata("HIGH")
+    end
+    if save then
+        for _,name in ipairs({"panel","compact","bar","geometry","segments","snap","grid","feed","lootRows","collapsed"}) do
+            db[name] = self.work[name]
+        end
+        if p.bar then p.bar.cfg = db.segments or ui.barDefaults() end
+        p.closed = db.collapsed
+        p:SetRows(db.lootRows or p.count)
+        p:ApplyGeometry()
+    end
+    p.frame:SetShown(self.wasShown)
+    self.history,self.work = nil,nil
 end
 
-function Tools:Adjust(key, value)
-    local p = self.p
-    local layout = p.layout
-    local f,mode = target(p)
-    local x, y = center(p)
-    if key == "width" and mode == "bar" then
-        p.bar:Arrange(value)
+function Tools:Options()
+    local layout = self.work
+    if self.mode=="feed" then return addon.FeedOptions(layout) end
+    return (layout.geometry or {})[self.mode] or {}
+end
+
+function Tools:Adjust(key,value)
+    local mode,layout = self.mode,self.work
+    local f = self.frames[mode]
+    local x,y = center(f)
+    if mode=="bar" and key=="width" then
+        layout.segments = layout.segments or ui.barDefaults()
+        layout.segments.width = clamp(round(value),self.preview.bar.minWidth,
+            math.max(240,math.floor(UIParent:GetWidth()/f:GetScale())))
     else
-        local range = limits[mode]
         local g
         if mode=="feed" then
             layout.feed = layout.feed or {}
             g = layout.feed
         else
             layout.geometry = layout.geometry or {}
-            g = layout.geometry[mode] or {}
-            layout.geometry[mode] = g
+            layout.geometry[mode] = layout.geometry[mode] or {}
+            g = layout.geometry[mode]
         end
-        if key == "width" then g.width = clamp(round(value), range[1], range[2])
-        elseif key == "scale" then g.scale = clamp(value,70,140)
+        if key=="width" then g.width = clamp(round(value),unpack(limits[mode]))
+        elseif key=="scale" then g.scale = clamp(value,70,140)
         else g.opacity = clamp(value,0,100) end
-        if mode=="feed" then p.feed:Edit(layout) else p:ApplyGeometry() end
-        if key == "scale" and layout[mode] then move(p, x, y) end
     end
+    self:Render(mode)
+    if key=="scale" and layout[mode] then move(self,x,y) end
     self:Refresh()
 end
 
-function Tools:Drag(resize)
-    local p = self.p
-    local x, y = center(p)
-    local startX, startY = GetCursorPosition()
-    local f, scale = target(p), p.parent:GetEffectiveScale()
-    local width = f:GetWidth()
+function Tools:Drag(mode,resize)
+    self:Select(mode,false)
+    local cover,f = self.cover,self.frames[mode]
+    local x,y = center(f)
+    local startX,startY = GetCursorPosition()
+    local width,scale = f:GetWidth(),UIParent:GetEffectiveScale()
     self:Checkpoint()
-    self.cover:SetScript("OnUpdate", function()
-        local mx, my = GetCursorPosition()
-        local dx, dy = (mx-startX)/scale, (my-startY)/scale
-        local function snap(v) return p.layout.snap and round(v/10)*10 or round(v) end
+    cover:SetScript("OnUpdate",function()
+        local mx,my = GetCursorPosition()
+        local dx,dy = (mx-startX)/scale,(my-startY)/scale
+        local function snap(v) return self.work.snap and round(v/10)*10 or round(v) end
         if resize then
-            local w = snap(width + dx/f:GetScale())
-            if w == f:GetWidth() then return end
-            self:Adjust("width", w)
-            move(p, x + (f:GetWidth()-width)*f:GetScale()/2, y)
+            local w = snap(width+dx/f:GetScale())
+            if w==f:GetWidth() then return end
+            self:Adjust("width",w)
+            move(self,x+(f:GetWidth()-width)*f:GetScale()/2,y)
         else
-            move(p, snap(x+dx), snap(y+dy))
+            move(self,snap(x+dx),snap(y+dy))
         end
         self:Refresh()
     end)
@@ -176,7 +203,7 @@ end
 
 function Tools:Grid()
     local grid, parent = self.grid, self.p.parent
-    grid:SetShown(self.p.layout.grid == true)
+    grid:SetShown(self.work.grid == true)
     if not grid:IsShown() then return end
     local w, h = parent:GetWidth(), parent:GetHeight()
     if grid.w == w and grid.h == h then return end
@@ -195,38 +222,112 @@ function Tools:Grid()
     for i=n+1,#grid.lines do grid.lines[i]:Hide() end
 end
 
+local function attach(t,mode)
+    local f,cover = t.frames[mode],t.covers[mode]
+    local active = t.original.mode==mode
+    local selected = mode==t.mode
+    local scale = f:GetScale()
+    local w,h = f:GetWidth()*scale,f:GetHeight()*scale
+    local _,y = center(f)
+    local above = UIParent:GetHeight()/2-y-h/2>=26
+    if cover.selected~=selected then
+        cover.selected = selected
+        f:SetFrameStrata(selected and "FULLSCREEN" or "DIALOG")
+        if cover.SetFrameLevel then cover:SetFrameLevel(selected and 25 or 10) end
+    end
+    cover:ClearAllPoints()
+    cover:SetPoint("CENTER",f,"CENTER",0,0)
+    cover:SetSize(w,h)
+    cover.outline(w,h)
+    place(cover.top,cover,0,0,w,1)
+    place(cover.grip,cover,w-24,h-24,24,24)
+    place(cover.tag,cover,0,above and -23 or h,math.min(w,140),23)
+    cover.tag.caption:SetText(titles[mode]..(active and "   ·   ACTIVE" or ""))
+    cover.tag:Select(selected)
+    cover:Show()
+end
+
+local function placeEditor(t,x,y,w,h)
+    local sw,sh = UIParent:GetWidth(),UIParent:GetHeight()
+    local left,top = (sw-w)/2+x,(sh-h)/2-y
+    local height = t.editor:GetHeight()
+    local tx,ty = left+(w-W)/2,top+(h-height)/2
+    if left+w+W+18<=sw then tx=left+w+12
+    elseif left>=W+18 then tx=left-W-12
+    elseif top+h+height+40<=sh then ty=top+h+32
+    else ty=top-height-32 end
+    tx,ty = clamp(tx,6,sw-W-6),clamp(ty,6,sh-height-6)
+    local bx,by = center(t.box)
+    local bw,bh = t.box:GetWidth()*t.box:GetScale(),t.box:GetHeight()*t.box:GetScale()
+    local l,b = (sw-bw)/2+bx,(sh-bh)/2-by
+    if tx+W>l and tx<l+bw and ty+height>b and ty<b+bh then
+        if b+bh+height+14<sh then ty=b+bh+8
+        elseif b>=height+14 then ty=b-height-8 end
+    end
+    place(t.editor,UIParent,tx,ty,W,height)
+end
+
 function Tools:Refresh()
-    if not self.box:IsShown() then return end
-    local p, box = self.p, self.box
-    local layout = p.layout
-    local f,mode,g = target(p)
-    local x, y = center(p)
-    local w, h = f:GetWidth()*f:GetScale(), f:GetHeight()*f:GetScale()
-    local sw, sh = p.parent:GetWidth(), p.parent:GetHeight()
-    local left, top = (sw-w)/2+x, (sh-h)/2-y
-    local tx, ty = left, top
-    if mode ~= "bar" and left+w+W+18 <= sw then tx = left+w+12
-    elseif mode ~= "bar" and left >= W+18 then tx = left-W-12
-    elseif top+h+H+18 <= sh then tx, ty = left+(w-W)/2, top+h+12
-    elseif top >= H+18 then tx, ty = left+(w-W)/2, top-H-12
-    elseif left >= W+18 then tx = left-W-12
-    else tx = left+w+12 end
-    if not self.sliding then
-        place(box, p.parent, clamp(tx,6,sw-W-6),clamp(ty,6,sh-H-6),W,H)
+    if not self.original then return end
+    local mode,layout = self.mode,self.work
+    local f,g = self.frames[mode],self:Options()
+    local x,y = center(f)
+    local sw = UIParent:GetWidth()
+    for _,name in ipairs(targets) do
+        self[name]:Select(name==mode)
+        if name~="feed" or not self.feedLocked then attach(self,name) end
     end
-    self.cover:ClearAllPoints()
-    self.cover:SetPoint("CENTER", f, "CENTER", 0, 0)
-    self.cover:SetSize(w,h)
-    place(self.grip, self.cover, w-24, h-24, 24, 24)
-    self.position:SetText(("X  %d     Y  %d"):format(round(x), round(y)))
-    for _, name in ipairs({"panel","compact","bar","feed"}) do
-        self[name]:Select(mode == name)
+    self.position:SetText(("X %d   Y %d"):format(round(x),round(y)))
+    self.title:SetText(titles[mode])
+    local height = ({panel=327,compact=253,bar=290,feed=401})[mode]
+    self.editor:SetSize(W,height)
+    place(self.fill,self.editor,0,0,W,height)
+    self.border(W,height)
+    self.extraRows:SetShown(mode=="feed" or mode=="panel")
+    self.durationBox:SetShown(mode=="feed")
+    self.pairs:SetShown(mode~="compact")
+    self.feedButtons:SetShown(mode=="feed")
+    place(self.reset,self.editor,12,height-42,129,30)
+    place(self.resetWide,self.editor,12,height-42,264,30)
+    self.reset:SetShown(mode=="feed")
+    self.resetWide:SetShown(mode~="feed")
+    if mode=="panel" then
+        self.rowAmount:SetText(tostring(layout.lootRows or self.p.count))
+        self.rowsLess:SetEnabled((layout.lootRows or self.p.count)>1)
+        self.rowsMore:SetEnabled((layout.lootRows or self.p.count)<12)
+        self.pairA.caption:SetText("Show loot")
+        self.pairB.caption:SetText("Hide loot")
+        self.pairA:Select(not layout.collapsed)
+        self.pairB:Select(layout.collapsed==true)
+    elseif mode=="bar" then
+        local cfg = self.preview.bar.cfg
+        self.pairA.caption:SetText(cfg.stacked and "Two levels" or "Inline")
+        self.pairB.caption:SetText(cfg.hidden.entries and "Show hourly" or "Hide hourly")
+        self.pairA:Select(cfg.stacked)
+        self.pairB:Select(not cfg.hidden.entries)
+        self.pairB:SetEnabled(cfg.hidden.entries or self.preview.bar.active>1)
+    elseif mode=="feed" then
+        self.rowAmount:SetText(tostring(g.rows))
+        self.rowsLess:SetEnabled(g.rows>2)
+        self.rowsMore:SetEnabled(g.rows<8)
+        self.seconds:SetText(g.duration.." s")
+        self.secondsLess:SetEnabled(g.duration>2)
+        self.secondsMore:SetEnabled(g.duration<10)
+        self.pairA.caption:SetText("Ledger")
+        self.pairB.caption:SetText("Slim")
+        self.pairA:Select(g.style=="Ledger")
+        self.pairB:Select(g.style=="Slim")
+        self.up:Select(g.up)
+        self.down:Select(not g.up)
     end
+    if mode~="bar" then self.pairB:SetEnabled(true) end
+    place(self.pairs,self.editor,12,mode=="bar" and 207 or 244,264,30)
+    if not self.sliding then placeEditor(self,x,y,f:GetWidth()*f:GetScale(),f:GetHeight()*f:GetScale()) end
     for key, slider in pairs(self.sliders) do
         local low, high, value = slider.low, slider.high, g[key] or 100
         if key == "width" then
             local range = limits[mode]
-            low, high, value = range and range[1] or p.bar.minWidth,
+            low, high, value = range and range[1] or self.preview.bar.minWidth,
                 range and range[2] or math.floor(sw/f:GetScale()), f:GetWidth()
         end
         slider.low, slider.high = low, high
@@ -243,47 +344,138 @@ function Tools:Refresh()
     self:Grid()
 end
 
-local function createTools(p)
-    local self = setmetatable({ p=p }, Tools)
-    local function frame(strata)
-        local f = CreateFrame("Frame", nil, p.parent)
-        f:Hide()
-        f:SetFrameStrata(strata)
-        return f
-    end
-    local grid = frame("BACKGROUND")
-    self.grid, grid.lines = grid, {}
-    grid:SetAllPoints(p.parent)
-    local cover = frame("DIALOG")
-    self.cover = cover
-    self.grip = button(cover,0,0,24,24,"",function() end)
+local function frame(parent,strata,name,level)
+    local f = CreateFrame("Frame",name,parent)
+    f:Hide()
+    f:SetFrameStrata(strata)
+    if f.SetFrameLevel and level then f:SetFrameLevel(level) end
+    return f
+end
+
+local function createCover(self,mode)
+    local f = self.frames[mode]
+    local cover = CreateFrame("Button",nil,UIParent)
+    cover:Hide()
+    cover:SetFrameStrata("FULLSCREEN_DIALOG")
+    cover.outline = ui.outline(cover,mint)
+    cover.top = rect(cover,0,0,1,1,mint)
+    cover.tag = ui.tab(button(cover,0,0,140,23,"",function() self:Select(mode,true) end))
+    local fill = cover.tag:CreateTexture(nil,"BACKGROUND",nil,-1)
+    fill:SetAllPoints(cover.tag)
+    fill:SetColorTexture(unpack(ui.surface))
+    cover.grip = button(cover,0,0,24,24,"",function() self:Select(mode,true) end)
     for i=1,3 do
-        rect(self.grip, 18-i*4, 17, 2, 2, mint)
-        for j=1,3-i do rect(self.grip,18-i*4,17-j*4,2,2,mint) end
+        rect(cover.grip,18-i*4,17,2,2,mint)
+        for j=1,3-i do rect(cover.grip,18-i*4,17-j*4,2,2,mint) end
     end
-    for _, handle in ipairs({cover, self.grip}) do
+    cover:SetScript("OnClick",function() self:Select(mode,true) end)
+    for _,handle in ipairs({cover,cover.grip,cover.tag}) do
         handle:EnableMouse(true)
         handle:RegisterForDrag("LeftButton")
-        handle:SetScript("OnDragStart", function(owner) self:Drag(owner == self.grip) end)
-        handle:SetScript("OnDragStop", function() cover:SetScript("OnUpdate", nil) end)
+        handle:SetScript("OnDragStart",function(owner) self:Drag(mode,owner==cover.grip) end)
+        handle:SetScript("OnDragStop",function(owner)
+            cover:SetScript("OnUpdate",nil)
+            self:Select(mode,owner==cover.grip)
+        end)
     end
-    local box = frame("FULLSCREEN_DIALOG")
+    if mode~="feed" then
+        f:SetScript("OnUpdate",nil)
+        f:SetScript("OnShow",nil)
+    end
+    return cover
+end
+
+local function createToolbar(self)
+    local box = frame(UIParent,"FULLSCREEN_DIALOG","LootFlowUnlockToolbar",60)
     self.box = box
     box:EnableMouse(true)
+    box:SetMovable(true)
     box:SetClampedToScreen(true)
-    ui.framed(box,0,0,W,H,{.26,.28,.31},ui.surface)
-    rect(box,0,0,W,2,mint,"ARTWORK")
-    ui.icon(box,"mark",12,13,16)
-    label(box,34,8,100,26,15,"LEFT","Unlock Mode",nil,true)
-    self.position = label(box,131,8,142,26,12,"RIGHT","",muted)
-    for i, mode in ipairs({"panel","compact","bar","feed"}) do
-        self[mode] = button(box,12+(i-1)*66,39,66,28,mode:gsub("^%l",string.upper), function()
-            if (self.editingFeed and "feed" or p.layout.mode) == mode then return end
-            self:Checkpoint()
-            self:Select(mode)
-        end)
-        ui.tab(self[mode])
+    box:RegisterForDrag("LeftButton")
+    box:SetScript("OnDragStart",function() box:StartMoving() end)
+    box:SetScript("OnDragStop",function() box:StopMovingOrSizing() self:Refresh() end)
+    box:SetScript("OnHide",function() box:StopMovingOrSizing() self:Finish(false) end)
+    if UISpecialFrames then table.insert(UISpecialFrames,"LootFlowUnlockToolbar") end
+    ui.icon(box,"mark",13,16,16)
+    label(box,35,9,92,30,15,"LEFT","Unlock Mode",mint,true)
+    self.toolbarFill = ui.framed(box,0,0,828,48,ui.line,ui.surface)
+    self.toolbarEdge = rect(box,0,0,828,2,mint,"ARTWORK")
+    for i,mode in ipairs(targets) do
+        self[mode] = ui.tab(button(box,130+(i-1)*76,9,76,30,titles[mode],function()
+            self:Select(mode,true)
+        end))
     end
+    local function toggle(key)
+        self:Checkpoint()
+        self.work[key] = not self.work[key]
+        self:Refresh()
+    end
+    self.gridButton = ui.option(button(box,0,0,72,30,"Grid",function() toggle("grid") end))
+    self.snapButton = ui.option(button(box,0,0,86,30,"Snap 10",function() toggle("snap") end))
+    self.undo = ui.action(button(box,0,0,63,30,"Undo",function()
+        if #self.history==0 then return end
+        local last = table.remove(self.history)
+        self.work = last.layout
+        self:RenderAll()
+        self:Select(last.mode,self.editor:IsShown())
+    end))
+    self.cancel = ui.action(button(box,0,0,68,30,"Cancel",function() self:Finish(false) end))
+    self.save = ui.action(button(box,0,0,68,30,"Save",function() self:Finish(true) end),"primary")
+end
+
+function Tools:Toolbar(home)
+    local small = UIParent:GetWidth()<850
+    local w,h = small and 448 or 834,small and 85 or 48
+    local box = self.box
+    box:SetSize(w,h)
+    box:SetScale(math.min(1,(UIParent:GetWidth()-12)/w))
+    if home then
+        box:ClearAllPoints()
+        -- Leave the Bar at its actual default top anchor.
+        local bar = self.frames.bar
+        local _,y = center(bar)
+        if not self.work.bar or y+bar:GetHeight()*bar:GetScale()/2+40+h>=UIParent:GetHeight()/2 then
+            box:SetPoint("BOTTOM",UIParent,"BOTTOM",0,14)
+        else
+            box:SetPoint("TOP",UIParent,"TOP",0,-14)
+        end
+    end
+    place(self.toolbarFill,box,0,0,w,h)
+    place(self.toolbarEdge,box,0,0,w,2)
+    local x,y = small and 35 or 444,small and 46 or 9
+    for _,b in ipairs({self.gridButton,self.snapButton,self.undo,self.cancel,self.save}) do
+        place(b,box,x,y,b:GetWidth(),30)
+        x = x+b:GetWidth()+5
+    end
+end
+
+local function createEditor(self)
+    local box = frame(UIParent,"FULLSCREEN_DIALOG",nil,45)
+    self.editor = box
+    box:EnableMouse(true)
+    box:SetClampedToScreen(true)
+    self.fill = rect(box,0,0,W,253,ui.surface)
+    self.border = ui.outline(box,ui.line)
+    rect(box,0,0,W,2,mint,"ARTWORK")
+    self.title = label(box,13,8,106,26,15,"LEFT","",mint,true)
+    self.position = label(box,112,8,132,26,12,"RIGHT","",muted)
+    self.close = ui.action(button(box,251,7,26,26,"×",function() box:Hide() end))
+    local function outside()
+        if not box:IsShown() or box:IsMouseOver() or self.box:IsMouseOver() then return end
+        for _,c in pairs(self.covers) do
+            if c:IsShown() and (c:IsMouseOver() or c.tag:IsMouseOver()) then return end
+        end
+        box:Hide()
+    end
+    box:SetScript("OnEvent",outside)
+    box:SetScript("OnShow",function()
+        self.listen = pcall(box.RegisterEvent,box,"GLOBAL_MOUSE_DOWN")
+    end)
+    box:SetScript("OnHide",function()
+        if self.listen then box:UnregisterEvent("GLOBAL_MOUSE_DOWN") end
+        box:SetScript("OnUpdate",nil)
+        self.sliding = nil
+    end)
     self.sliders = {}
     local function control(key, title, y, step, low, high)
         label(box,16,y-2,112,18,12,"LEFT",title)
@@ -320,23 +512,23 @@ local function createTools(p)
         self[key] = label(box,164,y,68,30,14,"CENTER","",mint,true)
         local function change(dir)
             self:Checkpoint()
-            local f,_,g = target(p)
+            local f,g = self.frames[self.mode],self:Options()
             local value = key=="width" and f:GetWidth() or g[key] or 100
             self:Adjust(key,value+step*dir)
         end
         self[key.."Less"] = button(box,126,y,36,30,"-",function() change(-1) end)
         self[key.."More"] = button(box,234,y,36,30,"+",function() change(1) end)
     end
-    control("width","Width",74,10)
-    control("scale","Scale",106,5,70,140)
-    control("opacity","Background",138,5,0,100)
-    rect(box,14,174,260,1,ui.bar,"ARTWORK")
-    label(box,16,182,72,28,12,"LEFT","Nudge",muted)
+    control("width","Width",42,10)
+    control("scale","Scale",74,5,70,140)
+    control("opacity","Background",106,5,0,100)
+    rect(box,14,141,260,1,ui.bar,"ARTWORK")
+    label(box,16,149,72,28,12,"LEFT","Nudge",muted)
     local function nudge(name, index, dx, dy)
-        self[name] = button(box,82+index*48,182,48,28,name,function()
+        self[name] = button(box,82+index*48,149,48,28,name,function()
             self:Checkpoint()
-            local x, y = center(p)
-            move(p,x+dx,y+dy)
+            local x,y = center(self.frames[self.mode])
+            move(self,x+dx,y+dy)
             self:Refresh()
         end)
     end
@@ -344,45 +536,87 @@ local function createTools(p)
     nudge("Up",1,0,1)
     nudge("Down",2,0,-1)
     nudge("Right",3,1,0)
-    local function toggle(key)
+    local function group(y)
+        return place(CreateFrame("Frame",nil,box),box,12,y,264,30)
+    end
+    local function edit(fn)
         self:Checkpoint()
-        p.layout[key] = not p.layout[key]
+        local layout,mode = self.work,self.mode
+        if mode=="feed" then layout.feed = layout.feed or {} end
+        if mode=="bar" then layout.segments = layout.segments or ui.barDefaults() end
+        fn(layout,mode)
+        self:Render(mode)
         self:Refresh()
     end
-    self.gridButton = button(box,12,214,129,28,"",function() toggle("grid") end)
-    self.snapButton = button(box,147,214,129,28,"",function() toggle("snap") end)
-    self.undo = button(box,12,249,129,30,"Undo",function()
-        if #self.history == 0 then return end
-        local last = table.remove(self.history)
-        p.layout = last.layout
-        self:Select(last.feed and "feed" or p.layout.mode)
-    end)
-    self.reset = button(box,147,249,129,30,"Reset layout",function()
-        self:Checkpoint()
-        local layout = p.layout
-        if self.editingFeed then
-            for _,key in ipairs({"x","y","width","opacity","scale"}) do
-                if layout.feed then layout.feed[key] = nil end
-            end
-            self:Select("feed")
-            return
+    local function number(parent,title,key)
+        label(parent,4,0,104,30,13,"LEFT",title)
+        local function change(n)
+            edit(function(layout,mode)
+                if mode=="panel" then
+                    layout.lootRows = clamp((layout.lootRows or self.p.count)+n,1,12)
+                else
+                    local field = key=="rows" and "rows" or "duration"
+                    layout.feed[field] = clamp(self:Options()[field]+n,2,key=="rows" and 8 or 10)
+                end
+            end)
         end
-        local mode = layout.mode
-        layout[mode] = nil
-        if layout.geometry then layout.geometry[mode] = nil end
-        if mode == "bar" then layout.segments.width = nil end
-        self:Select(mode)
-    end)
-    ui.option(self.gridButton)
-    ui.option(self.snapButton)
-    self.gridButton.caption:SetText("Grid")
-    self.snapButton.caption:SetText("Snap 10")
-    ui.action(self.undo)
-    ui.action(self.reset)
-    self.save = button(box,12,291,129,36,"Save",function() self:Finish(true) end)
-    ui.action(self.save,"primary")
-    self.cancel = button(box,147,291,129,36,"Cancel",function() self:Finish(false) end)
-    ui.action(self.cancel)
+        self[key.."Less"] = ui.action(button(parent,114,0,36,30,"−",function() change(-1) end))
+        self[key.."More"] = ui.action(button(parent,222,0,36,30,"+",function() change(1) end))
+        return label(parent,152,0,68,30,14,"CENTER","",mint,true)
+    end
+    self.extraRows,self.durationBox = group(207),group(281)
+    self.rowAmount = number(self.extraRows,"Loot rows","rows")
+    self.seconds = number(self.durationBox,"Show for","seconds")
+    self.pairs = group(244)
+    local function choose(first)
+        edit(function(layout,mode)
+            if mode=="panel" then layout.collapsed = not first
+            elseif mode=="feed" then layout.feed.style = first and "Ledger" or "Slim"
+            elseif first then layout.segments.stacked = not layout.segments.stacked
+            else
+                local hidden = layout.segments.hidden
+                if hidden.entries then hidden.entries = nil
+                elseif self.preview.bar.active>1 then hidden.entries = true end
+            end
+        end)
+    end
+    self.pairA = ui.tab(button(self.pairs,0,0,129,30,"",function() choose(true) end))
+    self.pairB = ui.tab(button(self.pairs,135,0,129,30,"",function() choose(false) end))
+    self.feedButtons = group(318)
+    local function grow(up) edit(function(layout) layout.feed.up=up end) end
+    self.down = ui.tab(button(self.feedButtons,0,0,129,30,"Grow down",function() grow(false) end))
+    self.up = ui.tab(button(self.feedButtons,135,0,129,30,"Grow up",function() grow(true) end))
+    self.test = ui.action(button(self.feedButtons,135,41,129,30,"Test feed",function()
+        self.p.feed:Edit(self.work,true)
+    end),"primary")
+    local function reset()
+        edit(function(layout,mode)
+            if mode=="feed" then
+                for _,key in ipairs({"x","y","width","opacity","scale"}) do layout.feed[key]=nil end
+            else
+                layout[mode] = nil
+                if layout.geometry then layout.geometry[mode]=nil end
+                if mode=="bar" then layout.segments.width=nil end
+            end
+        end)
+    end
+    self.reset = ui.action(button(box,12,359,129,30,"Reset layout",reset))
+    self.resetWide = ui.action(button(box,12,211,264,30,"Reset layout",reset))
+end
+
+local function createTools(p)
+    local self = setmetatable({p=p,covers={}},Tools)
+    local grid = frame(UIParent,"BACKGROUND")
+    self.grid,grid.lines = grid,{}
+    grid:SetAllPoints(UIParent)
+    local opts = {items={},layout={},zone="Sunken Temple",hourly="3 / 5",entries24h="2",nextSeconds=1019}
+    local v = addon.NewPanel(UIParent,opts,nil)
+    self.preview = v
+    v.bar = addon.NewBar(v)
+    self.frames = {panel=v.full,compact=v.compact.frame,bar=v.bar.frame,feed=p.feed.frame}
+    for _,mode in ipairs(targets) do self.covers[mode] = createCover(self,mode) end
+    createToolbar(self)
+    createEditor(self)
     return self
 end
 
@@ -390,12 +624,20 @@ function addon.Unlock(p,feed)
     if not p.tools then p.tools = createTools(p) end
     local t = p.tools
     if t.original then return end
-    if p.feed then p.feed:NativeExit() end
+    p.feed:NativeExit()
     local _,locked = addon.FeedOptions(p.layout)
-    t.feed:SetEnabled(not locked and p.feed~=nil)
-    t.original, t.wasShown, t.history = p.layout, p.frame:IsShown(), {}
-    p.layout = copy(p.layout)
+    t.feedLocked = locked
+    t.feed:SetEnabled(not locked)
+    t.feed:SetAlpha(locked and .45 or 1)
+    t.original,t.wasShown,t.history,t.work = p.layout,p.frame:IsShown(),{},copy(p.layout)
+    p:DismissConfirmation()
+    p.frame:Hide()
+    local v = t.preview
+    v.options.personal,v.options.expenses = p.options.personal,p.options.expenses
+    v:SetSession(ui.unlockSample(p.feed.c,v.options))
+    t:RenderAll()
+    t.covers.feed.selected = nil
+    t:Toolbar(true)
     t.box:Show()
-    t.cover:Show()
-    t:Select(feed and not locked and p.feed and "feed" or p.layout.mode)
+    t:Select(feed and not locked and "feed" or p.layout.mode,feed and not locked)
 end
