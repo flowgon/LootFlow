@@ -19,6 +19,27 @@ local function clamp(offset,n,visible)
     return math.max(0,math.min(offset,n-visible))
 end
 
+-- Scrolling can replace the row under a stationary pointer.
+local function markSession(b)
+    local candidate = b.picking and b.hovered and not b.selected
+    local accent = candidate and iris or mint
+    b.candidate:SetShown(candidate)
+    b.edge:SetShown(b.selected or candidate)
+    b.edge:SetColorTexture(unpack(accent))
+    local badge = b.picking and (b.selected or candidate)
+    b.badge:SetShown(badge)
+    b.letter:SetShown(badge)
+    if badge then
+        b.badge:SetColorTexture(unpack(accent))
+        b.letter:SetText(candidate and "B" or "A")
+    end
+end
+
+local function leaveSession(b)
+    b.hovered = false
+    if b.picking then markSession(b) end
+end
+
 function Sessions:List()
     local n = #self.rows
     self.offset = clamp(self.offset,n,#self.buttons)
@@ -29,18 +50,16 @@ function Sessions:List()
         b:SetShown(row ~= nil)
         if row then
             local r = row.data
-            b.active:SetShown(self.record == r)
-            b.edge:SetShown(self.record == r)
-            local pinned = self.picking and r == self.record
-            b.badge:SetShown(pinned)
-            b.letter:SetShown(pinned)
+            b.selected = self.record == r
+            b.active:SetShown(b.selected)
             b.hoverFill:SetShown(not self.picking)
-            b.candidate:SetShown(self.picking and not pinned)
-            if b.pinned ~= pinned then
-                b.pinned = pinned
-                ui.place(b.name,b,pinned and 35 or 10,4,pinned and 134 or 159,23)
+            if b.picking ~= self.picking then
+                -- Reserve the badge space for every choice so hover never moves the name.
+                b.picking = self.picking
+                ui.place(b.name,b,b.picking and 35 or 10,4,b.picking and 134 or 159,23)
                 b.name.lastText = nil
             end
+            markSession(b)
             ui.fit(b.name,15,row.farm)
             ui.fit(b.rate,14,money(row.rate).."/h")
             ui.fit(b.sub,12,date("%b %d %H:%M",r.ended).."  ·  "..r.character.."  ·  "..clock(r.seconds))
@@ -266,9 +285,16 @@ local function makeList(s)
         if i%2 == 0 then ui.rect(b,0,0,284,51,{1,1,1,.03}) end
         b.active = ui.rect(b,0,0,284,51,{.14,.24,.23},"BORDER")
         b.edge = ui.rect(b,0,0,2,51,mint,"ARTWORK")
-        b.candidate = ui.rect(b,0,0,284,51,{iris[1],iris[2],iris[3],.19},"HIGHLIGHT")
+        b.candidate = ui.rect(b,0,0,284,51,{.60,.50,1,.32},"BORDER")
         b.badge = ui.rect(b,10,6,19,19,mint,"ARTWORK")
         b.letter = label(b,10,6,19,19,13,"A",ui.surface,"CENTER",true)
+        b.hovered = false
+        b:SetScript("OnEnter",function(button)
+            button.hovered = true
+            if button.picking then markSession(button) end
+        end)
+        b:SetScript("OnLeave",leaveSession)
+        b:SetScript("OnHide",leaveSession)
         b.name = label(b,10,4,159,23,15,"",white,nil,true)
         b.rate = label(b,172,4,103,23,14,"",mint,"RIGHT",true)
         b.sub = label(b,10,26,174,20,12,"",muted)
@@ -379,6 +405,7 @@ end
 
 local Comparison = {}
 Comparison.__index = Comparison
+local visibleRuns = 3
 
 local function number(n,hourly)
     return string.format(hourly and "%.1f" or "%.0f",n)
@@ -441,13 +468,15 @@ end
 
 function Comparison:DrawRows()
     local rows = self.metrics[self.page]
-    local n,limit = #rows,#self.lines
+    local runs = self.page=="Runs"
+    local n,limit = #rows,runs and visibleRuns or #self.lines
     self.offset = clamp(self.offset,n,limit)
-    self.scroll(self.offset,n,limit)
+    self.scroll(self.offset,runs and 0 or n,limit)
+    self.runScroll(self.offset,runs and n or 0,limit)
     self.range:SetText(n>limit and (self.offset+1).."–"..(self.offset+limit).." / "..n or "")
     self.empty:SetShown(n==0)
     for i,b in ipairs(self.lines) do
-        drawMetric(b,rows[self.offset+i],self.first,self.hourly,
+        drawMetric(b,i<=limit and rows[self.offset+i] or nil,self.first,self.hourly,
             self.page=="Breakdown" and self.metrics.Overview[1])
     end
 end
@@ -463,8 +492,7 @@ function Comparison:Draw()
     local runs = page=="Runs"
     local suffix = self.hourly and " / h" or ""
     local net = self.metrics.Overview[1]
-    local showTimes = runs and #pair.runs<=3 and (pair[1].timing or pair[2].timing)~=nil
-    self.runSummary:SetShown(showTimes)
+    self.runSummary:SetShown(runs)
     for i,box in ipairs(self.headers) do
         local index = i==1 and first or 3-first
         local side = pair[index]
@@ -475,7 +503,7 @@ function Comparison:Draw()
         if pair[1].row.farm==pair[2].row.farm or box.legend:IsTruncated() then
             box.legend:SetText(key.."  ·  #"..side.row.data.id)
         end
-        if showTimes then
+        if runs then
             box.runName:SetText(box.legend:GetText())
             for field,text in pairs(box.times) do
                 ui.fit(text,14,side.timing and clock(side.timing[field]+.5) or "—")
@@ -594,6 +622,7 @@ local function makeComparison(s)
     c.heading = label(f,12,196,265,28,13,"",muted)
     c.column = label(f,680,196,140,28,13,"",muted,"RIGHT")
     c.scroll,c.thumb = kit.scrollbar(f,834,224,233)
+    c.runScroll,c.runThumb = kit.scrollbar(f,834,224,visibleRuns*47-2)
     local function scroll(step)
         c.offset = c.offset+step
         c:DrawRows()

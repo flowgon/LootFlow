@@ -31,15 +31,15 @@ class Sessions(ClientFixture, unittest.TestCase):
         self.assertTrue(s.pick.shown)
         self.assertTrue(s.buttons[1].badge.shown and s.buttons[1].letter.shown)
         self.assertFalse(s.buttons[1].candidate.shown)
-        self.assertTrue(s.buttons[2].candidate.shown)
-        self.assertEqual(s.buttons[2].candidate.layer, "HIGHLIGHT")
+        self.assertFalse(s.buttons[2].candidate.shown)
+        self.assertEqual(plain(s.buttons[1].letter), "A")
         self.assertFalse(s.actions.shown)
         click(s.buttons[1])
         self.assertIsNone(s.comparison)
         click(s.sorts.rate)
         self.assertTrue(s.picking)
         self.assertEqual(s.record.id, 2)
-        self.assertTrue(s.buttons[2].badge.shown and s.buttons[1].candidate.shown)
+        self.assertTrue(s.buttons[2].badge.shown)
         self.assertFalse(s.buttons[1].badge.shown)
         click(s.buttons[1])
         c = s.comparison
@@ -73,6 +73,41 @@ class Sessions(ClientFixture, unittest.TestCase):
         self.assertIsNone(c.pair)
         self.assertTrue(s.empty.shown)
         self.assertEqual(plain_data(self.g.LootFlowHistoryDB), before)
+
+    def test_compare_candidate_follows_pointer_and_recycled_rows(self):
+        for i in range(10):
+            self.record()
+        s = self.open()
+        row = s.buttons[1]
+        original = row.name.x
+        click(s.compare)
+        x = row.name.x
+        row.Fire(row, "OnEnter")
+        self.assertEqual(plain(row.letter), "A")
+        self.assertFalse(row.candidate.shown)
+        row.Fire(row, "OnMouseWheel", -1)
+        self.assertTrue(row.candidate.shown and row.badge.shown and row.edge.shown)
+        self.assertEqual(plain(row.letter), "B")
+        self.assertEqual(row.edge.color[3], row.badge.color[3])
+        self.assertGreater(row.badge.color[3], row.badge.color[1])
+        self.assertEqual(row.name.x, x)
+        row.Fire(row, "OnMouseWheel", 1)
+        self.assertEqual(plain(row.letter), "A")
+        self.assertFalse(row.candidate.shown)
+        row.Fire(row, "OnLeave")
+        self.assertTrue(row.badge.shown and row.edge.shown)
+        other = s.buttons[2]
+        other.Fire(other, "OnEnter")
+        self.assertTrue(other.candidate.shown and other.letter.shown)
+        self.assertEqual(plain(other.letter), "B")
+        other.Fire(other, "OnLeave")
+        self.assertFalse(other.candidate.shown or other.badge.shown or other.edge.shown)
+        self.assertEqual(other.name.x, x)
+        other.Fire(other, "OnEnter")
+        click(s.cancelPick)
+        self.assertFalse(other.candidate.shown or other.letter.shown or row.badge.shown)
+        self.assertEqual(other.name.x, original)
+        self.assertTrue(other.hoverFill.shown)
 
     def test_compare_shared_quotes_and_deductions(self):
         self.record()
@@ -137,6 +172,7 @@ class Sessions(ClientFixture, unittest.TestCase):
         self.assertFalse(c.lines[2].sides[2].track.shown)
         self.assertEqual(plain(c.lines[2].gap), "—")
         self.assertTrue(c.runSummary.shown)
+        self.assertFalse(c.runThumb.shown)
         times = c.headers[1].times
         self.assertEqual([plain(times[k]) for k in ("average", "fastest", "slowest")],
                          ["00:50", "00:40", "01:00"])
@@ -177,11 +213,31 @@ class Sessions(ClientFixture, unittest.TestCase):
         click(s.compare)
         click(s.buttons[1])
         click(c.tabs.Runs)
-        self.assertFalse(c.runSummary.shown)
-        self.assertTrue(c.thumb.shown)
-        self.assertEqual(plain(c.range), "1–5 / 6")
+        self.assertTrue(c.runSummary.shown and c.runThumb.shown)
+        self.assertFalse(c.thumb.shown or c.lines[4].shown or c.lines[5].shown)
+        self.assertEqual(plain(c.range), "1–3 / 6")
+        times = c.headers[2].times
+        summary = [plain(times[k]) for k in ("average", "fastest", "slowest")]
+        self.assertEqual(summary, ["00:37", "00:20", "02:00"])
+        top = c.runThumb.y
         c.lines[1].Fire(c.lines[1], "OnMouseWheel", -1)
-        self.assertEqual(plain(c.range), "2–6 / 6")
+        self.assertEqual(plain(c.range), "2–4 / 6")
+        for _ in range(6):
+            c.lines[3].Fire(c.lines[3], "OnMouseWheel", -1)
+        self.assertEqual(plain(c.range), "4–6 / 6")
+        self.assertEqual(plain(c.lines[3].name), "Run 6")
+        self.assertGreater(c.runThumb.y, top)
+        self.assertLess(c.runThumb.y + c.runThumb.h, c.runSummary.y)
+        self.assertEqual([plain(times[k]) for k in ("average", "fastest", "slowest")], summary)
+        click(c.swap)
+        self.assertEqual(plain(c.range), "4–6 / 6")
+        self.assertEqual(plain(c.headers[1].times.average), summary[0])
+        click(c.tabs.Breakdown)
+        self.assertFalse(c.runSummary.shown or c.runThumb.shown)
+        self.assertTrue(c.lines[5].shown)
+        click(c.tabs.Runs)
+        self.assertEqual(plain(c.range), "1–3 / 6")
+        self.assertTrue(c.runSummary.shown)
 
     def test_compare_loot_union_suffix_cache_and_scrollbars(self):
         for i in range(9):
