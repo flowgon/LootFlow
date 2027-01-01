@@ -177,6 +177,64 @@ class Integration(ClientFixture, unittest.TestCase):
         self.assertEqual(plain(h.text), "125g earned this session")
         self.assertEqual(h.banner.anchor, "TOP")
 
+    def test_highlight_caption_tracks_viewport_across_layouts(self):
+        for mode in ("panel", "compact", "bar"):
+            self.highlight_session(mode, milestone=True)
+            root, frame = self.g.UIParent, self.p.frame
+            root.SetScale(root, .75)
+            root.SetSize(root, 1920, 1440)
+            frame.SetScale(frame, 1.25)
+            frame.center, frame.centerY = 768, 580
+            self.api.emit("CHAT_MSG_MONEY", "You loot 100 Gold")
+            halo = frame.halo
+            b = halo.banner
+            self.assertEqual((b.anchor, b.relative, b.x, b.y), ("TOP", "BOTTOM", 0, 8))
+            # Move the tracker while the same caption is still fading.
+            for y, point, offset in ((576, "BOTTOM", -8), (575, "BOTTOM", -8), (577, "TOP", 8)):
+                frame.centerY = y
+                halo.Fire(halo, "OnUpdate")
+                self.assertEqual((b.anchor, b.y), (point, offset), mode)
+            frame.SetScale(frame, .75)
+            halo.Fire(halo, "OnUpdate")
+            self.assertEqual(b.anchor, "BOTTOM")
+            root.SetSize(root, 1280, 800)
+            halo.Fire(halo, "OnUpdate")
+            self.assertEqual(b.anchor, "TOP")
+            self.gear(901, 7)
+            halo.Fire(halo, "OnUpdate")
+            self.assertFalse(b.shown)
+
+    def test_highlight_caption_screen_edges_and_limited_clearance(self):
+        self.highlight_session(milestone=True)
+        root, frame = self.g.UIParent, self.p.frame
+        root.SetSize(root, 1500, 1000)
+        frame.SetScale(frame, 1.25)
+        frame.center, frame.centerY = 90, 400
+        self.api.emit("CHAT_MSG_MONEY", "You loot 100 Gold")
+        halo = frame.halo
+        b = halo.banner
+        self.assertEqual(frame.center+b.x-b.w/2, 0)
+        frame.center = 1150
+        halo.Fire(halo, "OnUpdate")
+        self.assertEqual(frame.center+b.x+b.w/2, 1200)
+        frame.center = 600
+        for height in (726, 760, 810):
+            frame.SetSize(frame, 320, height)
+            halo.Fire(halo, "OnUpdate")
+            self.assertEqual(b.anchor, "BOTTOM")
+            self.assertEqual(b.x, 0)
+            self.assertEqual(frame.centerY+height/2-b.y+b.h, 800)
+        frame.centerY = 401
+        halo.Fire(halo, "OnUpdate")
+        self.assertEqual(b.anchor, "TOP")
+        self.assertEqual(frame.centerY-height/2-b.y-b.h, 0)
+        root.SetSize(root, 200, 1000)
+        halo.Fire(halo, "OnUpdate")
+        self.assertFalse(b.shown)
+        root.SetSize(root, 1500, 1000)
+        halo.Fire(halo, "OnUpdate")
+        self.assertTrue(b.shown)
+
     def test_highlight_gradient_fallback(self):
         self.highlight_session()
         self.g.CreateColor = None
@@ -276,6 +334,7 @@ class Integration(ClientFixture, unittest.TestCase):
             self.loot(3)
             self.api.advance(54)
             self.assertIsNone(self.p.frame.halo)
+            self.p.frame.centerY = 680
             if finish == "exit":
                 self.enter(None)
             elif finish == "stop":
@@ -285,6 +344,7 @@ class Integration(ClientFixture, unittest.TestCase):
             h = self.p.frame.halo
             self.assertEqual(h.event, "fastest")
             self.assertIn("00:54", h.text.text)
+            self.assertEqual(h.banner.anchor, "TOP")
 
     def test_attached_stop_only_accepts_a_separate_click(self):
         self.login(before_login="UISpecialFrames = {}")

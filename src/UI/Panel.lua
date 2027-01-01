@@ -1526,9 +1526,40 @@ local function stopColor(spec,alpha)
     return spec.stops[alpha]
 end
 
+-- The sample has reserved space above it. For live layouts, measure the
+-- viewport in the tracker's own units so anchors and margins use one scale.
+local function positionCaption(f)
+    local banner = f.banner
+    local above,dx,gap = true,0,captionGap
+    if f.liveCaption then
+        local host = f:GetParent()
+        local x,y = host:GetCenter()
+        if not x or not y then banner:Hide() return end
+        local ratio = UIParent:GetEffectiveScale()/host:GetEffectiveScale()
+        local w,h = UIParent:GetWidth()*ratio,UIParent:GetHeight()*ratio
+        if w<captionWidth or h<captionHeight then banner:Hide() return end
+        local half = host:GetHeight()/2
+        local top,bottom = h-y-half,y-half
+        -- The roomier side faces the screen centre. Prefer above on a tie.
+        above = top>=bottom
+        -- If neither side fits, give up the gap first, then overlap only
+        -- as much of the tracker as needed to keep the caption on screen.
+        gap = math.min(captionGap,math.max(top,bottom)-captionHeight)
+        local margin = captionWidth/2
+        dx = math.max(margin,math.min(x,w-margin))-x
+    end
+    if banner.above~=above or banner.dx~=dx or banner.gap~=gap then
+        banner.above,banner.dx,banner.gap = above,dx,gap
+        banner:ClearAllPoints()
+        banner:SetPoint(above and "BOTTOM" or "TOP",f,above and "TOP" or "BOTTOM",dx,above and gap or -gap)
+    end
+    if not banner:IsShown() then banner:Show() end
+end
+
 local function fadeHighlight(f)
     local t = (GetTime()-f.started)/f.duration
     if t >= 1 then f:Hide() return end
+    if f.liveCaption then positionCaption(f) end
     local opacity = math.min(1,t/.12,(1-t)/.55)
     f:SetAlpha(f.strength*opacity*opacity*(3-2*opacity))
 end
@@ -1557,16 +1588,14 @@ function Panel:Highlight(key,value,opts,sample)
     local text
     if key=="milestone" then text = addon.GroupedNumber(value).."g earned this session"
     elseif key=="fastest" then text = "Fastest run   ·   "..addon.PanelClock(value) end
-    f.banner:SetShown(text~=nil)
+    f.liveCaption = text~=nil and not sample
     if text then
-        local _,y = host:GetCenter()
-        local above = sample or (y and (y+host:GetHeight()/2+captionHeight+captionGap)*host:GetEffectiveScale()
-            <= UIParent:GetHeight()*UIParent:GetEffectiveScale())
-        f.banner:ClearAllPoints()
-        f.banner:SetPoint(above and "BOTTOM" or "TOP",f,above and "TOP" or "BOTTOM",0,above and captionGap or -captionGap)
+        positionCaption(f)
         f.border:SetColorTexture(unpack(spec.color))
         f.text:SetTextColor(unpack(spec.color))
         fit(f.text,16,text)
+    else
+        f.banner:Hide()
     end
     f:SetAlpha(0)
     f:SetScript("OnUpdate",fadeHighlight)

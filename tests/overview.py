@@ -192,6 +192,7 @@ class Overview(ClientFixture, unittest.TestCase):
             click(s.highlightsTab)
             self.assertTrue(s.stage.shown and s.effects.shown and s.triggers.shown)
             self.assertFalse(s.trackerControls.shown)
+            s.tracker.frame.centerY = 1050
             for key in ("legendary", "epic", "rare", "valuable", "milestone", "fastest"):
                 self.assertEqual(s.alerts[key].check.shown, key in ("epic","legendary"))
                 click(s.tests[key])
@@ -199,6 +200,9 @@ class Overview(ClientFixture, unittest.TestCase):
                 self.assertTrue(h.shown)
                 self.assertEqual(h.event, key)
                 self.assertEqual(h.banner.shown, key in ("milestone", "fastest"))
+                if h.banner.shown:
+                    h.Fire(h, "OnUpdate")
+                    self.assertEqual((h.banner.anchor, h.banner.x, h.banner.y), ("BOTTOM", 0, -8))
             self.assertIn("11:50", plain(h.text))
             self.assertEqual((h.banner.w, h.banner.h, h.banner.anchor), (228, 32, "BOTTOM"))
             self.assertGreater(h.text.size, 15)
