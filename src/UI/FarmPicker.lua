@@ -106,7 +106,8 @@ function addon.NewFarmPicker()
                 b.line:SetShown(on)
                 if on then b.fill:SetColorTexture(.14,.24,.23) else b.fill:SetColorTexture(unpack(ui.bar)) end
                 ui.fit(b.name,16,plan.name)
-                ui.fit(b.route,13,plan.route and plan.route.name or "No route")
+                local route=plan.route and plan.route.name or "No route"
+                ui.fit(b.route,13,plan.auto and (route.."  ·  Auto-equip") or route)
                 b.route:SetTextColor(unpack(on and mint or muted))
                 b.star:Select(plan==favorite)
                 b.star:SetShown(not s)

@@ -63,7 +63,9 @@ function addon.Encounter(c,event,id,name,_,_,success)
     if event=="ENCOUNTER_END" and (secret(success) or (success~=1 and success~=true)) then return end
     local zone,kind = GetInstanceInfo()
     if secret(zone) or secret(kind) or (kind~="party" and kind~="raid") then return end
-    if addon.InstanceName(c.instance)==zone then addon.RecordBoss(c,id,name) end
+    if addon.InstanceName(c.instance)==zone and addon.RecordBoss(c,id,name) and c.gear then
+        c.gear:Credit(id,name)
+    end
 end
 
 function addon.UnitDied(c, guid)

@@ -24,6 +24,7 @@ end
 
 function Controller:Plans(place)
     local list,default = addon.FarmPlans(self.history.db,place)
+    for _,plan in ipairs(list) do plan.auto=self.gear:Enabled(plan.id,plan.route) end
     local s = self.session
     if s and s.state~="stopped" then
         for _,plan in ipairs(list) do
@@ -104,6 +105,7 @@ function Controller:OpenPicker(prompt)
             self:CheckSupplies()
             if not addon.CanChangeFarm(s) or action~="choose" then return f:Refresh() end
             local change = s.profile~=plan.id
+            self.gear:Cancel()
             setPlan(s,plan)
             if change and s.total.costs==0 then
                 if s.state=="paused" then s.pendingPreset=true else self:ChargeSupplies("start") end
@@ -298,7 +300,7 @@ local function completedRun(c,run)
     end
 end
 
-function Controller:Start()
+function Controller:Start(skipOpening)
     self.lastMilestone,self.lastBest,self.recentDrops = nil,nil,nil
     self:DismissPrompt()
     self.stoppedZone = nil
@@ -311,6 +313,7 @@ function Controller:Start()
     self.pending = {}
     self.panel:SetSession(self.session)
     self:ChargeSupplies("start")
+    if not skipOpening then self.gear:Start() end
     if self.editor and self.editor.sessionPage then self.editor:OpenSession() end
 end
 
@@ -335,6 +338,7 @@ function Controller:ConfirmReturn(expected)
         self.ledger:Enter(name,p.at)
     end
     s:SplitReturn(self.instance,p)
+    self.gear:Start()
     completedRun(self,p.run)
     self.panel.whole = false
     self:ChargeSupplies("run")
@@ -357,6 +361,7 @@ function Controller:Zone(initial, reload, priorKey)
         key = key .. ":" .. (self.generations[name] or 0)
     end
     if key ~= self.instance then
+        self.gear:Cancel()
         self:CheckSupplies()
         self:DismissPrompt()
         self:EndReturn()
@@ -375,6 +380,7 @@ function Controller:Zone(initial, reload, priorKey)
                 key = "party:" .. name .. ":" .. self.generations[name]
             end
         end
+        local fresh=key and self.session and not self.session.byInstance[key]
         self.instance = key
         local before = self.session and #self.session.runs
         if self.session then
@@ -387,11 +393,12 @@ function Controller:Zone(initial, reload, priorKey)
             self.session.profileDungeon = true
         end
         if before and #self.session.runs>before then self:ChargeSupplies("run") end
+        if fresh and not initial then self.gear:Start() end
         if key and not self.readOnly and not (initial and self.options.layout.cleared) and
             (not self.session or (self.session.state == "stopped" and not initial)) then
             if dungeon and self.options.autoStart then
                 self.options.zone = name
-                self:Start()
+                self:Start(reload)
             elseif self.options.askStart and not self.options.autoStart and not reload then
                 self:Ask(name, key)
             end
@@ -529,6 +536,7 @@ function Controller:Action(action, item)
         self:CheckSupplies()
         self.panel:ClearHighlight()
         s:Pause()
+        self.gear:Pause()
     elseif action == "resume" and s then
         s:Resume()
         if s.pendingPreset then
@@ -542,6 +550,7 @@ function Controller:Action(action, item)
         self.recentDrops = nil
         completedRun(self,s.current)
         s:Stop()
+        self.gear:Cancel()
         if self.history then
             local ok, warning = pcall(addon.RecordHistory, self)
             s.historyError = not ok or warning~=nil or self.history.warning~=nil
@@ -565,6 +574,7 @@ function Controller:Action(action, item)
         self:EndReturn()
         local run = s.current
         if s:NextRun(self.instance) then
+            self.gear:Start()
             completedRun(self,run)
             self:ChargeSupplies("run")
             self.panel.whole = false
@@ -933,6 +943,7 @@ local function showHelp()
     line(" sessions", "Browse completed sessions")
     line(" loot", "Browse items from completed sessions")
     line(" farms", "Rank, compare and manage farms")
+    line(" gear", "Show auto-equip status. Use gear off to disable the session route")
     line(" statistics", "Browse dungeon runs and boss kills")
     line(" settings", "Open dashboard settings and live preview")
     line(" dashboard", "Open history (also /lootflow overview)")
@@ -998,6 +1009,7 @@ function addon.Connect()
     c.fontName = addon.Graphite.selectFont(c.options.layout.font)
     c.options.rows = c.options.layout.lootRows
     c.panel = addon.NewPanel(UIParent, c.options, function(...) c:Action(...) end)
+    c.gear = addon.NewTrinkets(c)
     c.feed = addon.NewFeed(c)
     c.panel.feed = c.feed
     c.panel.onHighlightCleared = function() c.recentDrops = nil end
@@ -1023,6 +1035,7 @@ function addon.Connect()
     if not shortcutTaken() then SLASH_LOOTFLOW2 = "/lf" end
     local function dispatch(command)
         local mode = command:lower():match("^%s*(.-)%s*$")
+        if mode=="gear" or mode=="gear off" then return c.gear:Command(mode=="gear off") end
         if mode == "help" then return showHelp() end
         if mode == "minimap" then
             if c.minimap then

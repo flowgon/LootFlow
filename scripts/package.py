@@ -11,7 +11,7 @@ FILES = (
     *NOTICES,
     "LootFlow.toc", "Bootstrap.lua", "Core/Clock.lua", "Core/Valuation.lua",
     "Core/Session.lua", "UI/PanelModel.lua", "UI/Panel.lua",
-    "Client/Messages.lua", "Client/Controller.lua",
+    "Client/Messages.lua", "Client/Trinkets.lua", "Client/Controller.lua",
     "Storage/Session.lua", "Storage/History.lua", "Core/Overview.lua", "Core/Inspection.lua", "Core/Dungeons.lua", "Core/Farms.lua", "Core/Feed.lua", "Core/Loot.lua", "UI/Dashboard.lua", "UI/Sessions.lua", "UI/FarmPicker.lua", "UI/RouteBuilder.lua", "UI/Farms.lua", "UI/Feed.lua", "UI/Loot.lua", "UI/Settings.lua",
     "Pricing/Providers.lua", "Pricing/Rules.lua", "UI/PriceEditor.lua", "UI/CategoryBrowser.lua",
     "UI/Values.lua", "UI/Bar.lua", "UI/Unlock.lua", "UI/Minimap.lua",
