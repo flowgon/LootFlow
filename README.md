@@ -70,6 +70,19 @@ When an hourly lockout expires, LootFlow shows a private chat message with the u
 
 Declining the session prompt, starting, stopping or clearing a session leaves both counters alone. Returning to the same dungeon within an hour of leaving uses another slot only after a confirmed reset. After that hour, the next entry counts again.
 
+## Rivals
+
+Open **Rivals** or type `/lf rivals` to compare solo dungeon records. Start inside a dungeon, stay solo for at least 30 active minutes and click **Stop**. Partial clears count. You can step outside to reset, but kills or loot outside, changing dungeons, joining a group or reloading mid-attempt keep that session in ordinary history only. Older sessions lack solo tracking and cannot qualify.
+
+**Standings** ranks your character’s best qualifying gold per hour alongside records players have sent you for the same dungeon and week. Weeks start Monday at 00:00 UTC. **Dungeon chase** shows your gap to first. **Head-to-head** compares quantities, run times and earnings. Switch between totals and hourly rates.
+
+- **Market** values everyone's detailed loot with your own TSM Market quotes, falling back to Auctionator and then vendor prices. Gear always uses vendor prices. Select **Prices** to inspect or refresh quotes. Other players may see different rankings.
+- **Vendor** compares coins and vendor values, including summary records. Both boards ignore personal values, overrides and expenses. Results are self-reported.
+
+**Sharing is off by default.** Choose **Sharing** to review and confirm one send to your entire guild, current party or one online character friend. Friends need each other on their character lists. A **Summary** on Vendor includes your character, dungeon, week, duration, kills, run count and vendor total. **Detailed** shares coins, item IDs, quantities and run times so others can value the drops. Rivals never sends records or replies automatically.
+
+Players need compatible builds online together. Each share replaces the previous entry for that character, dungeon and week in that audience. Received records stay in memory until reload or logout and can clear sooner when membership changes. **Withdraw** asks the selected audience to remove all your shared records. It cannot recall copies or reach offline players.
+
 ## Dashboard settings
 
 Use **Show tracker** or **Hide tracker** in the sidebar to toggle the tracker while keeping the dashboard open. Your session keeps running.
@@ -123,6 +136,7 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 | `/lootflow help` or `/lf help` | List commands in your chat window. |
 | `/lootflow` or `/lootflow hide` | Show or hide the tracker. |
 | `/lootflow toggle` | Toggle the tracker without pausing the session. |
+| `/lf rivals` | Compare weekly solo dungeon records. |
 | `/lf settings` | Open dashboard settings. |
 | `/lootflow setup` | Open pricing and session settings. |
 | `/lootflow dashboard` or `/lf overview` | Open the Overview and browse completed sessions. |

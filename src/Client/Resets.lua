@@ -13,17 +13,7 @@ local function party()
     return IsInGroup and IsInGroup() and not (IsInRaid and IsInRaid())
 end
 
-local function member(unit)
-    -- Forever returns the surname separately. Addon whispers use the
-    -- complete name, and two party members can share a first name.
-    local first, surname = UnitName(unit)
-    if not readable(first) or not readable(surname) or type(first) ~= "string" or first == "" then return end
-    if type(surname) == "string" and surname ~= "" then return first.." "..surname end
-    local full = GetUnitName and GetUnitName(unit)
-    if not readable(full) then return end
-    if type(full) == "string" and full ~= "" then return full end
-    return first
-end
+local member = addon.CharacterName
 
 local function leader()
     if not party() or not UnitIsGroupLeader then return end

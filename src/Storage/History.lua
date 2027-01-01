@@ -113,6 +113,11 @@ function addon.RecordHistory(c)
         costs=t.costs, deduct=c.options.expenses == true, expenses=data.costs,
         runs=data.runs, drops=data.batches,
     }
+    -- Preserve existing dashboard filters. Only Rivals needs the full owner.
+    if s.contender == farm then
+        r.soloOwner = addon.CharacterName("player")
+        if r.soloOwner then r.soloDungeon = true end
+    end
     rows[r.id] = r
     if s.profilePlace == farm and s.profile and s.profile > 0 then r.profile = s.profile end
     h.details = h.details + count

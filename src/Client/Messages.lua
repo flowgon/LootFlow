@@ -1,5 +1,18 @@
 local _, addon = ...
 
+-- Forever returns the surname separately. Chat senders and whisper
+-- targets use the complete name, even when first names are shared.
+function addon.CharacterName(unit)
+    local first, surname = UnitName(unit)
+    if issecretvalue and (issecretvalue(first) or issecretvalue(surname)) then return end
+    if type(first) ~= "string" or first == "" then return end
+    if type(surname) == "string" and surname ~= "" then return first.." "..surname end
+    local full = GetUnitName and GetUnitName(unit)
+    if issecretvalue and issecretvalue(full) then return end
+    if type(full) == "string" and full ~= "" then return full end
+    return first
+end
+
 -- Translate the client's format strings once. Preserve argument order for
 -- positional locales such as "%2$d x %1$s". Unsupported formats fail closed.
 local function compile(template)

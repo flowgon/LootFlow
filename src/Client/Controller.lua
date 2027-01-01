@@ -104,6 +104,7 @@ function Controller:Start()
     self.options.layout.cleared = nil
     self.session = addon.StartSession(GetTime, self.instance)
     self.supplyMinute = 0
+    if addon.Rivals then addon.Rivals.Observe(self,true) end
     self.session.farm = self.options.zone
     self:PickProfile(self.options.zone)
     self.session.profileDungeon = self.instance ~= nil
@@ -172,6 +173,7 @@ function Controller:Zone(initial, reload, priorKey)
             end
         end
         self.instance = key
+        if addon.Rivals then addon.Rivals.Observe(self) end
         local before = self.session and #self.session.runs
         if self.session then self.session:Location(key) end
         if key and self.session and not self.session.profileDungeon then
@@ -304,6 +306,7 @@ function Controller:Action(action, item)
         self:CheckSupplies()
         self:EndReturn()
         self.stoppedZone = self.options.zone
+        if addon.Rivals then addon.Rivals.Observe(self) end
         s:Stop()
         if self.history then
             local ok, warning = pcall(addon.RecordHistory, self)
@@ -648,6 +651,7 @@ local function showHelp()
     line(" setup", "Open pricing and session settings")
     line(" sessions", "Browse completed sessions")
     line(" loot", "Browse items from completed sessions")
+    line(" rivals", "Compare solo dungeon records")
     line(" farms", "Rank, compare and manage farms")
     line(" settings", "Open dashboard settings and live preview")
     line(" dashboard", "Open history (also /lootflow overview)")
@@ -747,7 +751,7 @@ function addon.Connect()
             return
         end
         if tools and tools.original then tools:Finish(false) end
-        if mode == "dashboard" or mode == "overview" or mode == "sessions" or mode == "loot" or mode == "settings" or mode == "farms" then
+        if mode == "dashboard" or mode == "overview" or mode == "sessions" or mode == "loot" or mode == "settings" or mode == "rivals" or mode == "farms" then
             openDashboard(c, mode)
         elseif mode == "setup" then
             c:Action("settings")

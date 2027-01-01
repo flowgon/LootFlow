@@ -132,6 +132,7 @@ function Session:Record(id, kind, amount, item, qualityRule, quotes)
         self.events[id] = true
         return false
     end
+    if not self.current or self.current == self.byInstance[manual] then self.contender = nil end
     if kind == "coins" or kind == "kills" then
         addon.CheckAmount(amount)
         self.total[kind] = self.total[kind] + amount
