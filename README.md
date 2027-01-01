@@ -2,9 +2,13 @@
 <h1 align="center">LootFlow</h1>
 <p align="center"><strong>Gold Farming &amp; Profit Tracker for WoW Forever</strong><br>by flowgon</p>
 
-Track gold per hour, raw coins and loot value across dungeon resets or an outdoor gathering route. See your current run and the whole session side by side. Start with vendor prices or use Auctionator and TradeSkillMaster to estimate auction value.
+Track **gold per hour** as you loot, skin or gather in WoW Forever. See what each run earned after supplies, compare farms at today’s prices and look up how many times you’ve run a dungeon. Vendor prices work out of the box. Auctionator and TradeSkillMaster are optional.
+
+[Install](#install) · [Your first farm](#your-first-farm) · [Dungeon statistics](#dungeon-statistics) · [Commands](#tracker-controls) · [Full gallery](https://www.curseforge.com/wow/addons/lootflow/gallery)
 
 ## Install
+
+Get [LootFlow on CurseForge](https://www.curseforge.com/wow/addons/lootflow) or install from GitHub with WoWUp.
 
 1. Select **World of Warcraft Forever** in WoWUp.
 2. Open **Get Addons → Install from URL** and paste `https://github.com/flowgon/LootFlow`.
@@ -26,6 +30,23 @@ Click **Start** to begin. Click the mint and gold diamond on any tracker to open
 
 In **Dashboard → Settings → Tracking**, you can turn off either confirmation for your character. Both are on by default. The optional entry reminder and automatic dungeon start both start off. Auto-start takes priority over the reminder.
 
+## What’s new in v0.2.0
+
+- **Loot Feed** shows items, stack values and coins by default, even outside a session or with the tracker hidden. In **Settings → Appearance → Loot feed**, select **Active sessions only** or uncheck **Show loot feed** to turn it off.
+- **Highlights** make your tracker glow for Epic and Legendary drops. Preview the effects for a new fastest run or a gold milestone under **Settings → Appearance → Highlights**.
+- **Unlock Mode** shows all three tracker layouts and the feed together. Type `/lf unlock`, click a preview to adjust it, then **Save**.
+- **Statistics** brings together the runs you’ve saved and the bosses you’ve killed. Open `/lf statistics` after you stop a session.
+
+## Dungeon statistics
+
+**How many Maraudon runs did I do in the last three days?** Open `/lf statistics`, select **Last 3 days** and type **Maraudon**. Choose a character or leave **All characters** selected. For a longer stretch, choose **Last 30 days**, **All history** or a **Custom range**.
+
+Each saved dungeon or raid run counts under its own instance, even if you changed farms, skipped every boss or visited several dungeons in one session. Older runs without an identifiable instance are excluded. Time is the sum of run timers.
+
+While a session is running, LootFlow counts each boss encounter the game reports as successful once per run. You can kill bosses in any order, and anyone in your group can land the killing blow. Results appear after **Stop**. Older runs have no named boss data, and the game may omit encounters. Search for a boss to narrow the list while keeping each matching dungeon’s full run count.
+
+Statistics opens on all saved history and has its own character and time filters. Dates use the session’s local end time. A custom range includes both entered minutes. Scroll the dungeon list and the boss list independently.
+
 ## Check earlier runs while farming
 
 In **Panel**, click **Runs** above the loot list to compare times, kills and earnings for this session, newest first. Scroll to older runs. The average and fastest times exclude the active or paused run and zero-length runs.
@@ -34,7 +55,7 @@ Click a row to see its loot and coins. Use the arrows to browse adjacent runs, *
 
 ## How gold per hour works
 
-LootFlow adds looted coins and the value of acquired items, then divides by active session time in hours. Time between runs counts. Paused and offline time do not. Selling tracked loot to a vendor adds no extra income.
+LootFlow adds looted coins and the value of acquired items, subtracts expenses if deductions are on, then divides by active session time in hours. Time between runs counts. Paused and offline time do not. Selling tracked loot to a vendor adds no extra income.
 
 - **Pricing** — Item overrides take priority over category rules, then quality defaults. The highest available quote within the winning rule applies. Vendor is the fallback. Auction estimates can differ from actual sale proceeds.
 - **Item overrides** — Click a loot row to compare unit prices and the recorded price. For example, select TSM Min Buyout for Rugged Leather while leaving other Common items at vendor value. Pricing edits apply to the active session immediately.
@@ -127,7 +148,7 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 | `/lootflow` or `/lootflow hide` | Show or hide the tracker. |
 | `/lootflow toggle` | Toggle the tracker without pausing the session. |
 | `/lf settings` | Open dashboard settings. |
-| `/lootflow setup` | Open pricing and session settings. |
+| `/lootflow setup` | Open pricing and session settings next to the visible tracker when space allows. |
 | `/lootflow dashboard` or `/lf overview` | Open the Overview and browse completed sessions. |
 | `/lf sessions` | Inspect completed sessions or compare two results head-to-head. |
 | `/lf farms` | Rank farms, compare two results and manage profiles by location. |
@@ -137,30 +158,32 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 | `/lootflow panel` | Browse scrollable loot sorted by combined value, with item tooltips and pricing controls. |
 | `/lootflow compact` | Keep both timers, income and entry counts in a small window. |
 | `/lootflow bar` | Choose two-level or inline labels. Open the sliders menu and choose **Edit Order** to drag blocks into place. |
-| `/lootflow unlock` | Move, resize, scale or change background opacity. Save keeps edits across all layouts for this character. Cancel discards the preview. |
+| `/lootflow unlock` | Move and resize all three tracker layouts and the Loot Feed. Save keeps changes for this character. |
 | `/lootflow home` | Restore the active layout's starting position without touching the session. |
 
 Drag either panel header to move it. On Bar, drag the left grip to move or the right grip to resize.
 
 **Unlock Mode** shows samples of Panel, Compact, Bar and Loot Feed together. Drag a sample to move it or use its lower-right grip to change width. Click a sample to edit it, or select it on the movable toolbar if two overlap. The other samples dim while you edit and stay clickable. Snap uses 10-unit steps and Nudge moves one unit. Undo works across all four elements. Save keeps your current tracker and visibility preferences. Cancel or Escape discards the edits.
 
-**Settings → Appearance → Loot feed** shows item and coin drops even with the tracker hidden. Choose Ledger or Slim, adjust the fade delay, restrict the feed to active sessions or turn it off. Background opacity changes just the backing behind each row. **Font outline** defaults to **Thin** for contrast over bright scenery. Choose **Thick** for a stronger outline or **Off** for plain text. You can also move the feed in HUD Edit Mode.
+**Settings → Appearance → Loot feed** lets you choose **Ledger** with icons or **Slim** with smaller text rows. Choose which drops to show, how many rows to keep and when they fade. Lower **Background opacity** to see more of the game while keeping text and icons clear. **Font outline** defaults to **Thin**. Choose **Thick** for more contrast or **Off** for plain text. You can also move the feed in HUD Edit Mode.
 
-## What to expect in v0.1.12
+## Saved settings and upgrades
 
 Designed for solo farming. Normal logout and reload save one recovery slot per character. Each character has its own tracker layout and font. Pricing preferences, category membership, expense presets and history are shared across the account.
 
-Upgrading from v0.1.11 keeps your sessions, recorded entries, expense presets and tracker layouts. To compare two past sessions, open **Sessions**, select the first result, click **Compare** and choose the second.
+Upgrading from v0.1.12 keeps your recorded sessions, entries, expense presets and tracker layouts. Statistics includes identifiable runs from those sessions. Named boss tracking starts with v0.2.0.
 
 Before downgrading, close all clients and back up your LootFlow saved variables. Versions before v0.1.8 cannot edit presets with custom intervals. Versions before v0.1.5 do not save expense presets. Versions before v0.1.2 do not save category rules or membership changes.
 
-### Dashboard and history
+## Dashboard and history
 
 Stop a session with loot, coins, kills or expenses to record it. History starts with v0.1.1. Earlier results are not imported. The first dungeon determines the farm, falling back to the starting zone for outdoor sessions. A session counts on the local day it ended. Recorded profit uses the expense setting at stop and excludes personal value. Unpriced drops contribute zero and are flagged. Combined GOLD / H divides recorded profit by total active hours.
 
 The calendar covers this month and the preceding five months. Switch to 7 or 14 days for daily bars. LootFlow remembers the period. Comparisons use the preceding equal number of days. Select a day to see its sessions, scroll the list and click a session for its earnings. Highlights link to records, individual drops by unit value and farms by GOLD / H.
 
 Sessions shares the Overview filters. Sort the recorded list by date, gold per hour, profit or duration. Scroll either side independently. Click a dungeon run to expand its earnings. Time outside runs still counts toward session GOLD / H.
+
+### Compare two sessions
 
 Select a session and click **Compare** to pin it as A. Hover over another session to see the lavender B badge, then click to compare. If Compare is dimmed, widen the filters to include at least two results. **Head-to-head** shows A in mint above B in lavender. **Swap A / B** reverses the gaps. **Change B** keeps A selected. Changing the dashboard filters returns you to the session list.
 
@@ -174,6 +197,8 @@ Hover a row in **Loot** for the game tooltip. New drops keep their item referenc
 
 **Share** prepares a chat draft with recorded financial results. Check the destination and press Enter to send it. **Delete** permanently removes the selected session after confirmation, including its runs and loot. It leaves the active tracker and instance limits alone.
 
+### Farms and loot
+
 **Farms** ranks results by recorded net profit divided by total hours. Filter by dungeon or outdoor farming. Select a row to see the largest item price changes, then use Compare to see two farms side by side. A star marks an estimate with missing quotes. Percentage change is shown for positive recorded rates.
 
 **Manage farms** lists the current location and locations in history or saved profiles. Each location has an automatic farm. Add custom profiles to separate activities at the same location. Set a default for future sessions or click the location on the active tracker to cycle profiles for that session. Renaming a custom farm updates its label across history. Only farms with completed results appear in rankings.
@@ -186,17 +211,13 @@ Click a numeric column heading to sort Rankings and click again to reverse the o
 
 Select an item to see how its value has changed. **Today’s prices** uses the original sources and keeps recorded amounts for missing quotes. Click a recent session to inspect it. **Edit pricing** opens the same editor as the tracker. Changes apply to the active session and future drops, leaving completed history intact.
 
-**Statistics** opens with all saved history and its own character and time filters. For example, choose **Last 3 days** and type **Maraudon** to count runs across sessions. Custom ranges use local session end times, including both entered minutes. Scroll the dungeon list and the selected dungeon’s boss list independently.
-
-Each saved dungeon or raid run counts under its own instance, even in a mixed session. Time is the sum of run timers. Older manual splits without an instance name are excluded. Search also matches boss names. Matching dungeons keep their full run totals.
-
-LootFlow records successful encounters reported by the game during running sessions, once per encounter per run. These appear after you stop the session. A group encounter can count regardless of who landed the killing blow. Earlier history has no named boss data. Unreported kills cannot be reconstructed.
+### History limits
 
 History pauses with a warning at 2,000 sessions or 50,000 combined loot batches, runs, boss records and expense entries. Existing results stay intact. Back up saved variables before returning to an older build without history support.
 
 Entry counts are based on what LootFlow observes. Missed entries or resets can affect them. LootFlow skips protected system, loot and money messages that WoW prevents addons from reading. Nearby deaths can contribute to kills. Some group or localized loot messages may be missed, and disenchant output detection is approximate.
 
-[Release notes](docs/releases/v0.1.12.md) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
+[Release notes](https://github.com/flowgon/LootFlow/releases/latest) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
 
 ## Build and test
 
