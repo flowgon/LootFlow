@@ -156,7 +156,9 @@ Sessions shares the Overview filters. Sort the recorded list by date, gold per h
 
 Select a session, click **Compare**, then choose another session from the list. If Compare is dimmed, widen the filters to include at least two results. **Head-to-head** shows A in mint above B in lavender. **Swap A / B** reverses the gaps. **Change B** keeps A selected. Changing the dashboard filters returns you to the session list.
 
-Switch between **Per hour** and **Total**. Each pair of bars shares a scale within its row. **Loot** compares quantities and sorts by the largest gold differences, excluding personal items. **Runs** compares times by run number and averages only matched, timed runs. **Breakdown** shows where earnings came from and what each session deducted. Both results use the same pricing mode. Comparing sessions stays local and leaves your tracker and history unchanged.
+Switch between **Per hour** and **Total**. Each pair of bars shares a scale within its row. **Loot** compares quantities and sorts by the largest gold differences, excluding personal items. A dash means the item was absent from that session. **Breakdown** shows where earnings came from and what each session deducted.
+
+**Runs** compares times by run number. The pace gap averages only matched, timed runs. When there’s room below the list, the summary shows each session’s average, fastest and slowest times across all its timed runs. Both results use the same pricing mode. Comparing sessions stays local and leaves your tracker and history unchanged.
 
 **Today's prices** estimates the selected result using the original winning source for each batch. Missing quotes keep their recorded value. Check Loot for changes and partial estimates. History and expenses stay unchanged.
 

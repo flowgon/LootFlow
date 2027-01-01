@@ -3,6 +3,7 @@ local ui, clock = addon.Graphite, addon.PanelClock
 local kit = ui.dashboard
 local label, tab, money, wheel = kit.label, kit.tab, kit.money, kit.wheel
 local muted, mint, white = ui.muted, ui.mint, {.96,.97,.99}
+local iris,loss = {.63,.69,.91},{1,.54,.48}
 local Sessions = {}
 Sessions.__index = Sessions
 
@@ -30,7 +31,17 @@ function Sessions:List()
             local r = row.data
             b.active:SetShown(self.record == r)
             b.edge:SetShown(self.record == r)
-            ui.fit(b.name,15,(self.picking and r == self.record and "A  ·  " or "")..row.farm)
+            local pinned = self.picking and r == self.record
+            b.badge:SetShown(pinned)
+            b.letter:SetShown(pinned)
+            b.hoverFill:SetShown(not self.picking)
+            b.candidate:SetShown(self.picking and not pinned)
+            if b.pinned ~= pinned then
+                b.pinned = pinned
+                ui.place(b.name,b,pinned and 35 or 10,4,pinned and 134 or 159,23)
+                b.name.lastText = nil
+            end
+            ui.fit(b.name,15,row.farm)
             ui.fit(b.rate,14,money(row.rate).."/h")
             ui.fit(b.sub,12,date("%b %d %H:%M",r.ended).."  ·  "..r.character.."  ·  "..clock(r.seconds))
             ui.fit(b.net,12,money(row.profit))
@@ -255,6 +266,9 @@ local function makeList(s)
         if i%2 == 0 then ui.rect(b,0,0,284,51,{1,1,1,.03}) end
         b.active = ui.rect(b,0,0,284,51,{.14,.24,.23},"BORDER")
         b.edge = ui.rect(b,0,0,2,51,mint,"ARTWORK")
+        b.candidate = ui.rect(b,0,0,284,51,{iris[1],iris[2],iris[3],.19},"HIGHLIGHT")
+        b.badge = ui.rect(b,10,6,19,19,mint,"ARTWORK")
+        b.letter = label(b,10,6,19,19,13,"A",ui.surface,"CENTER",true)
         b.name = label(b,10,4,159,23,15,"",white,nil,true)
         b.rate = label(b,172,4,103,23,14,"",mint,"RIGHT",true)
         b.sub = label(b,10,26,174,20,12,"",muted)
@@ -365,7 +379,6 @@ end
 
 local Comparison = {}
 Comparison.__index = Comparison
-local iris,loss = {.63,.69,.91},{1,.54,.48}
 
 local function number(n,hourly)
     return string.format(hourly and "%.1f" or "%.0f",n)
@@ -384,12 +397,13 @@ local function difference(n,kind,hourly)
     return (n>0 and "+" or "")..value,color
 end
 
-local function drawMetric(b,m,first,hourly)
+local function drawMetric(b,m,first,hourly,net)
     local item = m and m.item
     b.item,b.waiting = nil,nil
     if not item then ui.closeItem(b) end
     b:SetShown(m ~= nil)
     if not m then return end
+    b.divider:SetShown(m==net)
     b.icon:SetShown(item ~= nil)
     if item then
         ui.itemDetails(item)
@@ -412,11 +426,12 @@ local function drawMetric(b,m,first,hourly)
             ui.place(side.bar,b,n<0 and origin-w or origin,8+(i-1)*19,w,10)
         end
         local value = "—"
-        if n then
+        if n and not (item and n==0) then
             if m.kind=="time" then value = clock(n)
             elseif item or m.kind=="count" then value = number(n,hourly)
             else value = money(n) end
         end
+        side.text:SetTextColor(unpack(value=="—" and muted or side.color))
         ui.fit(side.text,13,value)
     end
     local gap,color = difference(m.gap and (first==1 and m.gap or -m.gap),m.kind,hourly)
@@ -432,7 +447,8 @@ function Comparison:DrawRows()
     self.range:SetText(n>limit and (self.offset+1).."–"..(self.offset+limit).." / "..n or "")
     self.empty:SetShown(n==0)
     for i,b in ipairs(self.lines) do
-        drawMetric(b,rows[self.offset+i],self.first,self.hourly)
+        drawMetric(b,rows[self.offset+i],self.first,self.hourly,
+            self.page=="Breakdown" and self.metrics.Overview[1])
     end
 end
 
@@ -447,10 +463,24 @@ function Comparison:Draw()
     local runs = page=="Runs"
     local suffix = self.hourly and " / h" or ""
     local net = self.metrics.Overview[1]
+    local showTimes = runs and #pair.runs<=3 and (pair[1].timing or pair[2].timing)~=nil
+    self.runSummary:SetShown(showTimes)
     for i,box in ipairs(self.headers) do
         local index = i==1 and first or 3-first
         local side = pair[index]
-        ui.fit(box.name,15,(i==1 and "A" or "B").."  ·  "..side.row.farm)
+        local key = i==1 and "A" or "B"
+        local title = key.."  ·  "..side.row.farm
+        ui.fit(box.name,15,title)
+        box.legend:SetText(title)
+        if pair[1].row.farm==pair[2].row.farm or box.legend:IsTruncated() then
+            box.legend:SetText(key.."  ·  #"..side.row.data.id)
+        end
+        if showTimes then
+            box.runName:SetText(box.legend:GetText())
+            for field,text in pairs(box.times) do
+                ui.fit(text,14,side.timing and clock(side.timing[field]+.5) or "—")
+            end
+        end
         ui.fit(box.identity,12,stamp(side.row.data).."   ·   #"..side.row.data.id)
         ui.fit(box.net,22,money(net[index])..suffix)
         ui.fit(box.duration,13,describe(side))
@@ -477,11 +507,14 @@ function Comparison:Draw()
     local timing = pace and ("A vs B    "..pace.."    ·    "..pair.matched.." matched "..
         (pair.matched==1 and "run" or "runs")) or "No matching timed runs"
     local top = self.metrics.Loot[1]
-    local driver = "No difference in item value"
+    local driver,driverColor = "No difference in item value",muted
     if top and math.abs(top.gap)>=.5 then
-        driver = "Largest loot gap    "..top.item.name.."    "..difference(first==1 and top.gap or -top.gap,"gold")..suffix
+        local delta
+        delta,driverColor = difference(first==1 and top.gap or -top.gap,"gold")
+        driver = "Largest loot gap    "..top.item.name.."    "..delta..suffix
     end
     self.summary:SetShown(page=="Overview")
+    self.driver:SetTextColor(unpack(driverColor))
     ui.fit(self.driver,14,driver)
     ui.fit(self.pace,13,#pair.runs>0 and timing or "Session time includes all active farming time.")
     local note = runs and timing or page=="Loot" and "Bars show quantities. Gold gaps use each session’s item values."
@@ -534,9 +567,9 @@ local function makeComparison(s)
             net=label(banner,x,48,296,31,22,"",white,"CENTER",true),
             duration=label(banner,x,80,296,22,13,"",muted,"CENTER"),
         }
-        local key = 300+(i-1)*97
+        local key = 284+(i-1)*193
         ui.rect(f,key,208,19,5,color)
-        label(f,key+26,196,56,28,13,i==1 and "A" or "B",color)
+        c.headers[i].legend = label(f,key+26,196,158,28,13,"",color)
     end
     c.netLabel = label(banner,307,10,224,20,12,"",muted,"CENTER")
     c.gap = label(banner,307,30,224,28,17,"",mint,"CENTER",true)
@@ -569,6 +602,8 @@ local function makeComparison(s)
     for i=1,5 do
         local b = ui.button(f,0,224+(i-1)*47,830,45,"")
         ui.rect(b,0,0,830,45,i%2==1 and ui.surface or ui.bar)
+        b.hoverFill:SetColorTexture(mint[1],mint[2],mint[3],.09)
+        b.divider = ui.rect(b,0,0,830,1,ui.line,"BORDER")
         b.name = label(b,44,0,246,45,14,"",white,nil,true)
         b.icon = ui.place(b:CreateTexture(nil,"ARTWORK"),b,9,9,27,27)
         b.gap = label(b,676,0,144,45,14,"",white,"RIGHT")
@@ -577,6 +612,7 @@ local function makeComparison(s)
         for j,color in ipairs({mint,iris}) do
             local y = 8+(j-1)*19
             b.sides[j] = {
+                color=color,
                 track=ui.rect(b,300,y,236,10,ui.line,"BORDER"),
                 bar=ui.rect(b,300,y,236,10,color,"ARTWORK"),
                 text=label(b,542,y-5,122,20,13,"",color,"RIGHT"),
@@ -591,6 +627,21 @@ local function makeComparison(s)
     c.summary = kit.card(f,0,376,838,81)
     c.driver = label(c.summary,15,9,804,30,14,"",mint)
     c.pace = label(c.summary,15,40,804,30,13,"",white)
+    c.runSummary = kit.card(f,0,376,838,81)
+    label(c.runSummary,15,0,195,27,14,"Run summary",mint,nil,true)
+    for j,title in ipairs({"Average","Fastest","Slowest"}) do
+        label(c.runSummary,220+(j-1)*204,0,180,27,13,title,muted,"CENTER")
+    end
+    ui.rect(c.runSummary,15,27,808,1,ui.line)
+    for i,color in ipairs({mint,iris}) do
+        local y = 28+(i-1)*25
+        c.headers[i].runName = label(c.runSummary,15,y,195,25,13,"",color)
+        local times = {}
+        c.headers[i].times = times
+        for j,field in ipairs({"average","fastest","slowest"}) do
+            times[field] = label(c.runSummary,220+(j-1)*204,y,180,25,14,"",color,"CENTER")
+        end
+    end
     c.note = label(f,12,469,694,31,12,"",muted)
     c.range = label(f,709,469,111,31,12,"",muted,"RIGHT")
     return c

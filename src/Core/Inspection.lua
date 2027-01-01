@@ -80,6 +80,19 @@ function addon.InspectSession(row, current, sharedQuotes)
     return v
 end
 
+-- Summarize all timed runs on this side. Only the pace gap needs a match.
+local function runSummary(runs)
+    local total,count,fastest,slowest = 0,0,math.huge,0
+    for _,run in ipairs(runs) do
+        local t = run.elapsed
+        if t and t>0 then
+            total,count = total+t,count+1
+            fastest,slowest = math.min(fastest,t),math.max(slowest,t)
+        end
+    end
+    if count>0 then return {average=total/count,fastest=fastest,slowest=slowest} end
+end
+
 -- Each side uses its own session clock and recorded expense policy. Share
 -- quotes only within this pair so both sides see the same market snapshot.
 function addon.CompareSessions(a,b,provider)
@@ -88,7 +101,7 @@ function addon.CompareSessions(a,b,provider)
     local pair = {runs={},matched=0,canRate=a.seconds>0 and b.seconds>0}
     for i,row in ipairs({a,b}) do
         local v = addon.InspectSession(row,provider,quotes)
-        pair[i] = {row=row,value=v,quantity=0}
+        pair[i] = {row=row,value=v,quantity=0,timing=runSummary(v.runs)}
         pair.partial = pair.partial or v.partial
         for _,item in ipairs(v.loot) do
             if not item.personal then
