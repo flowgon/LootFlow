@@ -21,6 +21,7 @@ local function checkStats(run,stats)
     assert(type(stats)=="table" and addon.InstanceName(stats.key))
     assert(run.key==stats.key or run.key:match("^manual:closed:%d+$"))
     assert(type(stats.bosses)=="table")
+    assert(stats.empty==nil or (stats.empty==true and not next(stats.bosses)))
     local n = 0
     for id,name in pairs(stats.bosses) do
         assert(addon.ValidEncounter(id,name))
@@ -34,12 +35,14 @@ end
 function addon.SaveRunStats(s,data)
     local entries = {}
     for i,run in ipairs(s.runs) do
-        if run.bosses or run.archivedInstance then
+        local empty = not addon.HasDungeonActivity(run)
+        if run.bosses or run.archivedInstance or empty then
             local key = run.archivedInstance or data.runs[i].key
             if addon.InstanceName(key) then
                 local bosses = {}
                 for id,name in pairs(run.bosses or {}) do bosses[id]=name end
-                entries[i]={key=key,bosses=bosses}
+                -- Keep the financial split intact. Legacy history has no empty marker.
+                entries[i]={key=key,bosses=bosses,empty=empty or nil}
             end
         end
     end
@@ -58,6 +61,7 @@ function addon.RestoreRunStats(s,data,entries)
     if not pcall(checkEntries,data,entries) then return false end
     for i,info in pairs(entries) do
         local run = s.runs[i]
+        run.awaitingDungeon = info.empty
         if info.key~=data.runs[i].key then run.archivedInstance=info.key end
         if next(info.bosses) then
             run.bosses,s.hasBoss = {},true
