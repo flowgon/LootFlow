@@ -49,10 +49,13 @@ function Stream:Push(key,drop,opts,now)
     for _,seen in ipairs(self.recent) do if key==seen then return end end
     self.cursor = self.cursor%64+1
     self.recent[self.cursor] = key
+    -- A receipt can arrive before the next fade tick. Only roll up coins
+    -- while the previous row is still visible, including its fade-out.
+    self:Expire(now,opts.duration)
     local rows = self.rows
     for i,prev in ipairs(rows) do
         if prev.item == drop.item and prev.price == drop.price and prev.source == drop.source
-            and now-prev.at <= .75 then
+            and (not drop.item or now-prev.at <= .75) then
             drop.count = drop.count + prev.count
             drop.appeared = prev.appeared or prev.at
             table.remove(rows,i)
