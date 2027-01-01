@@ -6,6 +6,10 @@ Track **gold per hour** as you loot, skin or gather in WoW Forever. See what eac
 
 [Install](#install) · [Your first farm](#your-first-farm) · [Dungeon statistics](#dungeon-statistics) · [Commands](#tracker-controls) · [Full gallery](https://www.curseforge.com/wow/addons/lootflow/gallery)
 
+![Panel, Compact and Bar showing the same four Sunken Temple runs, 104g 81s total and 116g 14s per hour.](https://media.forgecdn.net/attachments/2581/458/01-layouts-png.png)
+
+*Four Sunken Temple runs, one session. The cover recreates a player’s result. Dashboard images below use sample data from the v0.2.0 preview.*
+
 ## Install
 
 Get [LootFlow on CurseForge](https://www.curseforge.com/wow/addons/lootflow) or install from GitHub with WoWUp.
@@ -40,6 +44,10 @@ In **Dashboard → Settings → Tracking**, you can turn off either confirmation
 ## Dungeon statistics
 
 **How many Maraudon runs did I do in the last three days?** Open `/lf statistics`, select **Last 3 days** and type **Maraudon**. Choose a character or leave **All characters** selected. For a longer stretch, choose **Last 30 days**, **All history** or a **Custom range**.
+
+![Statistics ranks dungeons by run count. Sunken Temple has 277 runs across 79 sessions and 139 recorded kills of Shade of Eranikus.](https://media.forgecdn.net/attachments/2581/487/03-statistics-png.png)
+
+*Of 277 Sunken Temple runs in this sample, 182 have at least one recorded boss kill. The list on the right counts each boss separately.*
 
 Each saved dungeon or raid run counts under its own instance, even if you changed farms, skipped every boss or visited several dungeons in one session. Older runs without an identifiable instance are excluded. Time is the sum of run timers.
 
@@ -186,6 +194,10 @@ Sessions shares the Overview filters. Sort the recorded list by date, gold per h
 ### Compare two sessions
 
 Select a session and click **Compare** to pin it as A. Hover over another session to see the lavender B badge, then click to compare. If Compare is dimmed, widen the filters to include at least two results. **Head-to-head** shows A in mint above B in lavender. **Swap A / B** reverses the gaps. **Change B** keeps A selected. Changing the dashboard filters returns you to the session list.
+
+![Three paired bars compare Sunken Temple with Zul’Farrak. The time gaps are 1m 32s, 1m 31s and 1m 32s.](https://media.forgecdn.net/attachments/2581/491/06-head-to-head-png.png)
+
+*In the Runs tab, Sunken Temple averaged 1m 32s faster per matched run than Zul’Farrak in this sample.*
 
 Switch between **Per hour** and **Total**. Each pair of bars shares a scale within its row. **Loot** compares quantities and sorts by the largest gold differences, excluding personal items. A dash means the item was absent from that session. **Breakdown** shows where earnings came from and what each session deducted.
 
