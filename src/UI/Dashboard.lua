@@ -74,21 +74,28 @@ local function filters(d)
     end)
     local choices = {}
     d.choices = choices
+    local function caption(key,value)
+        if d.inStatistics and key=="period" then return d.statistics.periods[value] end
+        return periods[value] or value or defaults[key]
+    end
     local function fill()
         local key, list = menu.key, menu.list
+        local selected = key=="period" and d.db.period or d.filters[key]
+        if d.inStatistics then selected=d.statistics[key] end
         for i,b in ipairs(choices) do
             local index = menu.offset+i
             local value = list[index]
             b:SetShown(value ~= nil)
             if value ~= nil then
                 b.value = value
-                ui.fit(b.caption,13,periods[value] or value or defaults[key])
-                b:Select((key == "period" and d.db.period or d.filters[key] or false) == value)
+                ui.fit(b.caption,13,caption(key,value))
+                b:Select((selected or false)==value)
             end
         end
     end
     local function selectChoice(b)
-        if menu.key == "period" then d.db.period = b.value
+        if d.inStatistics then d.statistics[menu.key]=b.value or nil
+        elseif menu.key == "period" then d.db.period = b.value
         else d.filters[menu.key] = b.value or nil end
         d:Refresh()
     end
@@ -102,10 +109,11 @@ local function filters(d)
         local function open()
             if menu:IsShown() and menu.key == key then menu:Hide() return end
             menu:Hide()
-            local list = {0,7,14}
+            local list = d.inStatistics and {0,1,3,7,14,-1} or {0,7,14}
             if key ~= "period" then
                 list = {false}
-                for _, value in ipairs(d.view.choices[key]) do list[#list+1] = value end
+                local values = d.inStatistics and d.statistics.report.characters or d.view.choices[key]
+                for _, value in ipairs(values) do list[#list+1] = value end
             end
             menu.key, menu.list, menu.offset = key,list,0
             local h = 4+28*math.min(9,#list)
@@ -303,6 +311,7 @@ end
 function Dashboard:Refresh()
     self.menu:Hide()
     if self.inSettings then return self.preferences:Refresh() end
+    if self.inStatistics then return self.statistics:Refresh() end
     local filtered = next(self.filters) ~= nil
     self.reset:SetEnabled(filtered)
     self.reset:SetAlpha(filtered and 1 or .48)
@@ -310,7 +319,7 @@ function Dashboard:Refresh()
     local now = GetServerTime and GetServerTime() or time()
     self.view = addon.Overview(self.db,now,self.filters)
     local days = self.view.days
-    self.range:SetText(date("%b %d, %Y",days[1].stamp).."   –   "..date("%b %d, %Y",now)..(self.inSessions and "" or "    ·    Recorded earnings"))
+    ui.fit(self.range,13,date("%b %d, %Y",days[1].stamp).."   –   "..date("%b %d, %Y",now)..(self.inSessions and "" or "    ·    Recorded earnings"))
     local prefix = self.view.current.pending > 0 and "Some loot was unpriced at stop." or "Personal value excluded"
     ui.fit(self.status,12,self.controller.history.warning or prefix)
     for k,b in pairs(self.controls) do
@@ -328,13 +337,20 @@ end
 function Dashboard:Page(page)
     local sessions,farms = page == "sessions",page == "farms"
     self.inLoot = page == "loot"
+    self.inStatistics = page=="statistics"
     self.inSettings = page == "settings" and addon.NewSettings ~= nil
     self.settings:Select(self.inSettings)
     for _,b in pairs(self.controls) do b:SetShown(not self.inSettings) end
     for _,b in ipairs({self.range,self.status,self.reset,self.backdrop}) do b:SetShown(not self.inSettings) end
     if self.inSettings and not self.preferences then self.preferences = addon.NewSettings(self) end
     if self.preferences then self.preferences.frame:SetShown(self.inSettings) end
-    local overview = not sessions and not farms and not self.inLoot and not self.inSettings
+    local overview = not sessions and not farms and not self.inLoot and not self.inSettings and not self.inStatistics
+    self.statisticsButton:Select(self.inStatistics)
+    if self.inStatistics then
+        self.controls.farm:Hide()
+        self.statistics = self.statistics or addon.NewStatistics(self)
+    end
+    if self.statistics then self.statistics.frame:SetShown(self.inStatistics) end
     self.lootButton:Select(self.inLoot)
     if self.inLoot and not self.loot then self.loot = addon.NewLoot(self) end
     if self.loot then
@@ -342,7 +358,8 @@ function Dashboard:Page(page)
         self.loot.frame:SetShown(self.inLoot)
     end
     self.inSessions,self.inFarms = sessions,farms
-    self.title:SetText(sessions and "Sessions" or farms and "Farms" or self.inLoot and "Loot" or self.inSettings and "Settings" or "Overview")
+    self.title:SetText(sessions and "Sessions" or farms and "Farms" or self.inLoot and "Loot"
+        or self.inStatistics and "Statistics" or self.inSettings and "Settings" or "Overview")
     self.overview:Select(overview)
     self.farmsButton:Select(farms)
     if farms and not self.farms then self.farms = addon.NewFarms(self) end
@@ -509,6 +526,7 @@ function addon.NewDashboard(c)
     d.close.tip = "Close dashboard"
     tooltip(d.close)
     local function reset()
+        if d.inStatistics then return d.statistics:Reset() end
         d.filters = {}
         d:Refresh()
     end
@@ -517,7 +535,11 @@ function addon.NewDashboard(c)
     d.sessionsButton = ui.withIcon(tab(f,10,110,118,36,"Sessions",function() d:Page("sessions") end),"swap")
     d.farmsButton = ui.withIcon(tab(f,10,151,118,36,"Farms",function() d:Page("farms") end),"pin")
     d.lootButton = ui.withIcon(tab(f,10,192,118,36,"Loot",function() d:Page("loot") end),"bag")
-    d.settings = ui.withIcon(tab(f,10,233,118,36,"Settings",function()
+    d.statisticsButton = tab(f,10,233,118,36,"Statistics",function() d:Page("statistics") end)
+    ui.place(d.statisticsButton.caption,d.statisticsButton,33,0,81,36)
+    d.statisticsButton.caption:SetJustifyH("LEFT")
+    for i,h in ipairs({7,14,10}) do ui.rect(d.statisticsButton,6+i*5,25-h,3,h,muted,"ARTWORK") end
+    d.settings = ui.withIcon(tab(f,10,274,118,36,"Settings",function()
         if addon.NewSettings then d:Page("settings")
         else f:Hide() c:Action("settings") end
     end),"settings")

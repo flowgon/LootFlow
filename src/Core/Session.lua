@@ -19,6 +19,7 @@ local manual = "manual:open"
 local function archive(self, key)
     local old = self.byInstance[key]
     if old then
+        if key ~= manual then old.archivedInstance = key end
         self.byInstance["manual:closed:" .. old.index] = old
         self.byInstance[key] = nil
     end
@@ -27,7 +28,7 @@ end
 function Session:RunIsEmpty()
     local run = self.current
     -- A pending or zero-value item is still loot. Expenses alone are not.
-    return run and run.kills == 0 and run.coins == 0 and next(run.items) == nil
+    return run and not run.bosses and run.kills == 0 and run.coins == 0 and next(run.items) == nil
 end
 
 -- Return true only if the loot view should switch to a new run.
@@ -76,6 +77,10 @@ function Session:SplitReturn(key, checkpoint)
     self:Location(key)
     local run = self.current
     local elapsed = math.max(0, old.clock:Elapsed() - checkpoint.elapsed)
+    if checkpoint.newBosses then
+        old.bosses = next(checkpoint.priorBosses) and checkpoint.priorBosses or nil
+        run.bosses = checkpoint.newBosses
+    end
     old.clock = addon.NewClock(self.now, checkpoint.elapsed)
     run.clock = addon.NewClock(self.now, elapsed)
     if self.state == "running" then run.clock:Resume() end

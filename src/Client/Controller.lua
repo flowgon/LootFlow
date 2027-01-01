@@ -298,6 +298,10 @@ function Controller:Save()
     local data = addon.WriteSession(self)
     if data then
         local links = addon.SaveItemLinks(self.session)
+        links.statistics = addon.SaveRunStats(self.session,data)
+        if type(LootFlowItemLinksDB)=="table" then
+            links.unrecognizedStatistics = self.unrecognizedStatistics or LootFlowItemLinksDB.unrecognizedStatistics
+        end
         if type(LootFlowItemLinksDB)=="table" then links.hourlyExits=LootFlowItemLinksDB.hourlyExits end
         LootFlowItemLinksDB = links
         LootFlowItemLinksDB.profile = self.session.profile
@@ -323,6 +327,12 @@ function Controller:EnterWorld(reload)
     self.lastMilestone = math.floor(gross(self.session)/10000)
     self.supplyMinute = addon.Expenses.Minute(self.session)
     addon.RestoreItemLinks(self.session,LootFlowItemLinksDB)
+    if type(LootFlowItemLinksDB)=="table" then
+        if not addon.RestoreRunStats(self.session,LootFlowSessionDB,LootFlowItemLinksDB.statistics) then
+            self.unrecognizedStatistics = LootFlowItemLinksDB.statistics
+            notice("Unrecognized boss records kept separately. Continuing this session.")
+        end
+    end
     self.session.farm = saved.zone
     local place = saved.zone
     for _,run in ipairs(LootFlowSessionDB.runs) do
@@ -789,6 +799,7 @@ local function showHelp()
     line(" sessions", "Browse completed sessions")
     line(" loot", "Browse items from completed sessions")
     line(" farms", "Rank, compare and manage farms")
+    line(" statistics", "Browse dungeon runs and boss kills")
     line(" settings", "Open dashboard settings and live preview")
     line(" dashboard", "Open history (also /lootflow overview)")
     line(" unlock", "Move, resize or adjust opacity")
@@ -890,7 +901,7 @@ function addon.Connect()
             return
         end
         if tools and tools.original then tools:Finish(false) end
-        if mode == "dashboard" or mode == "overview" or mode == "sessions" or mode == "loot" or mode == "settings" or mode == "farms" then
+        if mode == "dashboard" or mode == "overview" or mode == "sessions" or mode == "loot" or mode == "settings" or mode == "farms" or mode == "statistics" then
             openDashboard(c, mode)
         elseif mode == "setup" then
             c:Action("settings")

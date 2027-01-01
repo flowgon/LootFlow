@@ -47,6 +47,8 @@ events:SetScript("OnEvent", function(self, event, ...)
         addon.Resets.Receive(c,...)
     elseif event == "UNIT_DIED" then
         addon.UnitDied(c, ...)
+    elseif event == "BOSS_KILL" or event == "ENCOUNTER_END" then
+        addon.Encounter(c,event,...)
     elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
         addon.CombatEvent(c)
     elseif event == "PLAYER_LOGOUT" then
