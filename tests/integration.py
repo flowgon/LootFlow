@@ -86,6 +86,158 @@ class ClientFixture:
 
 
 class Integration(ClientFixture, unittest.TestCase):
+    def highlight_session(self, mode="panel", **options):
+        layout = dict(version=1, mode=mode)
+        if options:
+            layout["highlights"] = options
+        self.login(layout=layout, restricted=True, before_login="""
+            local fallback = C_Item.GetItemInfo
+            C_Item.GetItemInfo = function(id)
+                if id == 901 or (id == 902 and ready) or id == 903 then
+                    return "Sample gear", nil, id == 903 and 3 or 4,
+                        nil, nil, nil, nil, nil, nil, 123, 250000
+                end
+                return fallback(id)
+            end
+        """)
+        self.enter()
+        click(self.p.play)
+        return self.ctrl.session
+
+    def gear(self, item, line):
+        self.api.emit("CHAT_MSG_LOOT", f"You receive loot: |Hitem:{item}|h[Sample gear]|h.", *([None]*9), line)
+
+    def test_epic_only_defaults_and_fade_on_all_layouts(self):
+        for mode in ("panel", "compact", "bar"):
+            session = self.highlight_session(mode)
+            f = self.p.frame
+            size = f.w, f.h
+            self.gear(903, 1)
+            self.loot(2, "x250")
+            self.api.emit("CHAT_MSG_MONEY", "You loot 200 Gold")
+            self.assertIsNone(f.halo)
+            self.gear(901, 3)
+            h = f.halo
+            self.assertEqual((h.event, h.duration, h.alpha, h.mouse), ("epic", 2.5, 0, False))
+            self.assertFalse(h.banner.shown)
+            self.api.advance(.5)
+            h.Fire(h, "OnUpdate")
+            self.assertAlmostEqual(h.alpha, .8)
+            self.api.advance(1.6)
+            h.Fire(h, "OnUpdate")
+            self.assertTrue(0 < h.alpha < .8)
+            self.api.advance(.5)
+            h.Fire(h, "OnUpdate")
+            self.assertFalse(h.shown)
+            self.assertIsNone(h.scripts.OnUpdate)
+            self.gear(901, 3)
+            self.api.emit("CHAT_MSG_LOOT", "opaque")
+            self.api.emit("GET_ITEM_INFO_RECEIVED", 901, True)
+            self.assertFalse(h.shown)
+            self.assertEqual((f.w, f.h), size)
+            self.assertEqual(len(session.batches), 3)
+
+    def test_highlight_priority_stack_threshold_and_suppression(self):
+        self.highlight_session(rare=True, valuable=True, milestone=True, threshold=50)
+        self.loot(1, "x199")
+        self.assertIsNone(self.p.frame.halo)
+        self.gear(903, 2)
+        h = self.p.frame.halo
+        self.assertEqual(h.event, "rare")
+        self.loot(3, "x200")
+        self.assertEqual(h.event, "valuable")
+        self.gear(901, 4)
+        self.assertEqual(h.event, "epic")
+        self.api.advance(1)
+        self.gear(903, 5)
+        self.gear(901, 6)
+        self.assertEqual((h.event, h.started), ("epic", 0))
+        click(self.p.play)
+        self.gear(901, 7)
+        self.assertFalse(h.shown)
+        click(self.p.play)
+        self.g.SlashCmdList.LOOTFLOW("hide")
+        self.gear(901, 8)
+        self.g.SlashCmdList.LOOTFLOW("panel")
+        self.assertFalse(h.shown)
+        self.gear(901, 10)
+        self.assertTrue(h.shown)
+        self.g.SlashCmdList.LOOTFLOW("unlock")
+        self.gear(901, 9)
+        self.assertFalse(h.shown)
+
+    def test_late_highlights_expire_and_never_replay(self):
+        for reason in ("fresh", "expired", "pause", "hide", "edit", "stop"):
+            session = self.highlight_session()
+            self.gear(902, 1)
+            self.assertIsNone(self.p.frame.halo)
+            if reason == "expired":
+                self.api.advance(6)
+            elif reason == "pause":
+                click(self.p.play)
+                click(self.p.play)
+            elif reason == "hide":
+                self.g.SlashCmdList.LOOTFLOW("hide")
+                self.g.SlashCmdList.LOOTFLOW("panel")
+            elif reason == "edit":
+                self.ctrl.ChangeRule(self.ctrl, None, 902, None, 1000000)
+            elif reason == "stop":
+                confirm(self.p, self.p.stop)
+            self.g.ready = True
+            self.api.emit("GET_ITEM_INFO_RECEIVED", 902, True)
+            h = self.p.frame.halo
+            self.assertEqual(h is not None, reason == "fresh", reason)
+            if h:
+                self.assertEqual(h.event, "epic")
+                self.api.advance(3)
+                h.Fire(h, "OnUpdate")
+                self.api.emit("GET_ITEM_INFO_RECEIVED", 902, True)
+                self.assertFalse(h.shown)
+            self.assertEqual(len(session.batches), 1)
+
+    def test_highlight_milestones_ignore_personal_and_repricing(self):
+        s = self.highlight_session(milestone=True, valuable=True)
+        self.ctrl.ChangeRule(self.ctrl, None, 8170, None, 2000000)
+        self.loot(1)
+        self.assertIsNone(self.p.frame.halo)
+        self.api.emit("CHAT_MSG_MONEY", "You loot 99 Gold")
+        self.assertIsNone(self.p.frame.halo)
+        s.SetExpense(s, 1, 150000)
+        self.api.emit("CHAT_MSG_MONEY", "You loot 1 Gold")
+        h = self.p.frame.halo
+        self.assertEqual(h.event, "milestone")
+        self.assertIn("100g", h.text.text)
+        self.api.advance(3)
+        h.Fire(h, "OnUpdate")
+        self.api.emit("CHAT_MSG_MONEY", "You loot 251 Gold")
+        self.assertIn("300g", h.text.text)
+        self.assertEqual(s.total.coins, 3510000)
+
+    def test_fastest_highlight_on_completed_runs_only(self):
+        for finish in ("manual", "exit", "stop"):
+            s = self.highlight_session(fastest=True)
+            self.loot(1)
+            self.api.advance(75)
+            confirm(self.p, self.p.nextRun)
+            self.loot(2)
+            self.api.advance(75)
+            confirm(self.p, self.p.nextRun)
+            self.api.advance(2)
+            confirm(self.p, self.p.nextRun)
+            self.assertEqual(len(s.runs), 3)
+            self.loot(3)
+            self.api.advance(54)
+            self.assertIsNone(self.p.frame.halo)
+            if finish == "exit":
+                self.enter(None)
+            elif finish == "stop":
+                confirm(self.p, self.p.stop)
+            else:
+                confirm(self.p, self.p.nextRun)
+            h = self.p.frame.halo
+            self.assertEqual(h.event, "fastest")
+            self.assertIn("00:54", h.text.text)
+
     def test_attached_stop_only_accepts_a_separate_click(self):
         self.login(before_login="UISpecialFrames = {}")
         self.enter()

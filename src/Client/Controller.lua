@@ -98,7 +98,93 @@ function Controller:CheckSupplies()
     for at=previous+1,minute do self:ChargeSupplies("minute",at) end
 end
 
+local function gross(s)
+    return s.total.coins+s.total.vendor+s.total.market
+end
+
+local function canHighlight(c)
+    local p = c.panel
+    return c.session and c.session.state=="running" and p.frame:IsVisible()
+        and not (p.tools and p.tools.original)
+end
+
+-- Only acquisitions can cross a milestone. Repricing, resuming a session
+-- and changing expense settings must never manufacture a celebration.
+local function milestone(c,before,opts)
+    if not opts.milestone then return end
+    local step = 1000000
+    local n = math.floor(gross(c.session)/step)
+    if n > math.floor(before/step) and n > (c.lastMilestone or 0) then
+        c.lastMilestone = n
+        c.panel:Highlight("milestone",100*n,opts)
+    end
+end
+
+-- Keep short-lived references only for drops whose quality or value may
+-- still arrive. Never derive notifications by scanning recovered batches.
+local function dropHighlight(c,batch,opts,previous)
+    local info = c.options.items[batch.item]
+    local quality = info and info.quality
+    local key = addon.LootHighlight(opts,quality,batch)
+    if key and key~=previous then c.panel:Highlight(key,nil,opts) end
+    local pending = not quality and (opts.epic or opts.rare) or
+        (not batch.price and (opts.valuable or opts.milestone))
+    return pending,key
+end
+
+local function acquired(c,batch,before)
+    if not canHighlight(c) then return end
+    local opts = addon.HighlightOptions(c.options.layout)
+    if batch then
+        local pending,key = dropHighlight(c,batch,opts)
+        if pending then
+            local list = c.recentDrops or {}
+            c.recentDrops = list
+            if #list >= 64 then table.remove(list,1) end
+            list[#list+1] = {batch=batch,at=GetTime(),price=batch.price,key=key}
+        end
+    end
+    milestone(c,before,opts)
+end
+
+local function settled(c,id)
+    local list = c.recentDrops
+    if not list then return end
+    if not canHighlight(c) then c.recentDrops=nil return end
+    local opts = addon.HighlightOptions(c.options.layout)
+    local added = 0
+    for i=#list,1,-1 do
+        local drop = list[i]
+        local batch = drop.batch
+        if batch.edited or GetTime()-drop.at>5 then
+            table.remove(list,i)
+        elseif batch.item==id then
+            if not drop.price and batch.price and batch.source~="personal" then
+                added = added+batch.quantity*batch.price
+                drop.price = batch.price
+            end
+            local pending,key = dropHighlight(c,batch,opts,drop.key)
+            drop.key = key
+            if not pending then table.remove(list,i) end
+        end
+    end
+    if #list==0 then c.recentDrops=nil end
+    if added>0 then milestone(c,gross(c.session)-added,opts) end
+end
+
+local function completedRun(c,run)
+    if not run or not canHighlight(c) then return end
+    local opts = addon.HighlightOptions(c.options.layout)
+    if not opts.fastest then return end
+    local seconds = addon.FasterRun(c.session,run)
+    if seconds and run ~= c.lastBest then
+        c.lastBest = run
+        c.panel:Highlight("fastest",seconds,opts)
+    end
+end
+
 function Controller:Start()
+    self.lastMilestone,self.lastBest,self.recentDrops = nil,nil,nil
     self:DismissPrompt()
     self.stoppedZone = nil
     self.options.layout.cleared = nil
@@ -134,6 +220,7 @@ function Controller:ConfirmReturn(expected)
         self.ledger:Enter(name,p.at)
     end
     s:SplitReturn(self.instance,p)
+    completedRun(self,p.run)
     self.panel.whole = false
     self:ChargeSupplies("run")
     self.panel:Refresh()
@@ -173,7 +260,11 @@ function Controller:Zone(initial, reload, priorKey)
         end
         self.instance = key
         local before = self.session and #self.session.runs
-        if self.session then self.session:Location(key) end
+        if self.session then
+            local run = self.session.current
+            self.session:Location(key)
+            if not initial and self.session.current~=run then completedRun(self,run) end
+        end
         if key and self.session and not self.session.profileDungeon then
             self:PickProfile(name)
             self.session.profileDungeon = true
@@ -227,6 +318,7 @@ function Controller:EnterWorld(reload)
         return self:Zone(true, reload)
     end
     self.session, self.pending = saved.session, saved.pending
+    self.lastMilestone = math.floor(gross(self.session)/1000000)
     self.supplyMinute = addon.Expenses.Minute(self.session)
     addon.RestoreItemLinks(self.session,LootFlowItemLinksDB)
     self.session.farm = saved.zone
@@ -297,6 +389,7 @@ function Controller:Action(action, item)
         notice("Current session  ·  "..self:ProfileLabel())
     elseif action == "pause" and s then
         self:CheckSupplies()
+        self.panel:ClearHighlight()
         s:Pause()
     elseif action == "resume" and s then
         s:Resume()
@@ -304,6 +397,8 @@ function Controller:Action(action, item)
         self:CheckSupplies()
         self:EndReturn()
         self.stoppedZone = self.options.zone
+        self.recentDrops = nil
+        completedRun(self,s.current)
         s:Stop()
         if self.history then
             local ok, warning = pcall(addon.RecordHistory, self)
@@ -322,7 +417,9 @@ function Controller:Action(action, item)
         self.panel:SetSession(nil)
     elseif action == "nextRun" and s and s.state ~= "stopped" then
         self:EndReturn()
+        local run = s.current
         if s:NextRun(self.instance) then
+            completedRun(self,run)
             self:ChargeSupplies("run")
             self.panel.whole = false
             if self.panel.bar then self.panel.bar.loot.whole = false end
@@ -479,6 +576,7 @@ function Controller:Resolve(id)
     end
     if not waiting or self.session.state == "stopped" then
         self:Metadata(id)
+        settled(self,id)
         if self.editor and self.editor.item == id and self.editor.frame:IsShown() then self.editor:Refresh() end
         self.panel:Refresh()
         return
@@ -492,6 +590,7 @@ function Controller:Resolve(id)
         end
     end
     self.pending[id] = #unresolved > 0 and unresolved or nil
+    settled(self,id)
     if self.editor and self.editor.item == id and self.editor.frame:IsShown() then self.editor:Refresh() end
     self.panel:Refresh()
 end
@@ -591,11 +690,13 @@ function Controller:Chat(event, text, line)
             return
         end
         local rule, quotes = self:Prices(id, s.overrides[id])
+        local before = gross(s)
         if not s:Record(key, "loot", count, id, rule, quotes) then return end
         -- Preserve the actual drop for history, even across a reload.
         s.events[key].link = link
         s.total.items[id].link = link
         if s.current then s.current.items[id].link = link end
+        acquired(self,s.events[key],before)
         -- A fresh drop can populate the cache even when the earlier item
         -- notification was missed. Resolve only unsettled batches.
         if self.pending[id] and s.events[key].price ~= nil then self:Resolve(id) end
@@ -606,7 +707,9 @@ function Controller:Chat(event, text, line)
         end
     elseif event == "CHAT_MSG_MONEY" then
         local coins = self.messages.coins(text)
+        local before = gross(s)
         if not coins or not s:Record(key, "coins", coins) then return end
+        acquired(self,nil,before)
     end
     self.panel:Refresh()
 end
@@ -708,6 +811,7 @@ function addon.Connect()
     c.fontName = addon.Graphite.selectFont(c.options.layout.font)
     c.options.rows = c.options.layout.lootRows
     c.panel = addon.NewPanel(UIParent, c.options, function(...) c:Action(...) end)
+    c.panel.onHighlightCleared = function() c.recentDrops = nil end
     c.expenseTimer = CreateFrame("Frame",nil,UIParent)
     local elapsed = 0
     c.expenseTimer:SetScript("OnUpdate",function(_,dt)

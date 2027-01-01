@@ -455,7 +455,10 @@ local function trackerFrame(parent, p, mode)
         if p.frame == f and p.onVisibilityChanged then p.onVisibilityChanged(f:IsShown()) end
     end
     f:SetScript("OnHide", function()
-        if p.frame == f then p:DismissConfirmation() end
+        if p.frame == f then
+            p:DismissConfirmation()
+            p:ClearHighlight()
+        end
         ui.hideTip(f)
         f:StopMovingOrSizing()
         visibilityChanged()
@@ -576,6 +579,7 @@ function Panel:Home()
 end
 
 function Panel:SetLayout(mode)
+    if self.tools and self.tools.original then self:ClearHighlight() end
     if self.layoutMenu then self.layoutMenu:Hide() end
     if mode == "bar" and not self.bar then
         if not addon.NewBar then
@@ -797,6 +801,7 @@ end
 
 function Panel:SetSession(session)
     self:DismissConfirmation()
+    self:ClearHighlight()
     self.session, self.whole = session, false
     self.browse, self.inspected, self.runOffset, self.runCount = nil, nil, 0, 0
     self:Refresh()
@@ -1457,4 +1462,89 @@ function ui.option(b, centered)
     end
     b:Select(false)
     return b
+end
+
+ui.highlights = {
+    epic      = { priority=5, color={.79,.44,1} },
+    valuable  = { priority=4, color={1,.75,.32} },
+    rare      = { priority=3, color={.27,.64,1} },
+    milestone = { priority=2, color={1,.83,.43} },
+    fastest   = { priority=1, color=mint },
+}
+
+-- Each strip follows two edges of the active layout, including during a
+-- resize. Only a visible effect has an active update script.
+local function makeHalo(host)
+    local f = CreateFrame("Frame",nil,host)
+    f:Hide()
+    f:SetAllPoints(host)
+    f:EnableMouse(false)
+    f.strips = {}
+    local function strip(a,b,x,y,dx,dy,w,h,opacity)
+        local t = f:CreateTexture(nil,"OVERLAY")
+        t:SetSize(w,h)
+        t:SetPoint(a,f,a,x,y)
+        t:SetPoint(b,f,b,dx,dy)
+        t:SetAlpha(opacity)
+        f.strips[#f.strips+1] = t
+    end
+    strip("TOPLEFT","TOPRIGHT",0,1,0,1,1,3,1)
+    local inner = 0
+    for _,band in ipairs({{1,1},{2,.62},{3,.42},{5,.26},{7,.15},{10,.08},{14,.035}}) do
+        local d,alpha = unpack(band)
+        local thickness = d-inner
+        if inner>0 then strip("TOPLEFT","TOPRIGHT",-inner,d,inner,d,1,thickness,alpha) end
+        strip("BOTTOMLEFT","BOTTOMRIGHT",-inner,-d,inner,-d,1,thickness,alpha)
+        strip("TOPLEFT","BOTTOMLEFT",-d,d,-d,-d,thickness,1,alpha)
+        strip("TOPRIGHT","BOTTOMRIGHT",d,d,d,-d,thickness,1,alpha)
+        inner = d
+    end
+    f.banner = CreateFrame("Frame",nil,f)
+    f.banner:SetSize(204,24)
+    rect(f.banner,0,0,204,24,surface)
+    f.text = label(f.banner,5,0,194,24,14,"CENTER","",mint,true)
+    f:SetScript("OnHide",function(self) self:SetScript("OnUpdate",nil) end)
+    return f
+end
+
+local function fadeHighlight(f)
+    local t = (GetTime()-f.started)/f.duration
+    if t >= 1 then f:Hide() return end
+    local opacity = math.min(1,t/.12,(1-t)/.55)
+    f:SetAlpha(f.strength*opacity*opacity*(3-2*opacity))
+end
+
+function Panel:ClearHighlight()
+    if self.frame.halo then self.frame.halo:Hide() end
+    if self.onHighlightCleared then self.onHighlightCleared() end
+end
+
+function Panel:Highlight(key,value,opts,sample)
+    local host,spec = self.frame,ui.highlights[key]
+    if not spec or not host:IsVisible() or (self.tools and self.tools.original) then return end
+    local f = host.halo or makeHalo(host)
+    host.halo = f
+    if not sample and f:IsShown() and GetTime()-f.started < f.duration
+        and spec.priority <= ui.highlights[f.event].priority then return end
+    f.event,f.started,f.duration,f.strength = key,GetTime(),opts.duration,opts.intensity/100
+    for i,strip in ipairs(f.strips) do
+        strip:SetShown(i==1 or not opts.edge)
+        strip:SetColorTexture(unpack(spec.color))
+    end
+    local text
+    if key=="milestone" then text = value.."g earned this session"
+    elseif key=="fastest" then text = "Fastest run   ·   "..addon.PanelClock(value) end
+    f.banner:SetShown(text~=nil)
+    if text then
+        local _,y = host:GetCenter()
+        local above = sample or (y and (y+host:GetHeight()/2+34)*host:GetEffectiveScale()
+            <= UIParent:GetHeight()*UIParent:GetEffectiveScale())
+        f.banner:ClearAllPoints()
+        f.banner:SetPoint(above and "BOTTOM" or "TOP",f,above and "TOP" or "BOTTOM",0,above and 7 or -7)
+        f.text:SetTextColor(unpack(spec.color))
+        fit(f.text,14,text)
+    end
+    f:SetAlpha(0)
+    f:SetScript("OnUpdate",fadeHighlight)
+    f:Show()
 end

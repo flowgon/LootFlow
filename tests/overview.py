@@ -182,6 +182,79 @@ class Overview(ClientFixture, unittest.TestCase):
         self.assertIsNone(self.g.LootFlowLayoutDB.font)
         self.assertTrue(self.p.fields.rate.fontPath.endswith("SemiBold.ttf"))
 
+    def test_highlight_preview_is_isolated_even_with_hidden_tracker(self):
+        for mode in ("panel", "compact", "bar"):
+            self.login(layout={"version": 1, "mode": mode})
+            self.g.SlashCmdList.LOOTFLOW("hide")
+            s = self.settings_page()
+            click(s.tabs.Appearance)
+            self.assertFalse(s.stage.shown)
+            click(s.highlightsTab)
+            self.assertTrue(s.stage.shown and s.effects.shown and s.triggers.shown)
+            self.assertFalse(s.trackerControls.shown)
+            for key in ("epic", "rare", "valuable", "milestone", "fastest"):
+                self.assertEqual(s.alerts[key].check.shown, key == "epic")
+                click(s.tests[key])
+                h = s.tracker.frame.halo
+                self.assertTrue(h.shown)
+                self.assertEqual(h.event, key)
+                self.assertEqual(h.banner.shown, key in ("milestone", "fastest"))
+            self.assertIn("11:50", plain(h.text))
+            self.assertIsNone(self.g.LootFlowLayoutDB.highlights)
+            self.assertFalse(self.p.frame.shown)
+            self.assertIsNone(self.p.frame.halo)
+            self.assertIsNone(self.ctrl.session)
+            click(s.trackerTab)
+            self.assertFalse(h.shown or s.stage.shown or s.effects.shown)
+            self.assertTrue(s.trackerControls.shown)
+
+    def test_highlight_controls_survive_reload_and_respect_limits(self):
+        s = self.settings_page()
+        click(s.tabs.Appearance)
+        click(s.highlightsTab)
+        click(s.alerts.epic)
+        click(s.alerts.valuable)
+        click(s.adjust.intensity.less)
+        click(s.adjust.duration.more)
+        self.g.IsShiftKeyDown = lambda: True
+        click(s.adjust.threshold.more)
+        click(s.edge)
+        h = s.tracker.frame.halo
+        self.assertEqual((h.event, h.duration, h.strength), ("valuable", 3, .7))
+        self.assertTrue(h.strips[1].shown)
+        self.assertFalse(h.strips[2].shown)
+        layout = plain_data(self.g.LootFlowLayoutDB)
+        self.assertEqual(layout["highlights"], dict(epic=False, valuable=True, intensity=70,
+                                                    duration=3, threshold=60, edge=True))
+        self.login(layout=layout)
+        s = self.settings_page()
+        click(s.tabs.Appearance)
+        click(s.highlightsTab)
+        self.assertFalse(s.alerts.epic.check.shown)
+        self.assertTrue(s.alerts.valuable.check.shown)
+        self.assertEqual(plain(s.adjust.threshold.value), "60g")
+        for _ in range(7):
+            click(s.adjust.duration.more)
+            click(s.adjust.intensity.less)
+        click(s.glow)
+        h = s.tracker.frame.halo
+        self.assertTrue(h.strips[2].shown)
+        self.assertEqual((h.duration, h.strength), (5, .1))
+        click(s.tabs.Tracking)
+        self.assertFalse(h.shown)
+
+    def test_highlight_unknown_preferences_preserved(self):
+        for value in ("future", {"epic": 1}, {"unknown": True}, {"duration": 0}):
+            self.login(layout={"version": 1, "highlights": value})
+            s = self.settings_page()
+            click(s.tabs.Appearance)
+            click(s.highlightsTab)
+            self.assertFalse(s.alerts.epic.enabled or s.edge.enabled or s.adjust.duration.less.enabled)
+            click(s.alerts.epic)
+            click(s.tests.epic)
+            self.assertTrue(s.tracker.frame.halo.shown)
+            self.assertEqual(plain_data(self.g.LootFlowLayoutDB)["highlights"], value)
+
     def test_appearance_changes_and_reload(self):
         s = self.settings_page()
         click(s.tabs.Appearance)

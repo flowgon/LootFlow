@@ -105,8 +105,9 @@ function Settings:Preview()
     self.scene:Select(not self.game)
     self.world:Select(self.game)
     self.sceneArt:SetShown(not self.game)
-    self.hidden:SetShown(not live.frame:IsShown())
-    self.stage:SetShown(live.frame:IsShown())
+    local visible = self.showHighlights or live.frame:IsShown()
+    self.hidden:SetShown(not visible)
+    self.stage:SetShown(visible)
     p.layout, p.closed = layout,live.closed
     if p.bar then p.bar.cfg = layout.segments or ui.barDefaults() end
     p.options.personal,p.options.expenses = self.c.options.personal,self.c.options.expenses
@@ -116,10 +117,12 @@ function Settings:Preview()
     local f = p.frame
     f:SetClampedToScreen(false)
     f:SetScript("OnUpdate",nil)
-    local scale = math.min(f:GetScale(),(w-20)/f:GetWidth(),(h-20)/f:GetHeight())
+    local padding = self.showHighlights and 38 or 20
+    local extra = self.showHighlights and 26 or 0
+    local scale = math.min(f:GetScale(),(w-padding)/f:GetWidth(),(h-padding-extra)/f:GetHeight())
     ui.setScale(f,scale)
     f:ClearAllPoints()
-    f:SetPoint("TOPLEFT",self.stage,"TOPLEFT",(w/scale-f:GetWidth())/2,-(h/scale-f:GetHeight())/2)
+    f:SetPoint("TOPLEFT",self.stage,"TOPLEFT",(w/scale-f:GetWidth())/2,-((h+extra)/scale-f:GetHeight())/2)
     self.caption:SetText("Sunken Temple   ·   Sample loot and prices   ·   "..math.floor(scale*100+.5).."%")
 end
 
@@ -322,7 +325,85 @@ local function fontPicker(s,f)
     f:SetScript("OnHide",function() menu:Hide() end)
 end
 
-local function appearance(s,f)
+local triggers = {
+    {"epic","Epic drop"},
+    {"rare","Rare drop"},
+    {"valuable","Valuable drop · stack value"},
+    {"milestone","Every 100g earned · before expenses"},
+    {"fastest","Fastest run this session"},
+}
+
+function Settings:TestHighlight(key)
+    self.testKey = key
+    local value = key=="milestone" and 100 or key=="fastest" and 710 or nil
+    local opts = addon.HighlightOptions(self.c.options.layout)
+    self.tracker:Highlight(key,value,opts,true)
+end
+
+local function highlights(s,parent)
+    local f = card(parent,0,0,476,249)
+    local controls = frame(parent,0,255,346,244)
+    s.triggers,s.effects = f,controls
+    s.alerts,s.tests,s.adjust = {},{},{}
+    heading(f,6,"TRACKER HIGHLIGHTS")
+    local function change(key,value,example)
+        addon.ChangeHighlight(s.c.options.layout,key,value)
+        s.c.panel:ClearHighlight()
+        s:Refresh()
+        if example then s:TestHighlight(example) end
+    end
+    for i,entry in ipairs(triggers) do
+        local key,title = unpack(entry)
+        local y = 41+(i-1)*40
+        s.alerts[key] = option(f,16,y,348,title,function()
+            local opts = addon.HighlightOptions(s.c.options.layout)
+            change(key,not opts[key])
+        end)
+        rect(f,367,y,3,32,ui.highlights[key].color,"ARTWORK")
+        s.tests[key] = action(f,375,y,85,"Test",function() s:TestHighlight(key) end)
+    end
+    s.effectFill = rect(controls,0,0,346,244,ui.bar)
+    s.glow = tab(controls,16,12,154,32,"Soft glow",function()
+        change("edge",false,s.testKey or "epic")
+    end)
+    s.edge = tab(controls,176,12,154,32,"Top edge",function()
+        change("edge",true,s.testKey or "epic")
+    end)
+    local function stepper(y,key,name,delta,suffix)
+        local row = {suffix=suffix}
+        s.adjust[key] = row
+        local function step(sign)
+            local opts = addon.HighlightOptions(s.c.options.layout)
+            local large = key=="threshold" and IsShiftKeyDown and IsShiftKeyDown()
+            change(key,opts[key]+sign*delta*(large and 10 or 1),
+                key=="threshold" and "valuable" or s.testKey or "epic")
+        end
+        label(controls,16,y,137,32,13,name)
+        row.less = action(controls,156,y,34,"−",function() step(-1) end)
+        row.value = label(controls,191,y,104,32,14,"",mint,"CENTER",true)
+        row.more = action(controls,296,y,34,"+",function() step(1) end)
+    end
+    stepper(56,"intensity","Intensity",10,"%")
+    stepper(96,"duration","Duration",.5," s")
+    stepper(136,"threshold","Valuable at",1,"g")
+    s.effectHint = note(controls,175,"Shift adjusts the threshold by 10g.")
+    note(controls,201,"Test plays a sample even when disabled.")
+end
+
+local function appearance(s,parent)
+    s.appearanceTabs = frame(s.frame,292,64,698,33)
+    s.trackerTab = tab(s.appearanceTabs,0,0,112,32,"Tracker",function()
+        s.showHighlights = false
+        s:Refresh()
+    end)
+    s.highlightsTab = tab(s.appearanceTabs,118,0,124,32,"Highlights",function()
+        s.showHighlights = true
+        s:Refresh()
+    end)
+    label(s.appearanceTabs,260,0,432,32,12,"Changes apply immediately to this character.",muted)
+    highlights(s,parent)
+    local f = frame(parent,0,0,476,503)
+    s.trackerControls = f
     local p = s.c.panel
     s.appearanceFill = rect(f,0,0,476,503,ui.bar)
     fontPicker(s,f)
@@ -650,9 +731,38 @@ function Settings:Refresh()
     self.cost:SetText(running and "Recorded costs    "..addon.PanelMoney(c.session.total.costs)
         or "Start or resume a session to manage expenses.")
     local show = self.tab=="Appearance"
+    self.intro:SetShown(not show)
+    self.appearanceTabs:SetShown(show)
+    self.trackerTab:Select(not self.showHighlights)
+    self.highlightsTab:Select(self.showHighlights==true)
+    self.trackerControls:SetShown(not self.showHighlights)
+    self.triggers:SetShown(self.showHighlights==true)
+    self.effects:SetShown(self.showHighlights==true)
+    if show and self.showHighlights then
+        local wide = mode=="bar"
+        place(self.effects,self.pages.Appearance,wide and 492 or 65,wide and 0 or 255,346,244)
+        place(self.effectFill,self.effects,wide and 0 or -65,0,wide and 346 or 476,wide and 278 or 248)
+        local opts,locked = addon.HighlightOptions(c.options.layout)
+        for key,b in pairs(self.alerts) do
+            b:Select(opts[key])
+            b:SetEnabled(not locked)
+        end
+        self.glow:Select(not opts.edge)
+        self.edge:Select(opts.edge)
+        self.glow:SetEnabled(not locked)
+        self.edge:SetEnabled(not locked)
+        for key,row in pairs(self.adjust) do
+            row.value:SetText(opts[key]..row.suffix)
+            row.less:SetEnabled(not locked)
+            row.more:SetEnabled(not locked)
+        end
+        self.effectHint:SetText(locked and "Unknown settings preserved. Editing disabled."
+            or "Shift adjusts the threshold by 10g.")
+    end
     self.d.backdrop:SetShown(not show)
     if show and not self.tracker then preview(self) end
     if self.tracker then
+        if not show then self.tracker:ClearHighlight() end
         self.top:SetShown(show)
         self.well:SetShown(show)
         self.caption:SetShown(show)
@@ -706,7 +816,7 @@ function addon.NewSettings(d)
     local f = frame(d.frame,0,0,1016,636)
     f:Hide()
     local s = setmetatable({frame=f,d=d,c=d.controller,toggles={},tabs={},pages={},tab="Tracking"},Settings)
-    label(f,292,64,697,31,13,"Settings apply immediately. Sample loot and costs stay separate from your session.",muted)
+    s.intro = label(f,292,64,697,31,13,"Settings apply immediately. Sample loot and costs stay separate from your session.",muted)
     local builders = {Tracking=tracking,Appearance=appearance,Pricing=pricing,Expenses=expenses}
     for i,name in ipairs({"Tracking","Appearance","Pricing","Expenses"}) do
         s.tabs[name] = headerTab(f,158+(i-1)*195,name,function()
@@ -725,6 +835,7 @@ function addon.NewSettings(d)
         end
     end)
     f:SetScript("OnHide",function()
+        if s.tracker then s.tracker:ClearHighlight() end
         s.browser:Close()
         s.matrixPage:Show()
         s.waiting = nil

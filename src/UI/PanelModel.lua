@@ -144,3 +144,61 @@ function addon.PanelPrice(row)
     if row.pending == row.quantity then return "Pending" end
     return money(row.value, row.personal > 0, row.pending > 0)
 end
+
+-- Per-character display choices. Leave an unfamiliar saved table untouched.
+local defaults = { epic=true, rare=false, valuable=false, milestone=false, fastest=false,
+    edge=false, intensity=80, duration=2.5, threshold=50 }
+local limits = { intensity={10,100,10}, duration={1,5,.5}, threshold={1,9999,1} }
+
+function addon.HighlightOptions(layout)
+    local saved = layout.highlights
+    if saved == nil then return defaults end
+    if type(saved) ~= "table" then return defaults, true end
+    for k,v in pairs(saved) do
+        local range = limits[k]
+        if type(v) ~= type(defaults[k]) or
+            (range and (v < range[1] or v > range[2] or v % range[3] ~= 0)) then
+            return defaults, true
+        end
+    end
+    local opts = {}
+    for k,v in pairs(defaults) do opts[k] = v end
+    for k,v in pairs(saved) do opts[k] = v end
+    return opts
+end
+
+function addon.ChangeHighlight(layout,key,value)
+    local _,locked = addon.HighlightOptions(layout)
+    if locked then return end
+    local range = limits[key]
+    if range then value = math.max(range[1],math.min(range[2],value)) end
+    layout.highlights = layout.highlights or {}
+    layout.highlights[key] = value
+end
+
+-- Compare completed runs at the same precision as the tracker clock. A first
+-- completion, a tie or an empty split cannot establish a new personal best.
+function addon.FasterRun(session,run)
+    if not run or run.index < 2 or (run.kills==0 and run.coins==0 and not next(run.items)) then return end
+    local seconds = floor(run.clock:Elapsed())
+    if seconds <= 0 then return end
+    local matched = false
+    for _,other in ipairs(session.runs) do
+        if other ~= run and other ~= session.current and
+            (other.kills>0 or other.coins>0 or next(other.items)) then
+            local t = floor(other.clock:Elapsed())
+            if t > 0 then
+                if seconds >= t then return end
+                matched = true
+            end
+        end
+    end
+    if matched then return seconds end
+end
+
+function addon.LootHighlight(opts,quality,batch)
+    if opts.epic and quality == 4 then return "epic" end
+    if opts.valuable and batch.price and batch.source ~= "personal"
+        and batch.price * batch.quantity >= opts.threshold * 10000 then return "valuable" end
+    if opts.rare and quality == 3 then return "rare" end
+end
