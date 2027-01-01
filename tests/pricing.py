@@ -7,6 +7,56 @@ from recovery import plain_data
 
 
 class Pricing(ClientFixture, unittest.TestCase):
+    def test_setup_follows_tracker_and_respects_manual_drag_until_reopened(self):
+        p = self.p.frame
+        p.center = 1800
+        click(self.p.settings)
+        e = self.ctrl.editor
+        self.assertEqual((e.frame.anchor,e.frame.relative), ("TOPRIGHT","TOPLEFT"))
+        self.assertAlmostEqual(e.frame.x*e.frame.scale,-10)
+        self.assertEqual(e.heading.text,"QUALITY DEFAULTS")
+        for row in e.cells.values():
+            self.assertEqual(len(list(row.values())),5)
+            for b in row.values():
+                self.assertEqual((b.w,b.h),(100,42))
+                self.assertAlmostEqual(b.boxEdge.w*e.frame.scale,round(18*e.frame.scale))
+        click(e.sessionButton)
+        self.assertFalse(e.heading.shown)
+        p.center = 240
+        p.Fire(p,"OnDragStop")
+        self.assertEqual((e.frame.anchor,e.frame.relative), ("TOPLEFT","TOPRIGHT"))
+        e.frame.Fire(e.frame,"OnDragStart")
+        e.frame.Fire(e.frame,"OnDragStop")
+        p.center = 1750
+        p.Fire(p,"OnDragStop")
+        click(e.pricingButton)
+        self.assertIsNone(e.attached)
+        self.assertTrue(e.heading.shown)
+        click(self.p.settings)
+        self.assertEqual(e.frame.anchor,"TOPRIGHT")
+
+    def test_setup_vertical_fallback_hidden_tracker_and_dashboard(self):
+        self.g.UIParent.w = 1100
+        p = self.p.frame
+        p.center,p.centerY = 550/p.scale, 900/p.scale
+        self.g.SlashCmdList.LOOTFLOW("setup")
+        e = self.ctrl.editor
+        self.assertEqual((e.frame.anchor,e.frame.relative), ("TOP","BOTTOM"))
+        p.centerY = 130/p.scale
+        self.api.emit("UI_SCALE_CHANGED")
+        self.assertEqual((e.frame.anchor,e.frame.relative), ("BOTTOM","TOP"))
+        self.g.SlashCmdList.LOOTFLOW("hide")
+        self.g.SlashCmdList.LOOTFLOW("setup")
+        self.assertEqual(e.frame.anchor,"CENTER")
+        self.assertFalse(p.shown)
+        self.g.SlashCmdList.LOOTFLOW("settings")
+        click(self.ctrl.dashboard.preferences.tabs.Pricing)
+        e.CenterOnDashboard(e,self.ctrl.dashboard.frame)
+        click(e.sessionButton)
+        click(e.pricingButton)
+        self.assertEqual((e.frame.strata,e.frame.anchor),("FULLSCREEN_DIALOG","CENTER"))
+        self.assertIsNone(e.attached)
+
     def test_checkbox_insets_survive_fractional_scales(self):
         self.enter()
         click(self.p.settings)
@@ -584,6 +634,8 @@ class Pricing(ClientFixture, unittest.TestCase):
         self.assertEqual(s.total.market, 7600)
         self.assertEqual(s.batches[1].source, "tsmMarket")
         self.assertEqual(s.batches[2].source, "auctionator")
+        # Isolate session pricing from the independent all-loot display while paused.
+        self.g.LootFlowLayoutDB.feed = self.c.lua.table_from({"sessionsOnly": True})
         calls = len(self.g.requests)
         self.loot(2)
         self.p.frame.Fire(self.p.frame, "OnUpdate", 1)

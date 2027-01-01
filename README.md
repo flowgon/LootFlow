@@ -139,7 +139,11 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 | `/lootflow unlock` | Move, resize, scale or change background opacity. Save keeps edits across all layouts for this character. Cancel discards the preview. |
 | `/lootflow home` | Restore the active layout's starting position without touching the session. |
 
-Drag either panel header to move it. On Bar, drag the left grip to move or the right grip to resize. In Unlock Mode, use the lower-right grip for width, Snap for 10-unit steps and Nudge for one-unit adjustments.
+Drag either panel header to move it. On Bar, drag the left grip to move or the right grip to resize.
+
+**Unlock Mode** shows samples of Panel, Compact, Bar and Loot Feed together. Drag a sample to move it or use its lower-right grip to change width. Click a sample to edit it, or select it on the movable toolbar if two overlap. The other samples dim while you edit and stay clickable. Snap uses 10-unit steps and Nudge moves one unit. Undo works across all four elements. Save keeps your current tracker and visibility preferences. Cancel or Escape discards the edits.
+
+**Settings → Appearance → Loot feed** shows item and coin drops even with the tracker hidden. Choose Ledger or Slim, adjust the fade delay, restrict the feed to active sessions or turn it off. Background opacity controls just the backing behind each row, keeping icons and text readable. You can also move the feed in HUD Edit Mode.
 
 ## What to expect in v0.1.12
 

@@ -664,6 +664,22 @@ function Controller:DisenchantOutput(id, count)
     return true
 end
 
+local function feedItem(c,key,id,count,batch)
+    local o = addon.FeedOptions(c.options.layout)
+    if not o.enabled or not o.items or c.feed.editing then return end
+    local price,source,rule
+    if batch then
+        price,source,rule = batch.observedPrice,batch.observedSource,batch.pendingRule
+    elseif o.value then
+        local quotes
+        rule,quotes = c:Prices(id)
+        price,source = addon.SelectPrice(rule,quotes)
+    end
+    local info = c:Metadata(id) or {}
+    c.feed:Push(key,{item=id,count=count,name=info.name,icon=info.icon,color=info.color,
+        price=price,source=source,rule=rule})
+end
+
 function Controller:Chat(event, text, line)
     -- Protected chat still has string type, but cannot be pattern-matched.
     if issecretvalue and issecretvalue(text) then return end
@@ -678,7 +694,10 @@ function Controller:Chat(event, text, line)
         return
     end
     local s = self.session
-    if not s or s.state == "stopped" then return end
+    local outside = not s or s.state=="stopped"
+    local o = addon.FeedOptions(self.options.layout)
+    local ambient = o.enabled and not o.sessionsOnly and not self.feed.editing
+    if outside and not ambient then return end
     -- Keep readable loot and money on the existing missing-ID path.
     if issecretvalue and issecretvalue(line) then line = nil end
     self.serial = self.serial + 1
@@ -686,8 +705,13 @@ function Controller:Chat(event, text, line)
     if event == "CHAT_MSG_LOOT" then
         local id, count, link = self.messages.item(text)
         if not id then return end
-        if s.events[key] then return end
-        if s.state == "paused" or self:DisenchantOutput(id, count) then
+        if not outside and s.events[key] then return end
+        if outside or s.state=="paused" then
+            if not outside then s.events[key] = true end
+            if ambient and o.items and not self:DisenchantOutput(id,count) then feedItem(self,key,id,count) end
+            return
+        end
+        if self:DisenchantOutput(id, count) then
             s.events[key] = true
             return
         end
@@ -707,11 +731,22 @@ function Controller:Chat(event, text, line)
             self.pending[id] = waiting
             waiting[#waiting + 1] = key
         end
+        feedItem(self,key,id,count,s.events[key])
     elseif event == "CHAT_MSG_MONEY" then
         local coins = self.messages.coins(text)
+        if not coins then return end
+        if outside or s.state=="paused" then
+            if not outside then
+                if s.events[key] then return end
+                s:Record(key,"coins",coins)
+            end
+            if ambient then self.feed:Push(key,{count=coins}) end
+            return
+        end
         local before = gross(s)
-        if not coins or not s:Record(key, "coins", coins) then return end
+        if not s:Record(key, "coins", coins) then return end
         acquired(self,nil,before)
+        self.feed:Push(key,{count=coins})
     end
     self.panel:Refresh()
 end
@@ -813,6 +848,8 @@ function addon.Connect()
     c.fontName = addon.Graphite.selectFont(c.options.layout.font)
     c.options.rows = c.options.layout.lootRows
     c.panel = addon.NewPanel(UIParent, c.options, function(...) c:Action(...) end)
+    c.feed = addon.NewFeed(c)
+    c.panel.feed = c.feed
     c.panel.onHighlightCleared = function() c.recentDrops = nil end
     c.expenseTimer = CreateFrame("Frame",nil,UIParent)
     local elapsed = 0

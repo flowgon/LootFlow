@@ -60,6 +60,10 @@ local function sample(c,opts,cost)
     return s
 end
 
+function ui.unlockSample(c,options)
+    return sample(c,options,0)
+end
+
 local function preview(s)
     local f = s.frame
     local top = card(f,650,105,346,44)
@@ -397,17 +401,124 @@ local function highlights(s,parent)
     note(controls,209,"Test plays a sample even when disabled.")
 end
 
+local function feedControls(s,parent)
+    local v = {frame=frame(parent,0,0,838,503),checks={},styles={},steps={},views={}}
+    s.feedView = v
+    local f = card(v.frame,0,0,476,503)
+    local right = card(v.frame,492,0,346,503)
+    local area = frame(right,0,46,346,326)
+    local function showOpacity(value)
+        v.opacity:Range(0,100,value)
+        v.percent:SetText(value.."%")
+    end
+    local layout = s.c.options.layout
+    local function change(key,value)
+        local _,locked = addon.FeedOptions(layout)
+        if locked then return end
+        layout.feed = layout.feed or {}
+        layout.feed[key] = value
+        if key=="opacity" then
+            showOpacity(value)
+            addon.FeedBackground(area.sample,value)
+            if not s.c.feed.editing then addon.FeedBackground(s.c.feed.frame,value) end
+            return
+        end
+        if not s.c.feed.editing then s.c.feed:Clear() end
+        v:Refresh()
+    end
+    heading(f,10,"LOOT FEED")
+    local function check(key,x,y,w,text)
+        v.checks[key] = option(f,x,y,w,text,function()
+            change(key,not addon.FeedOptions(layout)[key])
+        end)
+    end
+    check("enabled",16,46,444,"Show loot feed")
+    check("sessionsOnly",16,84,444,"Only during active sessions")
+    check("items",16,122,126,"Items")
+    check("coins",148,122,126,"Coins")
+    check("value",280,122,180,"Stack value")
+    heading(f,167,"DISPLAY")
+    for i,style in ipairs({"Ledger","Slim"}) do
+        v.styles[style] = tab(f,16+(i-1)*225,204,219,32,style,function() change("style",style) end)
+    end
+    local function number(key,y,title,suffix,lo,hi)
+        local function step(delta) change(key,addon.FeedOptions(layout)[key]+delta) end
+        label(f,22,y,210,32,14,title)
+        v.steps[key] = {
+            less=action(f,244,y,42,"-",function() step(-1) end),
+            value=label(f,289,y,126,32,14,"",mint,"CENTER",true),
+            more=action(f,418,y,42,"+",function() step(1) end),
+            lo=lo,hi=hi,suffix=suffix,
+        }
+    end
+    number("duration",248,"Show before fading"," s",2,10)
+    number("rows",286,"Maximum rows","",2,8)
+    label(f,22,324,163,32,14,"Background opacity")
+    v.percent = label(f,185,324,49,32,14,"",mint,"RIGHT",true)
+    v.opacity = ui.slider(f,244,331,216,function(value) change("opacity",value) end)
+    check("up",16,362,444,"Grow upward")
+    v.hint = note(f,396,"")
+    note(f,418,"Drag in Edit Mode or use Unlock to move and resize.")
+    v.unlock = action(f,16,449,444,"Move & resize",function()
+        s.d.frame:Hide()
+        addon.Unlock(s.c.panel,true)
+    end,true)
+    heading(right,10,"SAMPLE PREVIEW")
+    rect(area,0,0,346,326,{.08,.14,.15})
+    for i,mode in ipairs({"Still","Burst","Idle"}) do
+        v.views[mode] = tab(right,16+(i-1)*106,382,102,32,mode,function() v:Refresh(mode) end)
+    end
+    note(right,421,"Samples never affect your session.")
+    v.test = action(right,16,449,314,"Test on screen",function()
+        s.d.frame:Hide()
+        s.c.feed:Test()
+    end)
+    function v:Refresh(mode)
+        local o,locked = addon.FeedOptions(layout)
+        for key,b in pairs(self.checks) do
+            b:Select(o[key])
+            b:SetEnabled(not locked)
+        end
+        for key,b in pairs(self.styles) do
+            b:Select(o.style==key)
+            b:SetEnabled(not locked)
+        end
+        for key,row in pairs(self.steps) do
+            row.value:SetText(o[key]..row.suffix)
+            row.less:SetEnabled(not locked and o[key]>row.lo)
+            row.more:SetEnabled(not locked and o[key]<row.hi)
+        end
+        self.unlock:SetEnabled(not locked)
+        self.opacity:SetEnabled(not locked)
+        showOpacity(o.opacity)
+        self.test:SetEnabled(not locked and (o.coins or o.items))
+        self.hint:SetText(locked and "Unknown settings preserved. Editing disabled."
+            or not (o.coins or o.items) and "Select Items or Coins to show drops."
+            or o.sessionsOnly and "Paused and stopped sessions stay quiet."
+            or "Shows your loot even with the tracker hidden.")
+        for key,b in pairs(self.views) do b:Select(key==(mode or "Still")) end
+        addon.FeedPreview(area,o,mode)
+    end
+end
+
 local function appearance(s,parent)
     s.appearanceTabs = frame(s.frame,292,64,698,33)
     s.trackerTab = tab(s.appearanceTabs,0,0,112,32,"Tracker",function()
+        s.showFeed = false
         s.showHighlights = false
         s:Refresh()
     end)
     s.highlightsTab = tab(s.appearanceTabs,118,0,124,32,"Highlights",function()
+        s.showFeed = false
         s.showHighlights = true
         s:Refresh()
     end)
-    label(s.appearanceTabs,260,0,432,32,12,"Changes apply immediately to this character.",muted)
+    s.feedTab = tab(s.appearanceTabs,248,0,112,32,"Loot feed",function()
+        s.showHighlights,s.showFeed = false,true
+        s:Refresh()
+    end)
+    label(s.appearanceTabs,374,0,320,32,12,"Changes apply immediately to this character.",muted)
+    feedControls(s,parent)
     highlights(s,parent)
     local f = frame(parent,0,0,476,503)
     s.trackerControls = f
@@ -482,9 +593,7 @@ local function editor(s,id)
     c:Action(id and "item" or "breakdown",id)
     if not c.editor then return end
     local f = c.editor.frame
-    f:ClearAllPoints()
-    f:SetPoint("CENTER",s.d.frame,"CENTER",0,0)
-    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    c.editor:CenterOnDashboard(s.d.frame)
     if s.editor ~= f then
         s.editor = f
         f:HookScript("OnHide",function()
@@ -740,9 +849,13 @@ function Settings:Refresh()
     local show = self.tab=="Appearance"
     self.intro:SetShown(not show)
     self.appearanceTabs:SetShown(show)
-    self.trackerTab:Select(not self.showHighlights)
+    local feed = self.showFeed and not self.showHighlights
+    self.feedTab:Select(feed==true)
+    self.feedView.frame:SetShown(feed==true)
+    if show and feed then self.feedView:Refresh() end
+    self.trackerTab:Select(not self.showHighlights and not feed)
     self.highlightsTab:Select(self.showHighlights==true)
-    self.trackerControls:SetShown(not self.showHighlights)
+    self.trackerControls:SetShown(not self.showHighlights and not feed)
     self.triggers:SetShown(self.showHighlights==true)
     self.effects:SetShown(self.showHighlights==true)
     if show and self.showHighlights then
@@ -768,6 +881,7 @@ function Settings:Refresh()
         self.effectHint:SetText(locked and "Unknown settings preserved. Editing disabled."
             or "Hold Shift to change the stack threshold by 10g.")
     end
+    show = show and not feed
     self.d.backdrop:SetShown(not show)
     if show and not self.tracker then preview(self) end
     if self.tracker then

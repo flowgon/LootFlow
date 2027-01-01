@@ -2,6 +2,7 @@ local _, addon = ...
 local ui = addon.Graphite
 local names = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary" }
 local mint = ui.mint
+local boxBorder = { .38, .41, .45 }
 local Editor = {}
 Editor.__index = Editor
 
@@ -16,24 +17,60 @@ local function money(v)
     return addon.PanelMoney(v)
 end
 
-function Editor:Open(id)
+-- Compare available space in UIParent units. An attached window follows the
+-- tracker directly and reconsiders its side when the drag finishes.
+function Editor:Place()
+    local f,panel = self.frame,self.controller.panel.frame
+    self.attached = nil
+    local sw,sh = UIParent:GetWidth(),UIParent:GetHeight()
+    local scale = math.min(.82,(sw-12)/f:GetWidth(),(sh-12)/f:GetHeight())
+    ui.setScale(f,scale)
+    f:ClearAllPoints()
+    local x,y = panel:GetCenter()
+    if not panel:IsVisible() or not x or not y then
+        f:SetPoint("CENTER",UIParent,"CENTER",0,0)
+        return
+    end
+    local s = panel:GetScale()
+    local left,right = (x-panel:GetWidth()/2)*s,sw-(x+panel:GetWidth()/2)*s
+    local below,above = (y-panel:GetHeight()/2)*s,sh-(y+panel:GetHeight()/2)*s
+    local gap = 10/scale
+    if math.max(left,right)<f:GetWidth()*scale+16 and math.max(above,below)>=f:GetHeight()*scale+16 then
+        if below>=above then f:SetPoint("TOP",panel,"BOTTOM",0,-gap)
+        else f:SetPoint("BOTTOM",panel,"TOP",0,gap) end
+    elseif right>left then
+        f:SetPoint("TOPLEFT",panel,"TOPRIGHT",gap,0)
+    else
+        f:SetPoint("TOPRIGHT",panel,"TOPLEFT",-gap,0)
+    end
+    self.attached = panel
+    if not self.watched[panel] then
+        self.watched[panel] = true
+        panel:HookScript("OnDragStop",function()
+            if self.attached==panel and f:IsShown() then self:Place() end
+        end)
+    end
+end
+
+function Editor:CenterOnDashboard(host)
+    self.attached = nil
+    self.frame:ClearAllPoints()
+    self.frame:SetPoint("CENTER",host,"CENTER",0,0)
+    self.frame:SetFrameStrata("FULLSCREEN_DIALOG")
+end
+
+function Editor:Open(id,keepPosition)
     local c, f = self.controller, self.frame
-    f:SetFrameStrata("DIALOG")
+    if not keepPosition then
+        f:SetFrameStrata("DIALOG")
+        self:Place()
+    end
     self.item, self.sessionPage = id, false
     local rule = id and c.pricing.items[id]
     self.personal:Set(rule and rule.personal)
     local info = id and c:Metadata(id) or {}
     self.quality = info.quality
-    ui.fit(self.title, 16, "LootFlow")
-    f:ClearAllPoints()
-    local panel = c.panel.frame
-    if id and panel:GetCenter() then
-        local right = panel:GetCenter() * panel:GetScale() < UIParent:GetWidth() / 2
-        f:SetPoint(right and "TOPLEFT" or "TOPRIGHT", panel,
-            right and "TOPRIGHT" or "TOPLEFT", right and 8 or -8, 0)
-    else
-        f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-    end
+    ui.fit(self.title, 16, "LootFlow   ·   Setup")
     self:Refresh()
     f:Show()
 end
@@ -44,6 +81,7 @@ function Editor:Refresh()
     self.pricingButton:Select(not self.sessionPage)
     self.sessionButton:Select(self.sessionPage)
     self.values:SetShown(self.sessionPage)
+    self.heading:SetShown(not self.sessionPage)
     self.status:SetShown(not self.sessionPage)
     self.help:SetShown(not self.sessionPage)
     if self.sessionPage then
@@ -52,9 +90,10 @@ function Editor:Refresh()
         self:RefreshSession()
         return
     end
+    self.heading:SetText(id and "ITEM PRICING" or "QUALITY DEFAULTS")
     self.status:SetText(addon.MarketStatus())
     self.help:SetText(id and "Unit prices   /   The winning source is highlighted."
-        or "Set quality defaults here. For category rules, open Dashboard > Settings > Pricing.")
+        or "Highest selected price wins. Manage categories in Dashboard > Settings > Pricing.")
     self.matrix:SetShown(not id)
     self.detail:SetShown(id ~= nil)
     self.hint:SetText(c.pricingLocked and "Unrecognised settings. Editing disabled."
@@ -65,6 +104,7 @@ function Editor:Refresh()
             for key, cell in pairs(cells) do
                 local enabled = selected(rule, key)
                 cell:Select(not not enabled)
+                cell:SetEnabled(not c.pricingLocked)
             end
         end
         return
@@ -105,11 +145,20 @@ function Editor:Refresh()
 end
 
 local function choice(editor, parent, x, y, quality, key)
-    local cell = ui.button(parent, x, y, 92, 29, "", function()
+    local cell = ui.button(parent, x, y, quality and 100 or 92, quality and 42 or 29, "", function()
         editor.controller:ChangeRule(quality or editor.quality, editor.item, key)
         editor:Refresh()
     end)
-    return ui.option(cell, true)
+    if not quality then return ui.option(cell, true) end
+    -- Entire cells are clickable. Only the checkboxes carry a selected fill.
+    cell.boxEdge,cell.boxFill = ui.framed(cell,41,12,18,18,boxBorder,ui.surface,"ARTWORK","ARTWORK")
+    cell.check = ui.icon(cell,"check",41,12,18,ui.surface)
+    function cell:Select(active)
+        self.boxEdge:SetColorTexture(unpack(active and mint or boxBorder))
+        self.boxFill:SetColorTexture(unpack(active and mint or ui.surface))
+        self.check:SetShown(active)
+    end
+    return cell
 end
 
 function addon.NewPriceEditor(controller)
@@ -117,15 +166,16 @@ function addon.NewPriceEditor(controller)
     -- Never expose a partially constructed editor or its keyboard inputs.
     f:Hide()
     f:SetScale(.82)
-    local e = setmetatable({ frame = f, controller = controller, cells = {}, offers = {} }, Editor)
+    local e = setmetatable({ frame = f, controller = controller, cells = {}, offers = {}, watched = {} }, Editor)
     f:SetSize(640, 432)
     f:SetFrameStrata("DIALOG")
     f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function() f:StartMoving() end)
+    f:SetScript("OnDragStart", function() e.attached=nil f:StartMoving() end)
     f:SetScript("OnDragStop", function() f:StopMovingOrSizing() end)
+    f:SetScript("OnHide",function() e.attached=nil f:StopMovingOrSizing() end)
     ui.framed(f, 0, 0, 640, 432, ui.line, ui.surface)
     ui.rect(f, 1, 1, 638, 44, ui.bar, "ARTWORK")
     ui.rect(f, 0, 0, 640, 2, mint, "OVERLAY")
@@ -136,14 +186,15 @@ function addon.NewPriceEditor(controller)
         if addon.Unlock then addon.Unlock(controller.panel) end
     end)
     ui.action(e.unlock)
-    e.pricingButton = ui.button(f, 364, 7, 84, 30, "Pricing", function() e:Open(nil) end)
+    e.pricingButton = ui.button(f, 364, 7, 84, 30, "Pricing", function() e:Open(nil,true) end)
     e.sessionButton = ui.button(f, 450, 7, 98, 30, "Session", function() e:OpenSession() end)
     ui.tab(e.pricingButton)
     ui.tab(e.sessionButton)
     ui.action(ui.button(f, 558, 7, 64, 30, "Close", function() f:Hide() end))
     ui.rect(f, 1, 390, 638, 41, ui.bar, "ARTWORK")
     ui.rect(f, 1, 390, 638, 1, ui.line, "OVERLAY")
-    e.status = ui.label(f, 18, 50, 494, 22, 12, "LEFT", "", mint)
+    e.heading = ui.label(f, 16, 50, 182, 22, 12, "LEFT", "", mint, true)
+    e.status = ui.label(f, 200, 50, 424, 22, 12, "RIGHT", "", ui.muted)
     e.help = ui.label(f, 18, 73, 606, 21, 12, "LEFT", "", ui.muted)
     e.hint = ui.label(f, 18, 398, 602, 24, 12, "LEFT", "", ui.muted)
     local function section()
@@ -153,19 +204,23 @@ function addon.NewPriceEditor(controller)
         return box
     end
     e.matrix, e.detail = section(), section()
-    ui.rect(e.matrix, 14, 0, 612, 25, ui.bar)
-    ui.label(e.matrix, 24, 0, 86, 24, 11, "LEFT", "QUALITY", ui.muted, true)
+    ui.rect(e.matrix, 14, 0, 612, 29, ui.bar)
+    ui.label(e.matrix, 25, 0, 92, 29, 12, "LEFT", "Quality", ui.muted, true)
+    for i,key in ipairs(addon.PriceSources) do
+        local title = ui.label(e.matrix,126+(i-1)*100,0,100,29,12,"CENTER","",ui.muted,true)
+        ui.fit(title,12,addon.PriceLabels[key])
+    end
     for quality = 0, 5 do
-        local y = 31 + quality * 42
+        local y = 29 + quality * 42
         local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
         local tint = color and { color.r, color.g, color.b } or ui.muted
-        ui.rect(e.matrix, 15, y+7, 3, 15, tint)
-        ui.label(e.matrix, 25, y, 86, 29, 13, "LEFT", names[quality], tint, true)
-        if quality < 5 then ui.rect(e.matrix, 14, y+35, 612, 1, ui.bar) end
+        if quality%2==1 then ui.rect(e.matrix,14,y,612,42,{.12,.13,.145}) end
+        ui.rect(e.matrix,14,y+11,3,20,tint,"ARTWORK")
+        ui.label(e.matrix,25,y,99,42,14,"LEFT",names[quality],tint,true)
+        ui.rect(e.matrix,14,y+41,612,1,ui.bar,"BORDER")
         e.cells[quality] = {}
         for i, key in ipairs(addon.PriceSources) do
-            local x = 113 + (i - 1) * 102
-            if quality == 0 then ui.label(e.matrix, x - 5, 0, 102, 24, 11, "CENTER", addon.PriceLabels[key]) end
+            local x = 126 + (i - 1) * 100
             e.cells[quality][key] = choice(e, e.matrix, x, y, quality, key)
         end
     end
