@@ -27,6 +27,7 @@ class Feed(ClientFixture, unittest.TestCase):
         self.loot(1, "x3")
         self.loot(2)
         r = f.pool[1]
+        self.assertEqual((r.name.flags, r.count.flags, r.money.flags), ("OUTLINE",)*3)
         self.assertEqual((r.name.text, r.count.text, plain(r.money)), ("Rugged Leather", "×4", "1g 00s"))
         self.assertTrue(f.shown and not r.mouse)
         self.tick(1)
@@ -175,14 +176,14 @@ class Feed(ClientFixture, unittest.TestCase):
     def test_feed_outline_changes_live_rows_and_burst_without_restarting_fades(self):
         self.login(layout={"version": 1, "feed": {"opacity": 40}})
         v = self.settings()
-        self.assertTrue(v.outlines.Off.underline.shown)
+        self.assertTrue(v.outlines.Thin.underline.shown)
         self.assertIsNone(self.g.LootFlowLayoutDB.feed.outline)
         click(v.views.Burst)
         self.loot(1, "x3")
         self.tick(.075)
         row = self.ctrl.feed.frame.pool[1]
-        self.assertEqual(row.name.flags, "")
-        for choice, flags in [("Thin", "OUTLINE"), ("Thick", "THICKOUTLINE"), ("Off", "")]:
+        self.assertEqual(row.name.flags, "OUTLINE")
+        for choice, flags in [("Off", ""), ("Thin", "OUTLINE"), ("Thick", "THICKOUTLINE")]:
             click(v.outlines[choice])
             self.assertTrue(v.outlines[choice].underline.shown and v.views.Burst.underline.shown)
             for r in (row, v.preview.sample.pool[4]):
@@ -194,6 +195,20 @@ class Feed(ClientFixture, unittest.TestCase):
             self.assertAlmostEqual(row.alpha, .75, places=5)
         self.tick(5.125)
         self.assertAlmostEqual(row.alpha, .5)
+
+    def test_feed_explicit_off_survives_reload_and_layout_reset(self):
+        v = self.settings()
+        click(v.outlines.Off)
+        self.login(layout=plain_data(self.g.LootFlowLayoutDB))
+        v = self.settings()
+        self.assertTrue(v.outlines.Off.underline.shown)
+        click(v.unlock)
+        click(self.p.tools.reset)
+        click(self.p.tools.save)
+        self.loot(1, "x3")
+        row = self.ctrl.feed.frame.pool[1]
+        self.assertEqual((row.name.flags, row.count.flags, row.money.flags), ("",)*3)
+        self.assertEqual(self.g.LootFlowLayoutDB.feed.outline, "Off")
 
     def test_feed_outline_follows_font_style_and_edit_previews(self):
         v = self.settings()

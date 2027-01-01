@@ -144,7 +144,7 @@ Drag either panel header to move it. On Bar, drag the left grip to move or the r
 
 **Unlock Mode** shows samples of Panel, Compact, Bar and Loot Feed together. Drag a sample to move it or use its lower-right grip to change width. Click a sample to edit it, or select it on the movable toolbar if two overlap. The other samples dim while you edit and stay clickable. Snap uses 10-unit steps and Nudge moves one unit. Undo works across all four elements. Save keeps your current tracker and visibility preferences. Cancel or Escape discards the edits.
 
-**Settings → Appearance → Loot feed** shows item and coin drops even with the tracker hidden. Choose Ledger or Slim, adjust the fade delay, restrict the feed to active sessions or turn it off. Background opacity changes just the backing behind each row. For extra contrast over bright scenery, set **Font outline** to **Thin** or **Thick**. It starts **Off** and applies only to feed text. You can also move the feed in HUD Edit Mode.
+**Settings → Appearance → Loot feed** shows item and coin drops even with the tracker hidden. Choose Ledger or Slim, adjust the fade delay, restrict the feed to active sessions or turn it off. Background opacity changes just the backing behind each row. **Font outline** defaults to **Thin** for contrast over bright scenery. Choose **Thick** for a stronger outline or **Off** for plain text. You can also move the feed in HUD Edit Mode.
 
 ## What to expect in v0.1.12
 

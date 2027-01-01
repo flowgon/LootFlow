@@ -56,6 +56,35 @@ class Statistics(ClientFixture, unittest.TestCase):
         self.assertIn("3 sessions", s.dashboard.range.text)
         self.assertEqual(plain_data(self.g.LootFlowHistoryDB), before)
 
+    def test_run_and_boss_counts_ignore_route_order_skips_and_farm_profile(self):
+        db = history()
+        db["profiles"] = [dict(place="Maraudon", name="Gathering", default=True)]
+        self.login(history=db)
+        self.enter("Maraudon")
+        click(self.p.play)
+        self.assertEqual(self.ctrl.session.profile, 1)
+        self.loot(1)
+        confirm(self.p, self.p.stop)
+        click(self.p.play)
+        click(self.p.profile)
+        self.assertEqual(self.ctrl.session.profile, 0)
+        bosses = {31: "Rotgrip", 72: "Landslide", 94: "Princess Theradras"}
+        for i, order in enumerate([(94, 31, 72), (72, 31, 94), (31,)]):
+            if i:
+                confirm(self.p, self.p.nextRun)
+            for key in order:
+                self.api.emit("BOSS_KILL", key, bosses[key])
+                self.api.emit("ENCOUNTER_END", key, bosses[key], 1, 5, 1)
+        confirm(self.p, self.p.stop)
+        self.login(history=plain_data(self.g.LootFlowHistoryDB))
+        s = self.open()
+        self.assertEqual(len(s.left.list), 1)
+        self.assertEqual(s.right.name.text, "Maraudon")
+        self.assertEqual((s.right.runs.text, s.right.sessions.text), ("4 runs", "2 sessions"))
+        self.assertEqual(s.right.note.text, "Boss kills recorded in 3 of 4 runs")
+        self.assertEqual({b.name: b.count for b in s.right.list.values()},
+                         {"Rotgrip": 3, "Landslide": 2, "Princess Theradras": 2})
+
     def test_new_kills_only_in_active_instance_and_no_duplicate_credit(self):
         self.login(restricted=True)
         self.enter("Maraudon")
