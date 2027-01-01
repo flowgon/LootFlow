@@ -378,7 +378,7 @@ end
 addon.Graphite.nextRunButton = nextRunButton
 
 -- A separate non-modal frame keeps entry prompts available with the panel hidden.
-function addon.NewEntryPrompt(accept, returning, decline)
+function addon.NewEntryPrompt(accept, returning, decline, choose)
     local f = CreateFrame("Frame", nil, UIParent)
     f:Hide()
     f:SetFrameStrata("DIALOG")
@@ -391,28 +391,62 @@ function addon.NewEntryPrompt(accept, returning, decline)
     f.mark = icon(f, "mark", 13, 10, 19)
     label(f, 39, 5, 68, 28, 13, "LEFT", "LootFlow", mint, true)
     local zone = label(f, 110, 5, 241, 28, 13, "RIGHT", "", muted)
-    label(f, 18, 48, 332, 24, 16, "LEFT", returning and "Did your party reset the dungeon?" or "No session is running.")
-    label(f, 18, 72, 332, 21, 14, "LEFT", returning and "A new run counts one dungeon entry." or "Do you want to start one?", muted)
+    local title = label(f, 18, 48, 332, 24, 16, "LEFT", returning and "Did your party reset the dungeon?" or "No session is running.")
+    local note = label(f, 18, 72, 332, 21, 14, "LEFT", returning and "A new run counts one dungeon entry." or "Do you want to start one?", muted)
+    if choose then
+        f.choose = ui.action(button(f,262,54,90,34,"Change",function() choose(f) end))
+        f.preview = button(f,16,44,240,54,"",function() choose(f) end)
+        f.preview:SetScript("OnEnter",function(b) ui.planTip(b,f,f.plan) end)
+        f.preview:SetScript("OnLeave",ui.hideTip)
+        f.preview:SetScript("OnHide",ui.hideTip)
+        function f:ShowPlan(plan)
+            self.plan = plan
+            self.choose:SetShown(plan~=nil)
+            self.preview:SetShown(plan~=nil)
+            title:SetSize(plan and 236 or 332,24)
+            note:SetSize(plan and 236 or 332,21)
+            ui.fit(title,16,plan and plan.name or "No session is running.")
+            ui.fit(note,14,plan and (plan.route and plan.route.name or "No route") or "Do you want to start one?")
+            note:SetTextColor(unpack(plan and mint or muted))
+        end
+    end
     f.later = button(f, 16, 107, 136, 34, returning and "Same run" or "Not now", function()
         f:Hide()
         if decline then decline() end
     end)
-    f.start = button(f, 160, 107, 192, 34, returning and "New run" or "Start session", function()
+    function f:Accept()
         if not f:IsShown() then return end
         local key = f.entry
         f:Hide()
         if key then accept(key) end
-    end)
+    end
+    f.start = button(f, 160, 107, 192, 34, returning and "New run" or "Start session", function() f:Accept() end)
     rect(f.later, 0, 0, 136, 34, bar)
     rect(f.start, 0, 0, 192, 34, { .51, .88, .78 })
     f.start.caption:SetTextColor(.06, .13, .12)
     f:SetScript("OnHide", function() f.entry = nil end)
     function f:Offer(name, key)
-        self.entry = key
+        self.entry,self.place = key,name
         zone:SetText(name)
         self:Show()
     end
     return f
+end
+
+function ui.farmHint(b,p)
+    local plan = p.options.planPreview and p.options.planPreview()
+    if plan then ui.planTip(b,p.frame,plan,true) end
+end
+
+local function profileButton(p,f,x,y,w,h)
+    local b = button(f,x,y,w,h,"",function() p:Send("profile") end)
+    local arrow = icon(b,"down",w-15,5,14,mint)
+    arrow:ClearAllPoints()
+    arrow:SetPoint("RIGHT",b,"RIGHT",-1,0)
+    b:SetScript("OnEnter",function() ui.farmHint(b,p) end)
+    b:SetScript("OnLeave",ui.hideTip)
+    b:SetScript("OnHide",ui.hideTip)
+    return b
 end
 
 local function closeItem(row)
@@ -561,7 +595,7 @@ local function compactPanel(parent, p)
     c.clear = iconButton(f, 138, "close", "Clear finished result", function() p:Send("clear") end, 2)
     c.nextRun = nextRunButton(p, f, 138, 2)
     c.zone = label(f, 33, 5, 102, 25, 14, "LEFT", "", white, true)
-    c.profile = button(f,33,5,102,25,"",function() p:Send("profile") end)
+    c.profile = profileButton(p,f,33,5,102,25)
     c.play = iconButton(f, 169, "play", "Start", function() play(p) end, 2)
     c.play.symbolIcon:SetVertexColor(unpack(mint))
     c.reset = iconButton(f, 200, "reset", "Reset instances", function() p:Send("reset") end, 2)
@@ -760,7 +794,7 @@ function addon.NewPanel(parent, options, dispatch)
     p.dashboardButton = addon.Graphite.dashboardButton(p, f, 7, 6, 21)
     p.mark = p.dashboardButton.symbolIcon
     field("zone", 39, 10, 177, 16)
-    p.profile = button(f,39,10,177,24,"",function() p:Send("profile") end)
+    p.profile = profileButton(p,f,39,10,177,24)
     p.layoutButton = addon.Graphite.layoutButton(p, f, 220)
     p.settings = iconButton(f, 251, "settings", "Setup", function() p:Send("settings") end)
     p.hide = iconButton(f, 282, "hide", "Hide panel  ·  /lootflow to reopen", function() p.layout.hidden = true f:Hide() end)
@@ -1017,8 +1051,9 @@ function Panel:Refresh()
     if self.options.updateEntries then hourly,entries24h,wait = self.options.updateEntries(visits) end
     if watching then tip:Render(visits,hourly,entries24h,wait) end
     if not shown then return end
-    self.profile:SetShown(self.options.canSwitch == true)
-    self.compact.profile:SetShown(self.options.canSwitch == true)
+    local picker = self.options.canSwitch == true
+    self.profile:SetShown(picker)
+    self.compact.profile:SetShown(picker)
     local data = addon.PanelSummary(self.session, self.options)
     data.actionLabel = data.state == "running" and "Pause" or data.state == "paused" and "Resume" or "Start"
     local finished = data.state == "stopped"
@@ -1041,6 +1076,11 @@ function Panel:Refresh()
         self.bar:Refresh(data)
         return
     end
+    local compact = self.frame == self.compact.frame
+    local header = compact and self.compact.profile or self.profile
+    local zone = compact and self.compact.zone or self.fields.zone
+    local usable = header:GetWidth()-(picker and 16 or 0)
+    if usable~=zone:GetWidth() then zone:SetSize(usable,header:GetHeight()) zone.lastText=nil end
     if self.frame == self.compact.frame then
         refreshCompact(self.compact, data)
         return
@@ -1303,6 +1343,26 @@ local function showTip(owner,host,w,model,horizontal,live,entryPanel)
     tip.pointerX = GetCursorPosition and GetCursorPosition()/UIParent:GetEffectiveScale()
     tip.horizontal,tip.live,tip.elapsed,tip.entryPanel = horizontal,live,0,entryPanel
     if entryPanel then entryPanel:Refresh() else tip:Render() end
+end
+
+function ui.planTip(owner,host,plan,header)
+    if not plan then return end
+    showTip(owner,host,380,function()
+        local lines = {{plan.route and plan.route.name or "No route",nil,"accent"}}
+        if plan.route then
+            for name in plan.route.bosses:gmatch("%s*([^,]+)") do
+                lines[#lines+1] = {#lines.."   "..name}
+            end
+            if plan.route.opening then
+                lines[#lines+1] = {"Opening trinkets",nil,"footer"}
+                lines[#lines+1] = {plan.route.opening}
+            end
+        else
+            lines[2] = {"Track this farm without a boss order."}
+        end
+        if header then lines[#lines+1]={"Click to open Farm & route",nil,"footer"} end
+        return plan.name,"",lines
+    end)
 end
 
 function ui.hint(owner,host,title,note,horizontal)

@@ -14,24 +14,118 @@ local function location()
     return GetZoneText() or "LootFlow"
 end
 
+local function samePlan(a,b)
+    return a and b and a.place==b.place and a.id==b.id and a.name==b.name and a.route==b.route
+end
+
+local function setPlan(s,choice)
+    s.profilePlace,s.profile,s.route = choice.place,choice.id,choice.route
+end
+
+function Controller:Plans(place)
+    local list,default = addon.FarmPlans(self.history.db,place)
+    local s = self.session
+    if s and s.state~="stopped" then
+        for _,plan in ipairs(list) do
+            if plan.id==s.profile and plan.route==s.route then return list,default,plan end
+        end
+        -- A saved route can have been removed from another character.
+        local current = {place=place,id=s.profile,name=addon.FarmName(self.history.db,place,s.profile),route=s.route}
+        table.insert(list,1,current)
+        return list,default,current
+    end
+    for _,plan in ipairs(list) do
+        if samePlan(self.nextPlan,plan) then return list,default,plan end
+    end
+    return list,default,default
+end
+
 function Controller:PickProfile(place)
     local s = self.session
-    if not self.history or not s or s.state == "stopped" then return end
-    local _,default = addon.FarmChoices(self.history.db,place)
-    s.profilePlace,s.profile = place,default
+    if not self.history or not s or s.state=="stopped" then return end
+    local list,choice = addon.FarmPlans(self.history.db,place)
+    for _,plan in ipairs(list) do
+        if samePlan(self.nextPlan,plan) then choice=plan break end
+    end
+    self.nextPlan = nil
+    setPlan(s,choice)
 end
 
 function Controller:ProfileLabel()
     local s,db = self.session,self.history and self.history.db
     self.options.canSwitch = false
-    if not db or not db.profiles or not s or s.state == "stopped" then return end
-    if s.profilePlace ~= self.options.zone then return end
-    for _,p in ipairs(db.profiles) do
-        if p.place == s.profilePlace then
+    if not db or not db.profiles or self.recovery or self.readOnly then return end
+    local place = self.place or self.options.zone
+    local active = s and s.state~="stopped"
+    if active and s.profilePlace~=place then return end
+    local id = active and s.profile or nil
+    for i,p in ipairs(db.profiles) do
+        if p.place==place then
             self.options.canSwitch = true
-            return addon.FarmName(db,s.profilePlace,s.profile)
+            if not active and p.default then id=i end
         end
     end
+    if not self.options.canSwitch then return end
+    -- The amounts still on screen belong to the stopped session.
+    if s and s.state=="stopped" then return end
+    local nextPlan = self.nextPlan
+    if not active and nextPlan and nextPlan.place==place then id=nextPlan.id end
+    local p = db.profiles[id]
+    return p and p.place==place and p.name or place
+end
+
+local function here(c,place,key)
+    local zone,base = location()
+    local actual = base and base..":"..(c.generations[zone] or 0)
+    return not c.recovery and not c.readOnly and place==zone and key==c.instance and actual==key
+end
+
+function Controller:OpenPicker(prompt)
+    local place,key = location(),self.instance
+    local s = self.session
+    local active = s and s.state~="stopped"
+    if not self.history or not here(self,place,key) or (active and s.profilePlace~=place) then return end
+    local host = prompt or self.panel.frame
+    if not self.picker then self.picker = addon.NewFarmPicker() end
+    local f = self.picker
+    if f:IsShown() and f.host==host then f:Hide() return end
+    local function valid()
+        return self.session==s and (not s or (s.state~="stopped")==active)
+            and self.instance==key and self.place==place and host:IsVisible()
+            and (not prompt or (prompt.entry==key and self.options.askStart and not self.options.autoStart))
+    end
+    local function choose(plan,action)
+        if not valid() or not here(self,place,key) then f:Hide() return end
+        local list = self:Plans(place)
+        local found
+        for _,option in ipairs(list) do if samePlan(option,plan) then found=option break end end
+        if not found then f:Hide() notice("Farm or route changed. Choose again.") return end
+        if active then
+            self:CheckSupplies()
+            if not addon.CanChangeFarm(s) or action~="choose" then return f:Refresh() end
+            local change = s.profile~=plan.id
+            setPlan(s,plan)
+            if change and s.total.costs==0 then
+                if s.state=="paused" then s.pendingPreset=true else self:ChargeSupplies("start") end
+            end
+        elseif action=="default" then
+            local db = self.history.db
+            addon.SetDefaultFarm(db,place,plan.id)
+            if plan.id~=0 then db.profiles[plan.id].defaultRoute = plan.route and plan.route.name end
+            self.nextPlan = nil
+            local d = self.dashboard
+            if d and d.db==db and d.inFarms and d.farms and d.farms.page=="Manage farms" then d.farms:Manage() end
+        else
+            self.nextPlan = plan
+        end
+        if self.prompt and self.prompt:IsShown() then self:UpdateOffer() end
+        if action=="default" then f:Refresh() else f:Hide() end
+        if action=="start" then
+            if prompt then prompt:Accept() else self:Action("play") end
+        end
+        self.panel:Refresh()
+    end
+    f:Open(host,active and s or nil,valid,choose,function() return self:Plans(place) end)
 end
 
 function Controller:CheckLockouts()
@@ -60,6 +154,24 @@ end
 
 function Controller:DismissPrompt()
     if self.prompt then self.prompt:Hide() end
+    if self.picker then self.picker:Hide() end
+end
+
+function Controller:UpdateOffer()
+    if not self.history then return end
+    local list,_,selected = self:Plans(self.prompt.place)
+    self.prompt:ShowPlan(#list>1 and selected or nil)
+end
+
+function Controller:PlansChanged()
+    if self.dashboard and self.dashboard.db~=self.history.db then return end
+    if self.picker then self.picker:Hide() end
+    if self.nextPlan then
+        local _,_,choice = self:Plans(self.nextPlan.place)
+        if not samePlan(self.nextPlan,choice) then self.nextPlan=nil end
+    end
+    if self.prompt and self.prompt:IsShown() then self:UpdateOffer() end
+    self.panel:Refresh()
 end
 
 function Controller:Ask(name, key)
@@ -71,9 +183,10 @@ function Controller:Ask(name, key)
             if not base or self.instance ~= expected or base .. ":" .. (self.generations[zone] or 0) ~= expected then return end
             self.options.zone = zone
             self:Start()
-        end)
+        end,nil,nil,function(prompt) self:OpenPicker(prompt) end)
     end
     self.prompt:Offer(name, key)
+    self:UpdateOffer()
 end
 
 function Controller:ChargeSupplies(phase,minute)
@@ -230,6 +343,8 @@ end
 
 function Controller:Zone(initial, reload, priorKey)
     local name, key = location()
+    self.place = name
+    if self.nextPlan and self.nextPlan.place~=name then self.nextPlan=nil end
     if self.recovery or not self.worldReady then
         self.options.zone = name
         self.panel:Refresh()
@@ -305,6 +420,8 @@ function Controller:Save()
         if type(LootFlowItemLinksDB)=="table" then links.hourlyExits=LootFlowItemLinksDB.hourlyExits end
         LootFlowItemLinksDB = links
         LootFlowItemLinksDB.profile = self.session.profile
+        LootFlowItemLinksDB.route = self.session.route
+        LootFlowItemLinksDB.pendingPreset = self.session.pendingPreset
         if addon.Resets then addon.Resets.Save(self,LootFlowItemLinksDB) end
         LootFlowSessionDB = data
     else
@@ -343,6 +460,19 @@ function Controller:EnterWorld(reload)
     local profiles = self.history and self.history.db.profiles
     self.session.profilePlace = place
     self.session.profile = profiles and profiles[id] and profiles[id].place == place and id or 0
+    if self.session.profile~=0 then
+        local r = LootFlowItemLinksDB.route
+        if type(r)=="table" then
+            self.session.route = addon.RoutePlan(r.name,r.bosses,r.opening)
+            for _,route in ipairs(addon.FarmRoutes(profiles[id]) or {}) do
+                if route.name==r.name and route.bosses==r.bosses and route.opening==r.opening then
+                    self.session.route=route
+                end
+            end
+        end
+    end
+    if type(LootFlowItemLinksDB)=="table" and LootFlowItemLinksDB.pendingPreset==true
+        and self.session.profile==id and addon.CanChangeFarm(self.session) then self.session.pendingPreset=true end
     if self.session.state == "stopped" then self.stoppedZone = saved.zone end
     self.generations, self.lastDungeon = saved.generations, saved.lastDungeon
     -- A new login may reuse line IDs. Only carry them through a UI reload.
@@ -375,6 +505,7 @@ local function openDashboard(c, mode)
 end
 
 function Controller:Action(action, item)
+    if action~="profile" and self.picker then self.picker:Hide() end
     if action == "dashboard" then return openDashboard(self, "overview") end
     if action == "expenses" then
         openDashboard(self,"settings")
@@ -392,19 +523,18 @@ function Controller:Action(action, item)
         self.worldReady = true
         self:Zone(true)
         if self.session == s then self:Start() end
-    elseif action == "profile" and self:ProfileLabel() then
-        self:CheckSupplies()
-        local ids = addon.FarmChoices(self.history.db,s.profilePlace)
-        for i,id in ipairs(ids) do
-            if id == s.profile then s.profile = ids[i%#ids+1] break end
-        end
-        notice("Current session  ·  "..self:ProfileLabel())
+    elseif action == "profile" then
+        self:OpenPicker()
     elseif action == "pause" and s then
         self:CheckSupplies()
         self.panel:ClearHighlight()
         s:Pause()
     elseif action == "resume" and s then
         s:Resume()
+        if s.pendingPreset then
+            s.pendingPreset = nil
+            if s.total.costs==0 and addon.CanChangeFarm(s) then self:ChargeSupplies("start") end
+        end
     elseif action == "stop" and s and s.state ~= "stopped" then
         self:CheckSupplies()
         self:EndReturn()
@@ -857,6 +987,11 @@ function addon.Connect()
         notice("Entry counters unavailable. Existing lockout data left untouched.")
     end
     c.options.updateEntries = function(visits) return c:UpdateEntries(visits) end
+    c.options.planPreview = function()
+        if not c.options.canSwitch then return end
+        local _,_,plan = c:Plans(c.place or c.options.zone)
+        return plan
+    end
     c.options.expenses, c.options.personal = c.pricing.expenses, c.pricing.personal
     if c.pricingLocked then notice("Unknown pricing settings. Using vendor defaults without saving changes.") end
     c.options.layout = loadLayout()

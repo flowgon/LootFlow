@@ -27,6 +27,7 @@ end
 function addon.UnusedFarm(db,id,active)
     local p = db.profiles and db.profiles[id]
     if not p or p.deleted or id == active then return false end
+    if not addon.FarmRoutes(p) then return false end
     for _,r in ipairs(db.sessions) do
         if r.profile == id then return false end
     end
@@ -59,6 +60,82 @@ function addon.SaveFarm(db,place,id,text)
     profiles[id].name = name
     db.profiles = profiles
     return id
+end
+
+-- Plans are optional. Never let a damaged extension hide otherwise valid history.
+local function clean(text,max)
+    if type(text)~="string" or #text>4*max or text:find("[|%c]") then return end
+    text = text:match("^%s*(.-)%s*$")
+    if text~="" and #text:gsub("[\128-\191]","")<=max then return text end
+end
+
+function addon.RoutePlan(name,sequence,opening)
+    name = clean(name,40)
+    if not name or name:lower()=="no route" or type(sequence)~="string" or #sequence>1024 then return end
+    local bosses = {}
+    for entry in (sequence..","):gmatch("(.-),") do
+        local boss = clean(entry,60)
+        if not boss or #bosses>=16 then return end
+        bosses[#bosses+1] = boss
+    end
+    if opening~=nil and opening~="" then
+        opening = clean(opening,96)
+        if not opening then return end
+    end
+    local order = table.concat(bosses,", ")
+    if #order>1024 then return end
+    return {name=name,bosses=order,opening=opening~="" and opening or nil}
+end
+
+function addon.FarmRoutes(p)
+    if p.routes==nil then return {} end
+    if type(p.routes)~="table" then return end
+    local n,seen = 0,{}
+    for i,r in pairs(p.routes) do
+        if type(i)~="number" or i%1~=0 or i<1 or i>12 or type(r)~="table" then return end
+        local plan = addon.RoutePlan(r.name,r.bosses,r.opening)
+        if not plan or plan.name~=r.name or plan.bosses~=r.bosses or plan.opening~=r.opening
+            or seen[r.name:lower()] then return end
+        n,seen[r.name:lower()] = n+1,true
+    end
+    for i=1,n do if not p.routes[i] then return end end
+    return p.routes
+end
+
+function addon.AddRoute(p,name,sequence,opening)
+    local routes = addon.FarmRoutes(p)
+    if not routes then return nil,"Unrecognized routes kept. Editing unavailable." end
+    if #routes>=12 then return nil,"This farm already has 12 routes." end
+    local plan = addon.RoutePlan(name,sequence,opening)
+    if not plan then return nil,"Use a short name and 1–16 bosses without markup." end
+    for _,r in ipairs(routes) do
+        if r.name:lower()==plan.name:lower() then return nil,"That route name is already in use." end
+    end
+    routes[#routes+1] = plan
+    p.routes = routes
+    return plan
+end
+
+function addon.FarmPlans(db,place)
+    local ids,default = addon.FarmChoices(db,place)
+    local list,favorite = {},nil
+    for _,id in ipairs(ids) do
+        local p = id~=0 and db.profiles[id]
+        local function add(route)
+            local choice = {place=place,id=id,name=p and p.name or place,route=route}
+            list[#list+1] = choice
+            if id==default and (not favorite or (route and p.defaultRoute==route.name)) then
+                favorite = choice
+            end
+        end
+        add()
+        if p then for _,route in ipairs(addon.FarmRoutes(p) or {}) do add(route) end end
+    end
+    return list,favorite
+end
+
+function addon.CanChangeFarm(s)
+    return s.state~="stopped" and s.total.kills==0 and s.total.coins==0 and #s.batches==0 and not s.hasBoss
 end
 
 local function dungeon(r)

@@ -261,6 +261,7 @@ class Statistics(ClientFixture, unittest.TestCase):
         confirm(self.p, self.p.stop)
         click(self.p.play)
         click(self.p.profile)
+        click(self.ctrl.picker.rows[1].use)
         self.assertEqual(self.ctrl.session.profile, 0)
         bosses = {31: "Rotgrip", 72: "Landslide", 94: "Princess Theradras"}
         for i, order in enumerate([(94, 31, 72), (72, 31, 94), (31,)]):

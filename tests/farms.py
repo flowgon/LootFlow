@@ -6,6 +6,187 @@ from recovery import plain_data
 
 
 class Farms(ClientFixture, unittest.TestCase):
+    def plans(self, mode="panel", count=2):
+        routes = [dict(name=f"Order {i}", bosses="Alpha, Beta") for i in range(1, count+1)]
+        profile = dict(place="Maraudon", name="Four bosses", routes=routes, default=True, defaultRoute="Order 1")
+        self.login(history=dict(version=1, period=0, sessions=[], profiles=[profile]),
+                   layout=dict(version=1, mode=mode))
+
+    def test_quick_start_all_layouts_one_time_and_default(self):
+        for mode in ("panel", "compact", "bar"):
+            self.plans(mode)
+            self.enter("Maraudon")
+            anchor = self.p.bar.cells.zone if mode == "bar" else (
+                self.p.compact.profile if mode == "compact" else self.p.profile)
+            click(anchor)
+            f = self.ctrl.picker
+            self.assertTrue(f.rows[3].line.shown)
+            row = f.rows[4]
+            row.Fire(row, "OnEnter")
+            tip = self.c.addon.Graphite.tooltip
+            self.assertIn("Alpha", plain(tip.rows[2].left))
+            self.assertIn("Beta", plain(tip.rows[3].left))
+            click(row.star)
+            self.assertIsNone(self.ctrl.session)
+            click(f.rows[2].use)
+            self.assertEqual(self.ctrl.session.profile, 1)
+            self.assertIsNone(self.ctrl.session.route)
+            self.loot(1)
+            self.ctrl.Action(self.ctrl, "stop")
+            click(self.p.play if mode == "panel" else self.p[mode].play)
+            self.assertEqual(self.ctrl.session.route.name, "Order 2")
+            self.assertEqual(len(self.g.LootFlowEntriesDB.entries), 1)
+
+    def test_switch_while_paused_then_recover_and_preserve_history(self):
+        self.plans()
+        self.enter("Maraudon")
+        click(self.p.play)
+        self.api.advance(10)
+        click(self.p.play)
+        click(self.p.profile)
+        click(self.ctrl.picker.rows[4].use)
+        s = self.ctrl.session
+        self.assertEqual((s.state, s.total.clock.Elapsed(s.total.clock)), ("paused", 10))
+        self.assertEqual(len(s.runs), 1)
+        self.api.emit("PLAYER_LOGOUT")
+        self.login(history=plain_data(self.g.LootFlowHistoryDB), saved=plain_data(self.g.LootFlowSessionDB),
+                   links=plain_data(self.g.LootFlowItemLinksDB))
+        self.enter("Maraudon")
+        self.assertEqual(self.ctrl.session.route.name, "Order 2")
+        click(self.p.play)
+        self.finish()
+        self.assertEqual(self.g.LootFlowHistoryDB.sessions[1].route.name, "Order 2")
+
+    def test_lock_on_first_activity_even_with_picker_open_and_after_split(self):
+        for event in ("coins", "kills", "boss", "pending"):
+            self.plans()
+            self.enter("Maraudon")
+            click(self.p.play)
+            click(self.p.profile)
+            f,s = self.ctrl.picker,self.ctrl.session
+            if event == "boss":
+                self.api.emit("BOSS_KILL", 1, "Beta")
+            elif event == "pending":
+                self.g.price = None
+                self.loot(1)
+                self.assertEqual(len(s.batches), 1)
+            else:
+                s.Record(s, "first", event, 1)
+            click(f.rows[1].use)
+            self.assertTrue(f.locked)
+            self.assertEqual((s.profile, s.route.name), (1, "Order 1"))
+            click(f.close)
+            confirm(self.p, self.p.nextRun)
+            click(self.p.profile)
+            self.assertTrue(f.locked)
+            self.assertFalse(f.rows[1].use.shown)
+
+    def test_broken_optional_routes_leave_history_and_farms_available(self):
+        self.plans()
+        history = plain_data(self.g.LootFlowHistoryDB)
+        history["profiles"][1]["routes"][1]["bosses"] = "|r"
+        self.login(history=history)
+        self.enter("Maraudon")
+        click(self.p.profile)
+        f = self.ctrl.picker
+        self.assertFalse(f.rows[3].shown)
+        click(f.rows[2].use)
+        self.assertEqual(self.ctrl.session.profile, 1)
+        self.assertIsNone(self.ctrl.session.route)
+        self.finish()
+        self.assertEqual(self.g.LootFlowHistoryDB.profiles[1].routes[1].bosses, "|r")
+        self.assertEqual(self.g.LootFlowHistoryDB.sessions[1].profile, 1)
+
+    def test_prompt_direct_start_defaults_and_decline(self):
+        self.plans()
+        self.ctrl.options.askStart = True
+        self.enter("Maraudon")
+        prompt = self.ctrl.prompt
+        click(prompt.choose)
+        picker = self.ctrl.picker
+        click(picker.rows[4].star)
+        self.assertEqual(prompt.plan.route.name, "Order 2")
+        click(prompt.later)
+        click(picker.rows[1].use)
+        self.assertIsNone(self.ctrl.session)
+        self.enter(None)
+        self.enter("Maraudon")
+        click(prompt.choose)
+        click(picker.rows[3].use)
+        self.assertEqual(self.ctrl.session.route.name, "Order 1")
+        self.assertFalse(prompt.shown)
+        self.assertFalse(picker.shown)
+
+    def test_entry_choice_hidden_tracker_and_stale_zone(self):
+        self.plans()
+        self.ctrl.options.askStart = True
+        click(self.p.hide)
+        self.enter("Maraudon")
+        f = self.ctrl.prompt
+        self.assertEqual(f.plan.route.name, "Order 1")
+        click(f.choose)
+        click(self.ctrl.picker.rows[4])
+        self.assertEqual(f.plan.route.name, "Order 2")
+        self.assertIsNone(self.ctrl.session)
+        click(f.start)
+        self.assertEqual(self.ctrl.session.route.name, "Order 2")
+        self.assertFalse(self.p.frame.shown)
+        self.plans()
+        self.ctrl.options.askStart = True
+        self.enter("Maraudon")
+        click(self.ctrl.prompt.choose)
+        self.g.dungeon = "Elsewhere"
+        click(self.ctrl.picker.rows[4].use)
+        self.assertIsNone(self.ctrl.session)
+        self.assertIsNone(self.ctrl.nextPlan)
+
+    def test_automatic_entry_and_default_survive_manual_choice(self):
+        self.plans()
+        self.ctrl.options.autoStart = self.ctrl.options.askStart = True
+        self.enter("Maraudon")
+        self.assertIsNone(self.ctrl.prompt)
+        self.assertEqual(self.ctrl.session.route.name, "Order 1")
+        click(self.p.profile)
+        click(self.ctrl.picker.rows[1].use)
+        self.assertEqual(self.ctrl.session.profile, 0)
+        self.assertIsNone(self.ctrl.session.route)
+        self.finish()
+        self.enter(None)
+        self.enter("Maraudon")
+        self.assertEqual(self.ctrl.session.route.name, "Order 1")
+
+    def test_create_preview_scroll_and_delete_route(self):
+        self.plans(count=5)
+        self.enter("Maraudon")
+        s = self.open()
+        click(s.tabs["Manage farms"])
+        m = s.manage
+        click(m.rows[2].routes)
+        f = m.routes
+        f.opening.SetText(f.opening,"First + Second")
+        for name,order in [("Bad|r","Alpha"), ("Order 1","Beta"), ("Empty","A,,B"), ("Return","Beta,Alpha")]:
+            f.name.SetText(f.name,name)
+            f.order.SetText(f.order,order)
+            click(f.add)
+        self.assertEqual(len(f.profile.routes), 6)
+        self.assertEqual(f.rows[3].route.bosses, "Beta, Alpha")
+        self.assertEqual(f.rows[3].route.opening, "First + Second")
+        click(f.done)
+        click(self.p.profile)
+        picker = self.ctrl.picker
+        for _ in range(6):
+            picker.Fire(picker,"OnMouseWheel",-1)
+        self.assertEqual(picker.rows[5].plan.route.name, "Return")
+        click(picker.rows[5].use)
+        click(m.rows[2].routes)
+        for _ in range(3):
+            f.Fire(f,"OnMouseWheel",-1)
+        click(f.rows[3].remove)
+        self.assertEqual(len(f.profile.routes), 6)
+        click(f.rows[3].remove)
+        self.assertEqual(len(f.profile.routes), 5)
+        self.assertEqual(self.ctrl.session.route.name, "Return")
+
     def test_compare_picker_backdrop_covers_visible_choices(self):
         for i in range(10):
             self.enter("Farm " + str(i))
@@ -142,8 +323,10 @@ class Farms(ClientFixture, unittest.TestCase):
         click(self.p.play)
         self.assertEqual(self.ctrl.session.profile, 0)
         click(self.p.profile)
+        click(self.ctrl.picker.rows[2].use)
         self.assertEqual(self.ctrl.session.profile, 1)
         click(self.p.profile)
+        click(self.ctrl.picker.rows[1].use)
         self.finish()
         self.assertEqual(len(s.list), 2)
         d = self.ctrl.dashboard

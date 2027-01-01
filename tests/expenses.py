@@ -809,6 +809,26 @@ class Expenses(ClientFixture, unittest.TestCase):
         click(v.save)
         self.assertEqual((s.current.costs, s.total.costs), (37500, 95750))
 
+    def test_early_farm_switch_applies_start_preset_once_on_resume(self):
+        self.login(history=dict(version=1, period=0, sessions=[],
+                                profiles=[dict(place="Sunken Temple", name="Dragons")]))
+        v = self.preset()
+        self.assertEqual(v.preset.profile, 1)
+        click(self.p.play)
+        s = self.ctrl.session
+        self.assertEqual(s.total.costs, 0)
+        click(self.p.play)
+        click(self.p.profile)
+        click(self.ctrl.picker.rows[2].use)
+        self.assertEqual((s.profile, s.total.costs), (1, 0))
+        click(self.p.play)
+        self.assertEqual(s.total.costs, 57500)
+        for i in (1,2):
+            click(self.p.profile)
+            click(self.ctrl.picker.rows[i].use)
+        self.assertEqual(s.total.costs, 57500)
+        self.assertEqual(len(s.runs), 1)
+
     def test_custom_farm_auto_scope_and_duplicate_assignment(self):
         self.login(history={"version": 1, "period": 0, "sessions": {},
                             "profiles": {1: {"name": "Dragons", "place": "Sunken Temple", "default": True}}})
@@ -828,6 +848,9 @@ class Expenses(ClientFixture, unittest.TestCase):
         click(self.p.play)
         self.assertEqual(self.ctrl.session.total.costs, 57500)
         self.ctrl.Action(self.ctrl, "profile")
+        self.assertIn("Existing costs", plain(self.ctrl.picker.note))
+        click(self.ctrl.picker.rows[1].use)
+        self.assertEqual(self.ctrl.session.profile, 0)
         self.loot(1)
         confirm(self.p, self.p.nextRun)
         self.assertEqual(self.ctrl.session.total.costs, 57500)

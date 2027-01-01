@@ -33,6 +33,7 @@ UI/Values.lua
 UI/Dashboard.lua
 UI/Statistics.lua
 UI/Sessions.lua
+UI/FarmPicker.lua
 UI/Farms.lua
 UI/Feed.lua
 UI/Loot.lua

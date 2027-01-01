@@ -176,6 +176,8 @@ function addon.RecordHistory(c)
         runs=data.runs, drops=data.batches,
     }
     rows[r.id] = r
-    if s.profilePlace == farm and s.profile and s.profile > 0 then r.profile = s.profile end
+    if s.profilePlace == farm and s.profile and s.profile > 0 then
+        r.profile,r.route = s.profile,s.route
+    end
     h.details = h.details + count
 end
