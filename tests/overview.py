@@ -182,6 +182,129 @@ class Overview(ClientFixture, unittest.TestCase):
         self.assertIsNone(self.g.LootFlowLayoutDB.font)
         self.assertTrue(self.p.fields.rate.fontPath.endswith("SemiBold.ttf"))
 
+    def test_highlight_preview_is_isolated_even_with_hidden_tracker(self):
+        for mode in ("panel", "compact", "bar"):
+            self.login(layout={"version": 1, "mode": mode})
+            self.g.SlashCmdList.LOOTFLOW("hide")
+            s = self.settings_page()
+            click(s.tabs.Appearance)
+            self.assertFalse(s.stage.shown)
+            click(s.highlightsTab)
+            self.assertTrue(s.stage.shown and s.effects.shown and s.triggers.shown)
+            self.assertFalse(s.trackerControls.shown)
+            s.tracker.frame.centerY = 1050
+            for key in ("legendary", "epic", "rare", "valuable", "milestone", "fastest"):
+                self.assertEqual(s.alerts[key].check.shown, key in ("epic","legendary"))
+                click(s.tests[key])
+                h = s.tracker.frame.halo
+                self.assertTrue(h.shown)
+                self.assertEqual(h.event, key)
+                self.assertEqual(h.banner.shown, key in ("milestone", "fastest"))
+                if h.banner.shown:
+                    h.Fire(h, "OnUpdate")
+                    self.assertEqual((h.banner.anchor, h.banner.x, h.banner.y), ("BOTTOM", 0, -8))
+            self.assertIn("11:50", plain(h.text))
+            self.assertEqual((h.banner.w, h.banner.h, h.banner.anchor), (228, 32, "BOTTOM"))
+            self.assertGreater(h.text.size, 15)
+            self.assertEqual(list(h.border.color.values()), list(h.strips[1].tint.values()))
+            self.assertIsNone(self.g.LootFlowLayoutDB.highlights)
+            self.assertFalse(self.p.frame.shown)
+            self.assertIsNone(self.p.frame.halo)
+            self.assertIsNone(self.ctrl.session)
+            click(s.trackerTab)
+            self.assertFalse(h.shown or s.stage.shown or s.effects.shown)
+            self.assertTrue(s.trackerControls.shown)
+
+    def test_highlight_controls_survive_reload_and_respect_limits(self):
+        s = self.settings_page()
+        click(s.tabs.Appearance)
+        click(s.highlightsTab)
+        click(s.alerts.epic)
+        click(s.alerts.valuable)
+        click(s.adjust.intensity.less)
+        click(s.adjust.duration.more)
+        self.g.IsShiftKeyDown = lambda: True
+        click(s.adjust.threshold.more)
+        click(s.edge)
+        h = s.tracker.frame.halo
+        self.assertEqual((h.event, h.duration, h.strength), ("valuable", 3, .7))
+        self.assertTrue(h.strips[1].shown)
+        self.assertFalse(h.strips[2].shown)
+        layout = plain_data(self.g.LootFlowLayoutDB)
+        self.assertEqual(layout["highlights"], dict(epic=False, valuable=True, intensity=70,
+                                                    duration=3, threshold=60, edge=True))
+        self.login(layout=layout)
+        s = self.settings_page()
+        click(s.tabs.Appearance)
+        click(s.highlightsTab)
+        self.assertFalse(s.alerts.epic.check.shown)
+        self.assertTrue(s.alerts.valuable.check.shown)
+        self.assertEqual(plain(s.adjust.threshold.value), "60g")
+        for _ in range(7):
+            click(s.adjust.duration.more)
+            click(s.adjust.intensity.less)
+        click(s.glow)
+        h = s.tracker.frame.halo
+        self.assertTrue(h.strips[2].shown)
+        self.assertEqual((h.duration, h.strength), (5, .1))
+        click(s.tabs.Tracking)
+        self.assertFalse(h.shown)
+
+    def test_highlight_gradients_join_and_recolor(self):
+        s = self.settings_page()
+        click(s.tabs.Appearance)
+        click(s.highlightsTab)
+        for key in ("epic", "legendary"):
+            click(s.tests[key])
+            strips = s.tracker.frame.halo.strips
+            for first in range(5, 9):
+                last = .78
+                for i in range(first, len(strips)+1, 4):
+                    g = strips[i].gradient
+                    near, far = (g.low, g.high) if first in (5, 8) else (g.high, g.low)
+                    self.assertEqual(near.a, last)
+                    self.assertLess(far.a, near.a)
+                    self.assertEqual([near.r, near.g, near.b], list(strips[1].tint.values()))
+                    last = far.a
+                self.assertEqual(last, 0)
+
+    def test_highlight_milestone_presets_and_reload(self):
+        s = self.settings_page()
+        click(s.tabs.Appearance)
+        click(s.highlightsTab)
+        row = s.adjust.milestoneGold
+        self.assertEqual(plain(row.value), "100g")
+        click(row.less)
+        click(row.less)
+        self.assertFalse(row.less.enabled)
+        for gold in (25, 50, 100, 250, 500, 1000):
+            if gold != 25:
+                click(row.more)
+            self.assertEqual(plain(row.value), f"{gold:,}g")
+            self.assertEqual(plain(s.tracker.frame.halo.text), f"{gold:,}g earned this session")
+            self.assertFalse(s.alerts.milestone.check.shown)
+        self.assertFalse(row.more.enabled)
+        click(s.alerts.legendary)
+        self.login(layout=plain_data(self.g.LootFlowLayoutDB))
+        s = self.settings_page()
+        click(s.tabs.Appearance)
+        click(s.highlightsTab)
+        self.assertFalse(s.alerts.legendary.check.shown)
+        self.assertEqual(plain(s.adjust.milestoneGold.value), "1,000g")
+
+    def test_highlight_unknown_preferences_preserved(self):
+        for value in ("future", {"epic": 1}, {"unknown": True}, {"duration": 0},
+                      {"legendary": "yes"}, {"milestoneGold": 0}, {"milestoneGold": 125}):
+            self.login(layout={"version": 1, "highlights": value})
+            s = self.settings_page()
+            click(s.tabs.Appearance)
+            click(s.highlightsTab)
+            self.assertFalse(s.alerts.epic.enabled or s.edge.enabled or s.adjust.duration.less.enabled)
+            click(s.alerts.epic)
+            click(s.tests.epic)
+            self.assertTrue(s.tracker.frame.halo.shown)
+            self.assertEqual(plain_data(self.g.LootFlowLayoutDB)["highlights"], value)
+
     def test_appearance_changes_and_reload(self):
         s = self.settings_page()
         click(s.tabs.Appearance)

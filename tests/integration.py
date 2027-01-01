@@ -86,6 +86,266 @@ class ClientFixture:
 
 
 class Integration(ClientFixture, unittest.TestCase):
+    def highlight_session(self, mode="panel", **options):
+        layout = dict(version=1, mode=mode)
+        if options:
+            layout["highlights"] = options
+        self.login(layout=layout, restricted=True, before_login="""
+            local fallback = C_Item.GetItemInfo
+            C_Item.GetItemInfo = function(id)
+                if id == 901 or (id == 902 and ready) or id == 903 or id == 904 or (id == 905 and ready) then
+                    return "Sample gear", nil, id >= 904 and 5 or id == 903 and 3 or 4,
+                        nil, nil, nil, nil, nil, nil, 123, 250000
+                end
+                return fallback(id)
+            end
+        """)
+        self.enter()
+        click(self.p.play)
+        return self.ctrl.session
+
+    def gear(self, item, line):
+        self.api.emit("CHAT_MSG_LOOT", f"You receive loot: |Hitem:{item}|h[Sample gear]|h.", *([None]*9), line)
+
+    def test_highlight_defaults_fade_and_legendary_priority_on_all_layouts(self):
+        for mode in ("panel", "compact", "bar"):
+            session = self.highlight_session(mode)
+            f = self.p.frame
+            size = f.w, f.h
+            self.gear(903, 1)
+            self.loot(2, "x250")
+            self.api.emit("CHAT_MSG_MONEY", "You loot 200 Gold")
+            self.assertIsNone(f.halo)
+            self.gear(901, 3)
+            h = f.halo
+            self.assertEqual((h.event, h.duration, h.alpha, h.mouse), ("epic", 2.5, 0, False))
+            self.assertFalse(h.banner.shown)
+            self.api.advance(.5)
+            h.Fire(h, "OnUpdate")
+            self.assertAlmostEqual(h.alpha, .8)
+            self.api.advance(1.6)
+            h.Fire(h, "OnUpdate")
+            self.assertTrue(0 < h.alpha < .8)
+            self.api.advance(.5)
+            h.Fire(h, "OnUpdate")
+            self.assertFalse(h.shown)
+            self.assertIsNone(h.scripts.OnUpdate)
+            self.gear(901, 3)
+            self.api.emit("CHAT_MSG_LOOT", "opaque")
+            self.api.emit("GET_ITEM_INFO_RECEIVED", 901, True)
+            self.assertFalse(h.shown)
+            self.assertEqual((f.w, f.h), size)
+            self.assertEqual(len(session.batches), 3)
+            self.gear(901, 4)
+            self.gear(904, 5)
+            self.gear(901, 6)
+            self.assertEqual(h.event, "legendary")
+            self.assertEqual(list(h.strips[1].tint.values()), [1, .5, 0])
+            self.assertFalse(h.banner.shown)
+
+    def test_highlight_delayed_legendary_and_opt_out(self):
+        self.highlight_session(epic=False)
+        self.gear(905, 1)
+        self.assertIsNone(self.p.frame.halo)
+        self.g.ready = True
+        self.api.emit("GET_ITEM_INFO_RECEIVED", 905, True)
+        self.assertEqual(self.p.frame.halo.event, "legendary")
+        self.highlight_session(legendary=False)
+        self.gear(904, 1)
+        self.assertIsNone(self.p.frame.halo)
+        self.gear(901, 2)
+        self.assertEqual(self.p.frame.halo.event, "epic")
+
+    def test_highlight_milestone_interval_changes_during_session(self):
+        self.highlight_session(milestone=True, milestoneGold=25)
+        self.api.emit("CHAT_MSG_MONEY", "You loot 99 Gold")
+        h = self.p.frame.halo
+        self.assertEqual(plain(h.text), "75g earned this session")
+        self.g.SlashCmdList.LOOTFLOW("settings")
+        s = self.ctrl.dashboard.preferences
+        click(s.tabs.Appearance)
+        click(s.highlightsTab)
+        click(s.adjust.milestoneGold.more)
+        self.assertFalse(h.shown)
+        self.api.emit("CHAT_MSG_MONEY", "You loot 1 Gold")
+        self.assertEqual(plain(h.text), "100g earned this session")
+        click(s.adjust.milestoneGold.less)
+        self.api.emit("CHAT_MSG_MONEY", "You loot 24 Gold")
+        self.assertFalse(h.shown)
+        self.p.frame.centerY = 1080
+        self.api.emit("CHAT_MSG_MONEY", "You loot 1 Gold")
+        self.assertEqual(plain(h.text), "125g earned this session")
+        self.assertEqual(h.banner.anchor, "TOP")
+
+    def test_highlight_caption_tracks_viewport_across_layouts(self):
+        for mode in ("panel", "compact", "bar"):
+            self.highlight_session(mode, milestone=True)
+            root, frame = self.g.UIParent, self.p.frame
+            root.SetScale(root, .75)
+            root.SetSize(root, 1920, 1440)
+            frame.SetScale(frame, 1.25)
+            frame.center, frame.centerY = 768, 580
+            self.api.emit("CHAT_MSG_MONEY", "You loot 100 Gold")
+            halo = frame.halo
+            b = halo.banner
+            self.assertEqual((b.anchor, b.relative, b.x, b.y), ("TOP", "BOTTOM", 0, 8))
+            # Move the tracker while the same caption is still fading.
+            for y, point, offset in ((576, "BOTTOM", -8), (575, "BOTTOM", -8), (577, "TOP", 8)):
+                frame.centerY = y
+                halo.Fire(halo, "OnUpdate")
+                self.assertEqual((b.anchor, b.y), (point, offset), mode)
+            frame.SetScale(frame, .75)
+            halo.Fire(halo, "OnUpdate")
+            self.assertEqual(b.anchor, "BOTTOM")
+            root.SetSize(root, 1280, 800)
+            halo.Fire(halo, "OnUpdate")
+            self.assertEqual(b.anchor, "TOP")
+            self.gear(901, 7)
+            halo.Fire(halo, "OnUpdate")
+            self.assertFalse(b.shown)
+
+    def test_highlight_caption_screen_edges_and_limited_clearance(self):
+        self.highlight_session(milestone=True)
+        root, frame = self.g.UIParent, self.p.frame
+        root.SetSize(root, 1500, 1000)
+        frame.SetScale(frame, 1.25)
+        frame.center, frame.centerY = 90, 400
+        self.api.emit("CHAT_MSG_MONEY", "You loot 100 Gold")
+        halo = frame.halo
+        b = halo.banner
+        self.assertEqual(frame.center+b.x-b.w/2, 0)
+        frame.center = 1150
+        halo.Fire(halo, "OnUpdate")
+        self.assertEqual(frame.center+b.x+b.w/2, 1200)
+        frame.center = 600
+        for height in (726, 760, 810):
+            frame.SetSize(frame, 320, height)
+            halo.Fire(halo, "OnUpdate")
+            self.assertEqual(b.anchor, "BOTTOM")
+            self.assertEqual(b.x, 0)
+            self.assertEqual(frame.centerY+height/2-b.y+b.h, 800)
+        frame.centerY = 401
+        halo.Fire(halo, "OnUpdate")
+        self.assertEqual(b.anchor, "TOP")
+        self.assertEqual(frame.centerY-height/2-b.y-b.h, 0)
+        root.SetSize(root, 200, 1000)
+        halo.Fire(halo, "OnUpdate")
+        self.assertFalse(b.shown)
+        root.SetSize(root, 1500, 1000)
+        halo.Fire(halo, "OnUpdate")
+        self.assertTrue(b.shown)
+
+    def test_highlight_gradient_fallback(self):
+        self.highlight_session()
+        self.g.CreateColor = None
+        self.gear(901, 1)
+        h = self.p.frame.halo
+        self.assertTrue(h.shown)
+        self.assertGreater(h.strips[5].alpha, h.strips[17].alpha)
+
+    def test_highlight_priority_stack_threshold_and_suppression(self):
+        self.highlight_session(rare=True, valuable=True, milestone=True, threshold=50)
+        self.loot(1, "x199")
+        self.assertIsNone(self.p.frame.halo)
+        self.gear(903, 2)
+        h = self.p.frame.halo
+        self.assertEqual(h.event, "rare")
+        self.loot(3, "x200")
+        self.assertEqual(h.event, "valuable")
+        self.gear(901, 4)
+        self.assertEqual(h.event, "epic")
+        self.api.advance(1)
+        self.gear(903, 5)
+        self.gear(901, 6)
+        self.assertEqual((h.event, h.started), ("epic", 0))
+        click(self.p.play)
+        self.gear(901, 7)
+        self.assertFalse(h.shown)
+        click(self.p.play)
+        self.g.SlashCmdList.LOOTFLOW("hide")
+        self.gear(901, 8)
+        self.g.SlashCmdList.LOOTFLOW("panel")
+        self.assertFalse(h.shown)
+        self.gear(901, 10)
+        self.assertTrue(h.shown)
+        self.g.SlashCmdList.LOOTFLOW("unlock")
+        self.gear(901, 9)
+        self.assertFalse(h.shown)
+
+    def test_late_highlights_expire_and_never_replay(self):
+        for reason in ("fresh", "expired", "pause", "hide", "edit", "stop"):
+            session = self.highlight_session()
+            self.gear(902, 1)
+            self.assertIsNone(self.p.frame.halo)
+            if reason == "expired":
+                self.api.advance(6)
+            elif reason == "pause":
+                click(self.p.play)
+                click(self.p.play)
+            elif reason == "hide":
+                self.g.SlashCmdList.LOOTFLOW("hide")
+                self.g.SlashCmdList.LOOTFLOW("panel")
+            elif reason == "edit":
+                self.ctrl.ChangeRule(self.ctrl, None, 902, None, 1000000)
+            elif reason == "stop":
+                confirm(self.p, self.p.stop)
+            self.g.ready = True
+            self.api.emit("GET_ITEM_INFO_RECEIVED", 902, True)
+            h = self.p.frame.halo
+            self.assertEqual(h is not None, reason == "fresh", reason)
+            if h:
+                self.assertEqual(h.event, "epic")
+                self.api.advance(3)
+                h.Fire(h, "OnUpdate")
+                self.api.emit("GET_ITEM_INFO_RECEIVED", 902, True)
+                self.assertFalse(h.shown)
+            self.assertEqual(len(session.batches), 1)
+
+    def test_highlight_milestones_ignore_personal_and_repricing(self):
+        s = self.highlight_session(milestone=True, valuable=True)
+        self.ctrl.ChangeRule(self.ctrl, None, 8170, None, 2000000)
+        self.loot(1)
+        self.assertIsNone(self.p.frame.halo)
+        self.api.emit("CHAT_MSG_MONEY", "You loot 99 Gold")
+        self.assertIsNone(self.p.frame.halo)
+        s.SetExpense(s, 1, 150000)
+        self.api.emit("CHAT_MSG_MONEY", "You loot 1 Gold")
+        h = self.p.frame.halo
+        self.assertEqual(h.event, "milestone")
+        self.assertIn("100g", h.text.text)
+        self.api.advance(3)
+        h.Fire(h, "OnUpdate")
+        self.api.emit("CHAT_MSG_MONEY", "You loot 251 Gold")
+        self.assertIn("300g", h.text.text)
+        self.assertEqual(s.total.coins, 3510000)
+
+    def test_fastest_highlight_on_completed_runs_only(self):
+        for finish in ("manual", "exit", "stop"):
+            s = self.highlight_session(fastest=True)
+            self.loot(1)
+            self.api.advance(75)
+            confirm(self.p, self.p.nextRun)
+            self.loot(2)
+            self.api.advance(75)
+            confirm(self.p, self.p.nextRun)
+            self.api.advance(2)
+            confirm(self.p, self.p.nextRun)
+            self.assertEqual(len(s.runs), 3)
+            self.loot(3)
+            self.api.advance(54)
+            self.assertIsNone(self.p.frame.halo)
+            self.p.frame.centerY = 680
+            if finish == "exit":
+                self.enter(None)
+            elif finish == "stop":
+                confirm(self.p, self.p.stop)
+            else:
+                confirm(self.p, self.p.nextRun)
+            h = self.p.frame.halo
+            self.assertEqual(h.event, "fastest")
+            self.assertIn("00:54", h.text.text)
+            self.assertEqual(h.banner.anchor, "TOP")
+
     def test_attached_stop_only_accepts_a_separate_click(self):
         self.login(before_login="UISpecialFrames = {}")
         self.enter()

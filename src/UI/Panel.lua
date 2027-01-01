@@ -455,7 +455,10 @@ local function trackerFrame(parent, p, mode)
         if p.frame == f and p.onVisibilityChanged then p.onVisibilityChanged(f:IsShown()) end
     end
     f:SetScript("OnHide", function()
-        if p.frame == f then p:DismissConfirmation() end
+        if p.frame == f then
+            p:DismissConfirmation()
+            p:ClearHighlight()
+        end
         ui.hideTip(f)
         f:StopMovingOrSizing()
         visibilityChanged()
@@ -576,6 +579,7 @@ function Panel:Home()
 end
 
 function Panel:SetLayout(mode)
+    if self.tools and self.tools.original then self:ClearHighlight() end
     if self.layoutMenu then self.layoutMenu:Hide() end
     if mode == "bar" and not self.bar then
         if not addon.NewBar then
@@ -797,6 +801,7 @@ end
 
 function Panel:SetSession(session)
     self:DismissConfirmation()
+    self:ClearHighlight()
     self.session, self.whole = session, false
     self.browse, self.inspected, self.runOffset, self.runCount = nil, nil, 0, 0
     self:Refresh()
@@ -1457,4 +1462,142 @@ function ui.option(b, centered)
     end
     b:Select(false)
     return b
+end
+
+ui.highlights = {
+    legendary = { priority=6, color={1,.50,0} },
+    epic      = { priority=5, color={.79,.44,1} },
+    valuable  = { priority=4, color={1,.75,.32} },
+    rare      = { priority=3, color={.27,.64,1} },
+    milestone = { priority=2, color={1,.83,.43} },
+    fastest   = { priority=1, color=mint },
+}
+
+-- Match alpha at adjacent stops so the light falls off continuously. Keep
+-- the single bright top line separate for the reduced effect.
+local captionWidth,captionHeight,captionGap = 228,32,8
+local function makeHalo(host)
+    local f = CreateFrame("Frame",nil,host)
+    f:Hide()
+    f:SetAllPoints(host)
+    f:EnableMouse(false)
+    f.strips = {}
+    local function strip(a,b,x,y,dx,dy,w,h,axis,low,high)
+        local t = f:CreateTexture(nil,"OVERLAY")
+        t:SetSize(w,h)
+        t:SetPoint(a,f,a,x,y)
+        t:SetPoint(b,f,b,dx,dy)
+        t:SetColorTexture(1,1,1)
+        if axis and t.SetGradient and CreateColor then
+            t.axis,t.low,t.high = axis,low,high
+        elseif axis then
+            t:SetAlpha((low+high)/2)
+        end
+        f.strips[#f.strips+1] = t
+    end
+    strip("TOPLEFT","TOPRIGHT",0,1,0,1,1,3)
+    strip("BOTTOMLEFT","BOTTOMRIGHT",0,-1,0,-1,1,1)
+    strip("TOPLEFT","BOTTOMLEFT",-1,1,-1,-1,1,1)
+    strip("TOPRIGHT","BOTTOMRIGHT",1,1,1,-1,1,1)
+    local inner,near = 1,.78
+    for _,stop in ipairs({{3,.40},{6,.17},{10,.055},{16,0}}) do
+        local d,far = unpack(stop)
+        local width = d-inner
+        strip("TOPLEFT","TOPRIGHT",-inner,d,inner,d,1,width,"VERTICAL",near,far)
+        strip("BOTTOMLEFT","BOTTOMRIGHT",-inner,-d,inner,-d,1,width,"VERTICAL",far,near)
+        strip("TOPLEFT","BOTTOMLEFT",-d,d,-d,-d,width,1,"HORIZONTAL",far,near)
+        strip("TOPRIGHT","BOTTOMRIGHT",d,d,d,-d,width,1,"HORIZONTAL",near,far)
+        inner,near = d,far
+    end
+    f.banner = CreateFrame("Frame",nil,f)
+    f.banner:SetSize(captionWidth,captionHeight)
+    f.border = framed(f.banner,0,0,captionWidth,captionHeight,mint,surface)
+    f.text = label(f.banner,10,0,captionWidth-20,captionHeight,16,"CENTER","",mint,true)
+    f:SetScript("OnHide",function(self) self:SetScript("OnUpdate",nil) end)
+    return f
+end
+
+local function stopColor(spec,alpha)
+    spec.stops = spec.stops or {}
+    if not spec.stops[alpha] then
+        local r,g,b = unpack(spec.color)
+        spec.stops[alpha] = CreateColor(r,g,b,alpha)
+    end
+    return spec.stops[alpha]
+end
+
+-- The sample has reserved space above it. For live layouts, measure the
+-- viewport in the tracker's own units so anchors and margins use one scale.
+local function positionCaption(f)
+    local banner = f.banner
+    local above,dx,gap = true,0,captionGap
+    if f.liveCaption then
+        local host = f:GetParent()
+        local x,y = host:GetCenter()
+        if not x or not y then banner:Hide() return end
+        local ratio = UIParent:GetEffectiveScale()/host:GetEffectiveScale()
+        local w,h = UIParent:GetWidth()*ratio,UIParent:GetHeight()*ratio
+        if w<captionWidth or h<captionHeight then banner:Hide() return end
+        local half = host:GetHeight()/2
+        local top,bottom = h-y-half,y-half
+        -- The roomier side faces the screen centre. Prefer above on a tie.
+        above = top>=bottom
+        -- If neither side fits, give up the gap first, then overlap only
+        -- as much of the tracker as needed to keep the caption on screen.
+        gap = math.min(captionGap,math.max(top,bottom)-captionHeight)
+        local margin = captionWidth/2
+        dx = math.max(margin,math.min(x,w-margin))-x
+    end
+    if banner.above~=above or banner.dx~=dx or banner.gap~=gap then
+        banner.above,banner.dx,banner.gap = above,dx,gap
+        banner:ClearAllPoints()
+        banner:SetPoint(above and "BOTTOM" or "TOP",f,above and "TOP" or "BOTTOM",dx,above and gap or -gap)
+    end
+    if not banner:IsShown() then banner:Show() end
+end
+
+local function fadeHighlight(f)
+    local t = (GetTime()-f.started)/f.duration
+    if t >= 1 then f:Hide() return end
+    if f.liveCaption then positionCaption(f) end
+    local opacity = math.min(1,t/.12,(1-t)/.55)
+    f:SetAlpha(f.strength*opacity*opacity*(3-2*opacity))
+end
+
+function Panel:ClearHighlight()
+    if self.frame.halo then self.frame.halo:Hide() end
+    if self.onHighlightCleared then self.onHighlightCleared() end
+end
+
+function Panel:Highlight(key,value,opts,sample)
+    local host,spec = self.frame,ui.highlights[key]
+    if not spec or not host:IsVisible() or (self.tools and self.tools.original) then return end
+    local f = host.halo or makeHalo(host)
+    host.halo = f
+    if not sample and f:IsShown() and GetTime()-f.started < f.duration
+        and spec.priority <= ui.highlights[f.event].priority then return end
+    f.event,f.started,f.duration,f.strength = key,GetTime(),opts.duration,opts.intensity/100
+    for i,strip in ipairs(f.strips) do
+        strip:SetShown(i==1 or not opts.edge)
+        if strip.axis then
+            strip:SetGradient(strip.axis,stopColor(spec,strip.low),stopColor(spec,strip.high))
+        else
+            strip:SetVertexColor(unpack(spec.color))
+        end
+    end
+    local text
+    if key=="milestone" then text = addon.GroupedNumber(value).."g earned this session"
+    elseif key=="fastest" then text = "Fastest run   ·   "..addon.PanelClock(value) end
+    f.liveCaption = text~=nil and not sample
+    if text then
+        positionCaption(f)
+        f.border:SetColorTexture(unpack(spec.color))
+        f.text:SetTextColor(unpack(spec.color))
+        fit(f.text,16,text)
+    else
+        f.banner:Hide()
+    end
+    f:SetAlpha(0)
+    f:SetScript("OnUpdate",fadeHighlight)
+    f:Show()
 end
