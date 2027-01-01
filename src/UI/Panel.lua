@@ -445,6 +445,10 @@ end
 
 local function profileButton(p,f,x,y,w,h)
     local b = button(f,x,y,w,h,"",function() p:Send("profile") end)
+    -- The farm button changes width with its tracker. Its highlight must follow
+    -- both edges so it never paints behind the adjacent header controls.
+    b.hoverFill:ClearAllPoints()
+    b.hoverFill:SetAllPoints(b)
     local arrow = icon(b,"down",w-15,5,14,mint)
     arrow:ClearAllPoints()
     arrow:SetPoint("RIGHT",b,"RIGHT",-1,0)

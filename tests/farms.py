@@ -12,6 +12,37 @@ class Farms(ClientFixture, unittest.TestCase):
         self.login(history=dict(version=1, period=0, sessions=[], profiles=[profile]),
                    layout=dict(version=1, mode=mode))
 
+    def test_farm_hover_tracks_resized_header_in_both_layouts(self):
+        for mode, widths in [("panel", (300, 480, 320, 300)), ("compact", (250, 400, 266, 250))]:
+            self.plans(mode)
+            self.enter("Maraudon")
+            p = self.p
+            header = p if mode == "panel" else p.compact
+            neighbor = p.layoutButton if mode == "panel" else header.nextRun
+            zone = p.fields.zone if mode == "panel" else header.zone
+            click(header.play)
+            click(header.play)
+            for width in widths:
+                p.layout.geometry = self.c.lua.table_from({mode: {"width": width}}, recursive=True)
+                p.ApplyGeometry(p)
+                b = header.profile
+                self.assertTrue(b.shown)
+                self.assertEqual((b.hoverFill.all.w, b.hoverFill.all.h), (b.w, b.h))
+                self.assertLess(b.x + b.w, neighbor.x)
+                self.assertEqual(zone.w + 16, b.w)
+                b.Fire(b, "OnEnter")
+                self.assertTrue(self.c.addon.Graphite.tooltip.shown)
+                b.Fire(b, "OnLeave")
+
+    def test_dashboard_sits_above_dialogs_below_its_menus(self):
+        self.plans()
+        self.g.SlashCmdList.LOOTFLOW("farms")
+        d = self.ctrl.dashboard
+        self.assertEqual(d.frame.strata, "FULLSCREEN")
+        click(d.controls.period)
+        self.assertTrue(d.menu.shown)
+        self.assertEqual(d.menu.strata, "FULLSCREEN_DIALOG")
+
     def test_quick_start_all_layouts_one_time_and_default(self):
         for mode in ("panel", "compact", "bar"):
             self.plans(mode)

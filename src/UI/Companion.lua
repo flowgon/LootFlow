@@ -85,9 +85,10 @@ local function equipment(f,step,w,y)
 end
 
 local tones={idle=amber,off=muted,error={1,.55,.49}}
-local function gearButton(f,c,action,text,width,hint)
+local buttonHeight=32
+local function gearButton(f,c,action,text,hint)
     local resume=action=="resume"
-    local b=ui.button(f,0,0,width,27,text,function(self)
+    local b=ui.button(f,0,0,100,buttonHeight,text,function(self)
         ui.hideTip(self)
         local press=self.press
         self.press=nil
@@ -100,21 +101,29 @@ local function gearButton(f,c,action,text,width,hint)
     b:SetScript("OnMouseDown",function(self)
         self.press={run=f.run,route=f.route,index=f.index}
     end)
-    rect(b,0,0,width,27,resume and {.15,.24,.23} or ui.bar)
-    b.caption:SetTextColor(unpack(resume and mint or white))
+    b.title=text
+    b.hoverFill:ClearAllPoints()
+    b.hoverFill:SetAllPoints(b)
     b:SetScript("OnEnter",function()
         ui.hint(b,f,text,hint)
     end)
     b:SetScript("OnLeave",ui.hideTip)
     b:SetScript("OnHide",ui.hideTip)
-    return b
+    return ui.action(b,resume and "primary" or "secondary")
 end
 
 local function showButton(b,show,ready,f,x,y,w)
     b.ready=show and ready or false
     b:SetShown(show or false)
     if show then
-        place(b,f,x,y,w,27)
+        place(b,f,x,y,w,buttonHeight)
+        if b.rowWidth~=w then
+            b.rowWidth=w
+            place(b.border,b,0,0,w,buttonHeight)
+            place(b.caption,b,10,0,w-20,buttonHeight)
+            b.caption.lastText=nil
+            fit(b.caption,13,b.title)
+        end
         b:SetEnabled(b.ready)
         b:SetAlpha(b.ready and 1 or .45)
     end
@@ -138,8 +147,8 @@ function addon.NewCompanion(c)
     f.line=rect(f,10,170,240,1,ui.line,"ARTWORK")
     f.status=label(f,13,176,240,30,13,"LEFT","",mint)
     if c then
-        f.once=gearButton(f,c,"once","Equip once",86,"Equip this step only. Use effects may go on cooldown.")
-        f.resume=gearButton(f,c,"resume","Resume auto-equip",124,"Equip this step now and continue after boss kills.")
+        f.once=gearButton(f,c,"once","Equip once","Equip this step only. Use effects may go on cooldown.")
+        f.resume=gearButton(f,c,"resume","Resume auto-equip","Equip this step now and continue after boss kills.")
         f.reason=ui.button(f,0,0,1,1,"",function() end)
         f.reason:SetScript("OnEnter",function(b) ui.hint(b,f,f.statusText,f.detail) end)
         f.reason:SetScript("OnLeave",ui.hideTip)
@@ -173,7 +182,7 @@ function addon.NewCompanion(c)
         elseif c then
             status,tone,once,resume,detail=c.gear:Status(run,index)
         else status="Trinkets verified" end
-        local h=foot+(step and 89 or 36)+((once or resume) and 34 or 0)
+        local h=foot+(step and 89 or 36)+((once or resume) and (buttonHeight+10) or 0)
         position(self,layout,owner,w,h)
         place(self.body,self,0,36,w,h-36)
         place(self.head,self,0,0,w,36)
@@ -207,8 +216,12 @@ function addon.NewCompanion(c)
             place(self.reason,self,13,foot,w-26,32)
             self.reason:SetShown(detail~=nil)
             local ready=(once or resume) and c.gear:Ready()
-            showButton(self.once,once,ready,self,12,foot+85,86)
-            showButton(self.resume,resume,ready,self,w-136,foot+85,124)
+            -- Share the inner width with an eight-unit gap. A lone action fills the row.
+            local y,inner=foot+89,w-24
+            local left=once and resume and math.floor((inner-8)*.4) or inner
+            local right=once and resume and inner-8-left or inner
+            showButton(self.once,once,ready,self,12,y,left)
+            showButton(self.resume,resume,ready,self,w-12-right,y,right)
         end
         equipment(self,step,w,foot+31)
         self:Show()
