@@ -13,14 +13,14 @@ VERSION = "0.1.12"
 PACKAGE = ROOT / "dist" / f"LootFlow-{VERSION}-forever.zip"
 EXPECTED = [
     "LootFlow/BRANDING.txt", "LootFlow/Bootstrap.lua", "LootFlow/Client/Controller.lua", "LootFlow/Client/Kills.lua",
-    "LootFlow/Client/Messages.lua", "LootFlow/Client/Resets.lua", "LootFlow/Core/Clock.lua", "LootFlow/Core/Expenses.lua", "LootFlow/Core/Farms.lua", "LootFlow/Core/Inspection.lua", "LootFlow/Core/Lockouts.lua", "LootFlow/Core/Loot.lua", "LootFlow/Core/Overview.lua",
+    "LootFlow/Client/Messages.lua", "LootFlow/Client/Resets.lua", "LootFlow/Core/Clock.lua", "LootFlow/Core/Expenses.lua", "LootFlow/Core/Farms.lua", "LootFlow/Core/Feed.lua", "LootFlow/Core/Inspection.lua", "LootFlow/Core/Lockouts.lua", "LootFlow/Core/Loot.lua", "LootFlow/Core/Overview.lua",
     "LootFlow/Core/Session.lua",
     "LootFlow/Core/Valuation.lua", "LootFlow/LICENSE.txt", "LootFlow/LootFlow.toc",
     "LootFlow/Media/BarlowSemiCondensed-Medium.ttf", "LootFlow/Media/BarlowSemiCondensed-SemiBold.ttf",
     "LootFlow/Media/Brilliant.tga", "LootFlow/Media/Dashboard.tga", "LootFlow/Media/Graphite.tga", "LootFlow/Media/OFL.txt",
     "LootFlow/Pricing/Providers.lua", "LootFlow/Pricing/Rules.lua",
     "LootFlow/Storage/History.lua", "LootFlow/Storage/Session.lua",
-    "LootFlow/UI/Bar.lua", "LootFlow/UI/CategoryBrowser.lua", "LootFlow/UI/Dashboard.lua", "LootFlow/UI/Expenses.lua", "LootFlow/UI/Farms.lua", "LootFlow/UI/Loot.lua", "LootFlow/UI/Minimap.lua", "LootFlow/UI/Panel.lua", "LootFlow/UI/PanelModel.lua", "LootFlow/UI/PriceEditor.lua",
+    "LootFlow/UI/Bar.lua", "LootFlow/UI/CategoryBrowser.lua", "LootFlow/UI/Dashboard.lua", "LootFlow/UI/Expenses.lua", "LootFlow/UI/Farms.lua", "LootFlow/UI/Feed.lua", "LootFlow/UI/Loot.lua", "LootFlow/UI/Minimap.lua", "LootFlow/UI/Panel.lua", "LootFlow/UI/PanelModel.lua", "LootFlow/UI/PriceEditor.lua",
     "LootFlow/UI/Sessions.lua", "LootFlow/UI/Settings.lua", "LootFlow/UI/Unlock.lua", "LootFlow/UI/Values.lua",
 ]
 
@@ -153,6 +153,10 @@ class PackagedCalculations(Extracted, run.Calculations):
 
 
 class PackagedPanel(Extracted, run.Panel):
+    pass
+
+
+class PackagedFeed(Extracted, run.Feed):
     pass
 
 

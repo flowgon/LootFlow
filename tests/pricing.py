@@ -584,6 +584,8 @@ class Pricing(ClientFixture, unittest.TestCase):
         self.assertEqual(s.total.market, 7600)
         self.assertEqual(s.batches[1].source, "tsmMarket")
         self.assertEqual(s.batches[2].source, "auctionator")
+        # Isolate session pricing from the independent all-loot display while paused.
+        self.g.LootFlowLayoutDB.feed = self.c.lua.table_from({"sessionsOnly": True})
         calls = len(self.g.requests)
         self.loot(2)
         self.p.frame.Fire(self.p.frame, "OnUpdate", 1)

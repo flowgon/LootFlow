@@ -3,7 +3,7 @@ local ui = addon.Graphite
 local rect, label, button, place = ui.rect, ui.label, ui.button, ui.place
 local mint, muted = ui.mint, ui.muted
 local modes = { "panel", "compact", "bar" }
-local limits = { panel={300, 480}, compact={250, 400} }
+local limits = { panel={300, 480}, compact={250, 400}, feed={220,520} }
 local W, H = 288, 342
 local Tools = {}
 Tools.__index = Tools
@@ -48,20 +48,31 @@ end
 
 ui.copyLayout = copy
 
+local function target(p)
+    if p.tools.editingFeed then return p.feed.frame,"feed",addon.FeedOptions(p.layout) end
+    return p.frame,p.layout.mode,(p.layout.geometry or {})[p.layout.mode] or {}
+end
+
 local function center(p)
-    local x, y = p.frame:GetCenter()
+    local f = target(p)
+    local x, y = f:GetCenter()
     local cx, cy = p.parent:GetCenter()
-    local scale = p.frame:GetScale()
+    local scale = f:GetScale()
     return x * scale - cx, y * scale - cy
 end
 
 local function move(p, x, y)
-    local f = p.frame
+    local f = target(p)
     local scale = f:GetScale()
     local dx = math.max(0, (p.parent:GetWidth()/scale - f:GetWidth())/2)
     local dy = math.max(0, (p.parent:GetHeight()/scale - f:GetHeight())/2)
     local pos = { x=clamp(x/scale, -dx, dx), y=clamp(y/scale, -dy, dy) }
-    p.layout[p.layout.mode] = pos
+    if p.tools.editingFeed then
+        p.layout.feed = p.layout.feed or {}
+        p.layout.feed.x,p.layout.feed.y = pos.x,pos.y
+    else
+        p.layout[p.layout.mode] = pos
+    end
     f:ClearAllPoints()
     f:SetPoint("CENTER", p.parent, "CENTER", pos.x, pos.y)
 end
@@ -69,11 +80,20 @@ end
 function Tools:Checkpoint()
     local stack = self.history
     if #stack >= 40 then table.remove(stack, 1) end
-    stack[#stack+1] = copy(self.p.layout)
+    stack[#stack+1] = {layout=copy(self.p.layout),feed=self.editingFeed}
 end
 
 function Tools:Select(mode)
     local p = self.p
+    if mode=="feed" then
+        if p.bar then p.bar:Close() end
+        self.editingFeed = true
+        p.feed:Edit(p.layout)
+        self:Refresh()
+        return
+    end
+    if self.editingFeed then p.feed:CloseEditor() end
+    self.editingFeed = false
     if p.bar then
         p.bar:Close()
         p.bar.cfg = p.layout.segments or ui.barDefaults()
@@ -92,33 +112,40 @@ function Tools:Finish(save)
     self.box:Hide()
     self.grid:Hide()
     if save then
-        for _, name in ipairs({ "mode", "panel", "compact", "bar", "geometry", "segments", "snap", "grid" }) do
+        for _, name in ipairs({ "mode", "panel", "compact", "bar", "geometry", "segments", "snap", "grid", "feed" }) do
             db[name] = p.layout[name]
         end
     end
+    local stayHidden = not self.wasShown and (not save or self.editingFeed)
     p.layout = db
     self:Select(db.mode)
-    if save then db.hidden = nil end
-    if not save and not self.wasShown then p.frame:Hide() end
+    if save and not stayHidden then db.hidden = nil end
+    if stayHidden then p.frame:Hide() end
     self.original, self.history = nil, nil
 end
 
 function Tools:Adjust(key, value)
     local p = self.p
-    local layout, f = p.layout, p.frame
-    local mode = layout.mode
+    local layout = p.layout
+    local f,mode = target(p)
     local x, y = center(p)
     if key == "width" and mode == "bar" then
         p.bar:Arrange(value)
     else
         local range = limits[mode]
-        layout.geometry = layout.geometry or {}
-        local g = layout.geometry[mode] or {}
-        layout.geometry[mode] = g
+        local g
+        if mode=="feed" then
+            layout.feed = layout.feed or {}
+            g = layout.feed
+        else
+            layout.geometry = layout.geometry or {}
+            g = layout.geometry[mode] or {}
+            layout.geometry[mode] = g
+        end
         if key == "width" then g.width = clamp(round(value), range[1], range[2])
         elseif key == "scale" then g.scale = clamp(value,70,140)
         else g.opacity = clamp(value,0,100) end
-        p:ApplyGeometry()
+        if mode=="feed" then p.feed:Edit(layout) else p:ApplyGeometry() end
         if key == "scale" and layout[mode] then move(p, x, y) end
     end
     self:Refresh()
@@ -128,7 +155,7 @@ function Tools:Drag(resize)
     local p = self.p
     local x, y = center(p)
     local startX, startY = GetCursorPosition()
-    local f, scale = p.frame, p.parent:GetEffectiveScale()
+    local f, scale = target(p), p.parent:GetEffectiveScale()
     local width = f:GetWidth()
     self:Checkpoint()
     self.cover:SetScript("OnUpdate", function()
@@ -171,9 +198,8 @@ end
 function Tools:Refresh()
     if not self.box:IsShown() then return end
     local p, box = self.p, self.box
-    local f, layout = p.frame, p.layout
-    local mode = layout.mode
-    local g = (layout.geometry or {})[mode] or {}
+    local layout = p.layout
+    local f,mode,g = target(p)
     local x, y = center(p)
     local w, h = f:GetWidth()*f:GetScale(), f:GetHeight()*f:GetScale()
     local sw, sh = p.parent:GetWidth(), p.parent:GetHeight()
@@ -193,7 +219,7 @@ function Tools:Refresh()
     self.cover:SetSize(w,h)
     place(self.grip, self.cover, w-24, h-24, 24, 24)
     self.position:SetText(("X  %d     Y  %d"):format(round(x), round(y)))
-    for _, name in ipairs(modes) do
+    for _, name in ipairs({"panel","compact","bar","feed"}) do
         self[name]:Select(mode == name)
     end
     for key, slider in pairs(self.sliders) do
@@ -250,9 +276,9 @@ local function createTools(p)
     ui.icon(box,"mark",12,13,16)
     label(box,34,8,100,26,15,"LEFT","Unlock Mode",nil,true)
     self.position = label(box,131,8,142,26,12,"RIGHT","",muted)
-    for i, mode in ipairs(modes) do
-        self[mode] = button(box,12+(i-1)*88,39,88,28,mode:gsub("^%l",string.upper), function()
-            if p.layout.mode == mode then return end
+    for i, mode in ipairs({"panel","compact","bar","feed"}) do
+        self[mode] = button(box,12+(i-1)*66,39,66,28,mode:gsub("^%l",string.upper), function()
+            if (self.editingFeed and "feed" or p.layout.mode) == mode then return end
             self:Checkpoint()
             self:Select(mode)
         end)
@@ -294,8 +320,8 @@ local function createTools(p)
         self[key] = label(box,164,y,68,30,14,"CENTER","",mint,true)
         local function change(dir)
             self:Checkpoint()
-            local g = (p.layout.geometry or {})[p.layout.mode] or {}
-            local value = key=="width" and p.frame:GetWidth() or g[key] or 100
+            local f,_,g = target(p)
+            local value = key=="width" and f:GetWidth() or g[key] or 100
             self:Adjust(key,value+step*dir)
         end
         self[key.."Less"] = button(box,126,y,36,30,"-",function() change(-1) end)
@@ -327,12 +353,20 @@ local function createTools(p)
     self.snapButton = button(box,147,214,129,28,"",function() toggle("snap") end)
     self.undo = button(box,12,249,129,30,"Undo",function()
         if #self.history == 0 then return end
-        p.layout = table.remove(self.history)
-        self:Select(p.layout.mode)
+        local last = table.remove(self.history)
+        p.layout = last.layout
+        self:Select(last.feed and "feed" or p.layout.mode)
     end)
     self.reset = button(box,147,249,129,30,"Reset layout",function()
         self:Checkpoint()
         local layout = p.layout
+        if self.editingFeed then
+            for _,key in ipairs({"x","y","width","opacity","scale"}) do
+                if layout.feed then layout.feed[key] = nil end
+            end
+            self:Select("feed")
+            return
+        end
         local mode = layout.mode
         layout[mode] = nil
         if layout.geometry then layout.geometry[mode] = nil end
@@ -352,13 +386,16 @@ local function createTools(p)
     return self
 end
 
-function addon.Unlock(p)
+function addon.Unlock(p,feed)
     if not p.tools then p.tools = createTools(p) end
     local t = p.tools
     if t.original then return end
+    if p.feed then p.feed:NativeExit() end
+    local _,locked = addon.FeedOptions(p.layout)
+    t.feed:SetEnabled(not locked and p.feed~=nil)
     t.original, t.wasShown, t.history = p.layout, p.frame:IsShown(), {}
     p.layout = copy(p.layout)
     t.box:Show()
     t.cover:Show()
-    t:Select(p.layout.mode)
+    t:Select(feed and not locked and p.feed and "feed" or p.layout.mode)
 end

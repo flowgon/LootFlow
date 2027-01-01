@@ -34,6 +34,9 @@ events:SetScript("OnEvent", function(self, event, ...)
     local c = addon.controller
     if event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
         addon.Graphite.refreshPixels()
+        if c.feed and c.feed.frame:IsShown() then
+            c.feed:Position(c.feed.native or addon.FeedOptions(c.panel.layout))
+        end
     elseif event == "CHAT_MSG_ADDON" then
         addon.Resets.Receive(c,...)
     elseif event == "UNIT_DIED" then
@@ -58,6 +61,7 @@ events:SetScript("OnEvent", function(self, event, ...)
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         local id, success = ...
         if success then c:Resolve(id) end
+        if success and c.feed then c.feed:Resolve(id) end
         local d = c.dashboard
         if success and d and d.inSessions and d.frame:IsShown() then d.sessions:ItemReady(id) end
         if d and d.inSettings and d.frame:IsShown() then d.preferences:ItemReady(id,success) end
