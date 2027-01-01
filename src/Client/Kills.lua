@@ -34,6 +34,11 @@ local function record(c, _, event, _, source, _, _, _, target, _, _, _, ...)
 end
 
 function addon.RegisterKills(frame, c)
+    -- Optional signals on Forever. Never derive named encounters from UNIT_DIED.
+    for _,event in ipairs({"BOSS_KILL","ENCOUNTER_END"}) do
+        local ok, registered = pcall(frame.RegisterEvent,frame,event)
+        if ok and registered~=false then c.bossEvents=true end
+    end
     c.deaths, c.nextCleanup = {}, 0
     -- Forever can restrict combat-log access. Subscribe to only one feed.
     if type(issecretvalue) == "function" then
@@ -46,6 +51,19 @@ function addon.RegisterKills(frame, c)
     if type(CombatLogGetCurrentEventInfo) ~= "function" or type(UnitGUID) ~= "function" then return end
     local ok, registered = pcall(frame.RegisterEvent, frame, "COMBAT_LOG_EVENT_UNFILTERED")
     c.options.unknownKills = not ok or registered == false
+end
+
+local function secret(value)
+    return type(issecretvalue)=="function" and issecretvalue(value)
+end
+
+function addon.Encounter(c,event,id,name,_,_,success)
+    if not c.session or c.session.state~="running" or not c.instance then return end
+    if secret(id) or secret(name) then return end
+    if event=="ENCOUNTER_END" and (secret(success) or (success~=1 and success~=true)) then return end
+    local zone,kind = GetInstanceInfo()
+    if secret(zone) or secret(kind) or (kind~="party" and kind~="raid") then return end
+    if addon.InstanceName(c.instance)==zone then addon.RecordBoss(c,id,name) end
 end
 
 function addon.UnitDied(c, guid)

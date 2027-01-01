@@ -132,6 +132,7 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 | `/lf sessions` | Inspect completed sessions or compare two results head-to-head. |
 | `/lf farms` | Rank farms, compare two results and manage profiles by location. |
 | `/lf loot` | Search and inspect items collected across completed sessions. |
+| `/lf statistics` | Count runs by dungeon and look up recorded boss kills. |
 | `/lootflow minimap` | Hide or restore the minimap button. |
 | `/lootflow panel` | Browse scrollable loot sorted by combined value, with item tooltips and pricing controls. |
 | `/lootflow compact` | Keep both timers, income and entry counts in a small window. |
@@ -185,7 +186,13 @@ Click a numeric column heading to sort Rankings and click again to reverse the o
 
 Select an item to see how its value has changed. **Today’s prices** uses the original sources and keeps recorded amounts for missing quotes. Click a recent session to inspect it. **Edit pricing** opens the same editor as the tracker. Changes apply to the active session and future drops, leaving completed history intact.
 
-History pauses with a warning at 2,000 sessions or 50,000 combined loot batches, runs and expense entries. Existing results stay intact. Back up saved variables before returning to an older build without history support.
+**Statistics** opens with all saved history and its own character and time filters. For example, choose **Last 3 days** and type **Maraudon** to count runs across sessions. Custom ranges use local session end times, including both entered minutes. Scroll the dungeon list and the selected dungeon’s boss list independently.
+
+Each saved dungeon or raid run counts under its own instance, even in a mixed session. Time is the sum of run timers. Older manual splits without an instance name are excluded. Search also matches boss names. Matching dungeons keep their full run totals.
+
+LootFlow records successful encounters reported by the game during running sessions, once per encounter per run. These appear after you stop the session. A group encounter can count regardless of who landed the killing blow. Earlier history has no named boss data. Unreported kills cannot be reconstructed.
+
+History pauses with a warning at 2,000 sessions or 50,000 combined loot batches, runs, boss records and expense entries. Existing results stay intact. Back up saved variables before returning to an older build without history support.
 
 Entry counts are based on what LootFlow observes. Missed entries or resets can affect them. LootFlow skips protected system, loot and money messages that WoW prevents addons from reading. Nearby deaths can contribute to kills. Some group or localized loot messages may be missed, and disenchant output detection is approximate.
 

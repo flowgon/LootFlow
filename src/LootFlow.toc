@@ -11,6 +11,7 @@
 Core/Clock.lua
 Core/Valuation.lua
 Core/Session.lua
+Core/Statistics.lua
 Core/Lockouts.lua
 Storage/Session.lua
 Storage/History.lua
@@ -30,6 +31,7 @@ UI/Unlock.lua
 UI/PriceEditor.lua
 UI/Values.lua
 UI/Dashboard.lua
+UI/Statistics.lua
 UI/Sessions.lua
 UI/Farms.lua
 UI/Feed.lua

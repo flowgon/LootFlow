@@ -16,6 +16,57 @@ local function number(n)
     return type(n) == "number" and n >= 0 and n < 1e16
 end
 
+local function checkStats(run,stats)
+    if stats==nil then return 0 end
+    assert(type(stats)=="table" and addon.InstanceName(stats.key))
+    assert(run.key==stats.key or run.key:match("^manual:closed:%d+$"))
+    assert(type(stats.bosses)=="table")
+    local n = 0
+    for id,name in pairs(stats.bosses) do
+        assert(addon.ValidEncounter(id,name))
+        n=n+1
+    end
+    return n
+end
+
+-- Optional metadata lives alongside the v1 snapshot so older clients can
+-- still restore the session. Copy it again at Stop to isolate history.
+function addon.SaveRunStats(s,data)
+    local entries = {}
+    for i,run in ipairs(s.runs) do
+        if run.bosses or run.archivedInstance then
+            local key = run.archivedInstance or data.runs[i].key
+            if addon.InstanceName(key) then
+                local bosses = {}
+                for id,name in pairs(run.bosses or {}) do bosses[id]=name end
+                entries[i]={key=key,bosses=bosses}
+            end
+        end
+    end
+    if next(entries) then return entries end
+end
+
+local function checkEntries(data,entries)
+    assert(type(entries)=="table")
+    for i,info in pairs(entries) do
+        checkStats(assert(data.runs[i]),info)
+    end
+end
+
+function addon.RestoreRunStats(s,data,entries)
+    if entries==nil then return true end
+    if not pcall(checkEntries,data,entries) then return false end
+    for i,info in pairs(entries) do
+        local run = s.runs[i]
+        if info.key~=data.runs[i].key then run.archivedInstance=info.key end
+        if next(info.bosses) then
+            run.bosses,s.hasBoss = {},true
+            for id,name in pairs(info.bosses) do run.bosses[id]=name end
+        end
+    end
+    return true
+end
+
 local function validate(db)
     assert(db.version == 1 and (db.period == 7 or db.period == 14 or db.period == 0))
     list(db.sessions, sessionLimit)
@@ -50,6 +101,8 @@ local function validate(db)
         assert(details <= detailLimit)
         for _, run in ipairs(r.runs) do
             assert(number(run.elapsed) and number(run.coins) and number(run.kills) and type(run.key) == "string")
+            details = details + checkStats(run,run.stats)
+            assert(details<=detailLimit)
         end
         for _, d in ipairs(r.drops) do
             assert(number(d.item) and d.item > 0 and number(d.quantity) and d.quantity > 0)
@@ -75,6 +128,7 @@ function addon.DeleteHistory(h, record)
     -- In version 1 IDs are array positions. Selection uses record identity.
     for i=record.id,#rows do rows[i].id = i end
     h.details = h.details - #record.drops - #record.runs
+    for _,run in ipairs(record.runs) do h.details = h.details - checkStats(run,run.stats) end
     for _ in pairs(record.expenses) do h.details = h.details - 1 end
     h.warning = nil
     return true
@@ -84,8 +138,11 @@ function addon.RecordHistory(c)
     local h, s = c.history, c.session
     if not h or h.warning then return end
     local t = s.total
-    if t.coins == 0 and t.kills == 0 and #s.batches == 0 and t.costs == 0 then return end
+    if t.coins == 0 and t.kills == 0 and #s.batches == 0 and t.costs == 0 and not s.hasBoss then return end
     local rows, count = h.db.sessions, #s.batches + #s.runs
+    for _,run in ipairs(s.runs) do
+        for _ in pairs(run.bosses or {}) do count=count+1 end
+    end
     for _ in pairs(s.costs) do count = count + 1 end
     if #rows >= sessionLimit or h.details + count > detailLimit then
         h.warning = "History full. New session not saved to history."
@@ -93,6 +150,7 @@ function addon.RecordHistory(c)
     end
     local data = addon.WriteSession(c)
     if not data then return "Could not record this result in history." end
+    for i,info in pairs(addon.SaveRunStats(s,data) or {}) do data.runs[i].stats=info end
     local farm = s.farm or data.zone
     for _, run in ipairs(data.runs) do
         local dungeon = run.key:match("^party:(.+):%d+$") or run.key:match("^raid:(.+):%d+$")
