@@ -463,9 +463,9 @@ function Controller:EnterWorld(reload)
     if self.session.profile~=0 then
         local r = LootFlowItemLinksDB.route
         if type(r)=="table" then
-            self.session.route = addon.RoutePlan(r.name,r.bosses,r.opening)
+            self.session.route = addon.RoutePlan(r.name,r.bosses,r.opening,r.steps)
             for _,route in ipairs(addon.FarmRoutes(profiles[id]) or {}) do
-                if route.name==r.name and route.bosses==r.bosses and route.opening==r.opening then
+                if addon.SameRoute(route,self.session.route) then
                     self.session.route=route
                 end
             end

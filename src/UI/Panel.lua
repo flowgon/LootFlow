@@ -1350,10 +1350,24 @@ function ui.planTip(owner,host,plan,header)
     showTip(owner,host,380,function()
         local lines = {{plan.route and plan.route.name or "No route",nil,"accent"}}
         if plan.route then
-            for name in plan.route.bosses:gmatch("%s*([^,]+)") do
-                lines[#lines+1] = {#lines.."   "..name}
+            local steps = plan.route.steps
+            if steps then
+                for i,b in ipairs(steps) do
+                    if i>12 then lines[#lines+1]={"And "..(#steps-12).." more"} break end
+                    lines[#lines+1]={i.."   "..b.name}
+                end
+            else
+                for name in plan.route.bosses:gmatch("%s*([^,]+)") do
+                    lines[#lines+1] = {#lines.."   "..name}
+                end
             end
-            if plan.route.opening then
+            if steps and (steps[1][13] or steps[1][14]) then
+                lines[#lines+1] = {"Opening trinkets",nil,"footer"}
+                for slot=13,14 do
+                    local id = steps[1][slot]
+                    if id then lines[#lines+1] = {(addon.RouteItem(id))} end
+                end
+            elseif plan.route.opening then
                 lines[#lines+1] = {"Opening trinkets",nil,"footer"}
                 lines[#lines+1] = {plan.route.opening}
             end
