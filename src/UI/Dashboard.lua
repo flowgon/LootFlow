@@ -109,7 +109,7 @@ local function filters(d)
         local function open()
             if menu:IsShown() and menu.key == key then menu:Hide() return end
             menu:Hide()
-            local list = d.inStatistics and {0,1,3,7,14,-1} or {0,7,14}
+            local list = d.inStatistics and {0,1,3,7,14,30,-1} or {0,7,14}
             if key ~= "period" then
                 list = {false}
                 local values = d.inStatistics and d.statistics.report.characters or d.view.choices[key]

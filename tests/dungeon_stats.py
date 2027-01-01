@@ -47,8 +47,10 @@ class Statistics(ClientFixture, unittest.TestCase):
         self.assertEqual(s.left.rows[1].name.text, "Maraudon")
         self.assertEqual(s.right.runs.text, "3 runs")
         self.assertEqual(s.right.sessions.text, "2 sessions")
-        self.assertEqual(s.right.duration.text, "0h 30m")
+        self.assertEqual(s.right.duration.text, "30m")
+        self.assertTrue(s.left.rows[1].sub.text.endswith("30m"))
         self.assertTrue(s.right.empty.shown)
+        self.assertEqual(s.right.note.text, "")
         self.assertEqual(s.report.unassigned, 1)
         self.assertIn("5 runs", s.dashboard.range.text)
         self.assertIn("3 sessions", s.dashboard.range.text)
@@ -173,7 +175,7 @@ class Statistics(ClientFixture, unittest.TestCase):
         self.assertTrue(s.left.empty.shown)
         click(d.reset)
         click(d.controls.period)
-        click(d.choices[6])
+        click(d.choices[7])
         self.assertTrue(s.dates.shown)
         self.change(s.first, "2027-02-29 12:00")
         self.assertTrue(s.invalid and s.blank.shown)
@@ -189,6 +191,48 @@ class Statistics(ClientFixture, unittest.TestCase):
         self.assertIn("1 run", d.range.text)
         click(d.reset)
         self.assertIn("3 runs", d.range.text)
+
+    def test_last_30_days_uses_rolling_session_end_boundaries(self):
+        now = self.g.GetServerTime()
+        start = now - 30*86400
+        self.login(history=history(*[
+            (end, "Vale", [run(f"party:{name}:0")])
+            for end, name in [(start-1, "Early"), (start, "Start"), (now, "End"), (now+1, "Future")]
+        ]))
+        s = self.open()
+        d = s.dashboard
+        click(d.controls.period)
+        click(d.choices[6])
+        self.assertEqual(d.controls.period.caption.text, "Last 30 days")
+        self.assertEqual([s.left.rows[i].name.text for i in (1, 2)], ["End", "Start"])
+        self.assertEqual(len(s.left.list), 2)
+        self.assertFalse(s.dates.shown)
+        self.assertEqual(d.db.period, 7)
+        click(d.reset)
+        self.assertEqual(len(s.left.list), 4)
+
+    def test_rank_bars_and_boss_coverage_follow_selection(self):
+        now = self.g.GetServerTime()
+        runs = [run("party:Temple:0", {1: "First", 2: "Second", 3: "Third"})]
+        runs += [run(f"party:Temple:{i}", {1: "First", 2: "Second"} if i<50 else {1: "First"})
+                 for i in range(1, 100)]
+        runs += [run("party:Temple:100"), run("party:Keep:0", {4: "Fourth"})]
+        runs[-1]["elapsed"] = 45
+        self.login(history=history((now, "Vale", runs)))
+        s = self.open()
+        a,b = s.left,s.right
+        self.assertEqual(b.duration.text, "16h 50m")
+        self.assertEqual(b.note.text, "Boss kills recorded in 100 of 101 runs")
+        self.assertEqual((a.rows[1].bar.w, a.rows[2].bar.w), (355, 6))
+        self.assertEqual([b.rows[i].bar.w for i in (1, 2, 3)], [431, 216, 6])
+        self.change(s.search, "Second")
+        self.assertEqual(b.rows[1].bar.w, 216)
+        self.change(s.search, "")
+        click(a.rows[2].pick)
+        self.assertEqual(b.duration.text, "45s")
+        self.assertEqual(b.rows[1].bar.w, 431)
+        self.assertEqual(b.note.text, "Boss kills recorded in 1 of 1 run")
+        self.assertFalse(b.rows[2].shown)
 
     def test_independent_overflow_scrollbars_and_exact_fit(self):
         now = self.g.GetServerTime()

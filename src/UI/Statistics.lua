@@ -6,14 +6,21 @@ local mint,muted,white = ui.mint,ui.muted,{.96,.97,.99}
 local Statistics = {}
 Statistics.__index = Statistics
 Statistics.periods = {[0]="All history","Last 24 hours",[3]="Last 3 days",[7]="Last 7 days",
-    [14]="Last 14 days",[-1]="Custom range"}
+    [14]="Last 14 days",[30]="Last 30 days",[-1]="Custom range"}
 
 local function count(n,text)
     return n.." "..text..(n==1 and "" or "s")
 end
 
 local function duration(t)
+    if t<60 then return math.floor(t).."s" end
+    if t<3600 then return math.floor(t/60).."m" end
     return string.format("%dh %02dm",math.floor(t/3600),math.floor(t/60)%60)
+end
+
+-- Each ranked row has at least one run or kill. Keep small counts visible.
+local function rankBar(b,y,width,n,peak)
+    ui.place(b.bar,b,0,y,math.max(6,width*n/peak),2)
 end
 
 -- Fixed row pools. Wheel movement and selection never rebuild the report.
@@ -71,7 +78,7 @@ local function makeList(s)
         ui.fit(b.name,15,g.name)
         ui.fit(b.sub,12,count(#g.sessions,"session").."   ·   "..duration(g.seconds))
         ui.fit(b.runs,18,tostring(g.count))
-        ui.place(b.bar,b,0,40,math.max(1,355*g.count/f.list[1].group.count),2)
+        rankBar(b,40,355,g.count,f.list[1].group.count)
     end
 end
 
@@ -89,12 +96,14 @@ local function makeDetail(s)
     f.empty=label(f,20,224,411,50,14,"No boss data for these runs",muted,"CENTER")
     f.note=label(f,16,439,295,28,12,"",muted)
     for _,b in ipairs(f.rows) do
+        b.bar=ui.rect(b,0,29,431,2,{.58,.87,.82,.38},"ARTWORK")
         b.name=label(b,10,0,336,31,14,"",white)
         b.kills=label(b,348,0,72,31,15,"",white,"RIGHT",true)
     end
     f.paint=function(b,boss)
         ui.fit(b.name,14,boss.name)
         ui.fit(b.kills,15,tostring(boss.count))
+        rankBar(b,29,431,boss.count,s.selected.group.bosses[1].count)
     end
 end
 
@@ -115,7 +124,7 @@ function Statistics:Select(item)
     ui.fit(f.duration,14,duration(g.seconds))
     f.heading:SetText(item.bosses==g.bosses and "BOSS" or "MATCHING BOSSES")
     f.empty:SetShown(#f.list==0)
-    ui.fit(f.note,12,g.covered>0 and "Runs with recorded boss kills    "..g.covered.." / "..g.count or "")
+    ui.fit(f.note,12,g.covered>0 and "Boss kills recorded in "..g.covered.." of "..count(g.count,"run") or "")
 end
 
 function Statistics:Filter()
