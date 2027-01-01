@@ -3,7 +3,7 @@ local _, addon = ...
 -- Only preferences are persisted. Positions use the feed's own scaled coordinates.
 local defaults = {
     enabled=true, items=true, coins=true, value=true, sessionsOnly=false,
-    style="Ledger", duration=5, rows=5, up=true, width=316, scale=100, opacity=100,
+    style="Ledger", outline="Thin", duration=5, rows=5, up=true, width=316, scale=100, opacity=100,
     x=-340, y=-125,
 }
 local ranges = {
@@ -27,6 +27,7 @@ function addon.FeedOptions(layout)
         if type(v) ~= type(default)
             or (range and not (v >= range[1] and v <= range[2]))
             or (range and key ~= "x" and key ~= "y" and v%1 ~= 0)
+            or (key=="outline" and v~="Off" and v~="Thin" and v~="Thick")
             or (key=="style" and v~="Ledger" and v~="Slim") then
             return disabled,true
         end

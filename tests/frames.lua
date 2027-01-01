@@ -64,7 +64,7 @@ function Widget:SetFont(face, size, flags)
         while ancestor and ancestor:IsShown() do ancestor = ancestor.parent end
         assert(self.fontPath or ancestor, "Construct inputs inside a hidden editor")
     end
-    self.size, self.fontPath = size, face
+    self.size, self.fontPath, self.flags = size, face, flags
     return true
 end
 function Widget:SetTextColor(...) self.color = {...} end

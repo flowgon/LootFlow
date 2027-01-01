@@ -27,6 +27,7 @@ class Feed(ClientFixture, unittest.TestCase):
         self.loot(1, "x3")
         self.loot(2)
         r = f.pool[1]
+        self.assertEqual((r.name.flags, r.count.flags, r.money.flags), ("OUTLINE",)*3)
         self.assertEqual((r.name.text, r.count.text, plain(r.money)), ("Rugged Leather", "×4", "1g 00s"))
         self.assertTrue(f.shown and not r.mouse)
         self.tick(1)
@@ -171,6 +172,69 @@ class Feed(ClientFixture, unittest.TestCase):
         self.assertEqual(t.frames.feed.pool[1].fill.alpha, .45)
         click(t.save)
         self.assertEqual(self.settings().percent.text, "45%")
+
+    def test_feed_outline_changes_live_rows_and_burst_without_restarting_fades(self):
+        self.login(layout={"version": 1, "feed": {"opacity": 40}})
+        v = self.settings()
+        self.assertTrue(v.outlines.Thin.underline.shown)
+        self.assertIsNone(self.g.LootFlowLayoutDB.feed.outline)
+        click(v.views.Burst)
+        self.loot(1, "x3")
+        self.tick(.075)
+        row = self.ctrl.feed.frame.pool[1]
+        self.assertEqual(row.name.flags, "OUTLINE")
+        for choice, flags in [("Off", ""), ("Thin", "OUTLINE"), ("Thick", "THICKOUTLINE")]:
+            click(v.outlines[choice])
+            self.assertTrue(v.outlines[choice].underline.shown and v.views.Burst.underline.shown)
+            for r in (row, v.preview.sample.pool[4]):
+                self.assertEqual((r.name.flags, r.count.flags, r.money.flags), (flags,)*3)
+                self.assertEqual(r.fill.alpha, .4)
+            self.assertEqual(v.preview.sample.pool[2].money.flags, flags)
+            self.assertEqual(self.p.fields.rate.flags, "")
+            self.assertEqual(v.test.caption.flags, "")
+            self.assertAlmostEqual(row.alpha, .75, places=5)
+        self.tick(5.125)
+        self.assertAlmostEqual(row.alpha, .5)
+
+    def test_feed_explicit_off_survives_reload_and_layout_reset(self):
+        v = self.settings()
+        click(v.outlines.Off)
+        self.login(layout=plain_data(self.g.LootFlowLayoutDB))
+        v = self.settings()
+        self.assertTrue(v.outlines.Off.underline.shown)
+        click(v.unlock)
+        click(self.p.tools.reset)
+        click(self.p.tools.save)
+        self.loot(1, "x3")
+        row = self.ctrl.feed.frame.pool[1]
+        self.assertEqual((row.name.flags, row.count.flags, row.money.flags), ("",)*3)
+        self.assertEqual(self.g.LootFlowLayoutDB.feed.outline, "Off")
+
+    def test_feed_outline_follows_font_style_and_edit_previews(self):
+        v = self.settings()
+        click(v.outlines.Thick)
+        click(v.styles.Slim)
+        self.assertEqual(v.preview.sample.pool[1].name.flags, "THICKOUTLINE")
+        click(v.test)
+        row = self.ctrl.feed.frame.pool[1]
+        self.assertFalse(row.icon.shown)
+        self.assertEqual(row.name.flags, "THICKOUTLINE")
+        self.c.addon.Graphite.selectFont("game")
+        self.assertEqual((row.name.fontPath, row.money.fontPath), ("test", "test"))
+        self.assertEqual((row.name.flags, row.money.flags), ("THICKOUTLINE", "THICKOUTLINE"))
+        self.login(layout=plain_data(self.g.LootFlowLayoutDB), before_login="failCustomFonts = true")
+        v = self.settings()
+        self.assertTrue(v.outlines.Thick.underline.shown)
+        click(v.unlock)
+        feed = self.ctrl.feed
+        row = feed.frame.pool[1]
+        self.assertEqual((row.name.fontPath, row.name.flags), ("test", "THICKOUTLINE"))
+        click(self.p.tools.save)
+        feed.NativeEnter(feed)
+        self.assertEqual(row.name.flags, "THICKOUTLINE")
+        click(feed.handle.cancel)
+        self.loot(2, "x3")
+        self.assertEqual(row.count.flags, "THICKOUTLINE")
 
     def test_feed_capacity_filters_and_bounded_pool(self):
         self.login(layout={"version": 1, "feed": {"rows": 2, "duration": 2, "coins": False,
@@ -407,12 +471,14 @@ class Feed(ClientFixture, unittest.TestCase):
         self.assertEqual(feed.frame.x, 70)
 
     def test_feed_invalid_options_stay_intact(self):
-        for bad in ["future", {"style": "future"}, {"rows": -3}, {"enabled": 1}, {"opacity": 101}]:
+        for bad in ["future", {"style": "future"}, {"rows": -3}, {"enabled": 1}, {"opacity": 101},
+                    {"outline": "future"}, {"outline": True}]:
             self.login(layout={"version": 1, "feed": bad})
             self.loot(1)
             self.assertFalse(self.ctrl.feed.frame.shown)
             self.assertFalse(self.settings().checks.enabled.enabled)
             self.assertFalse(self.ctrl.dashboard.preferences.feedView.opacity.enabled)
+            self.assertFalse(self.ctrl.dashboard.preferences.feedView.outlines.Thin.enabled)
             self.g.SlashCmdList.LOOTFLOW("unlock")
             self.assertFalse(self.p.tools.feed.enabled)
             click(self.p.tools.save)
