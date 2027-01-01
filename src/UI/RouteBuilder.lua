@@ -38,8 +38,8 @@ function addon.RouteItem(id)
     return name or ("Item #"..id),icon or 134400
 end
 
-local function scanBags()
-    local items,seen = {},{}
+local function scanBags(seen)
+    local items = {}
     local api = C_Container
     local instant = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
     if not (api and api.GetContainerNumSlots and api.GetContainerItemID and instant) then return items end
@@ -57,13 +57,26 @@ local function scanBags()
     return items
 end
 
-local function bags()
-    local ok,items=pcall(scanBags)
-    return ok and items or {}
-end
-
 local function equipped(slot)
     if GetInventoryItemID then return itemID(GetInventoryItemID("player",slot)) end
+end
+
+local function trinkets()
+    local items,seen={},{}
+    for slot=13,14 do
+        local ok,id=pcall(equipped,slot)
+        if ok and id then
+            local name,icon=addon.RouteItem(id)
+            items[#items+1]={id=id,name=name,icon=icon,worn=slot}
+            seen[id]=true
+        end
+    end
+    local pinned=#items
+    local ok,bag=pcall(scanBags,seen)
+    if ok then
+        for _,item in ipairs(bag) do items[#items+1]=item end
+    end
+    return items,pinned
 end
 
 local function clamp(i,n,limit)
@@ -113,22 +126,26 @@ local function makePicker(e)
     cover.rows={}
     cover.note=label(f,14,342,350,34,13,"",muted)
     local function draw(delta)
-        local items=cover.items
+        local items,pinned=cover.items,cover.pinned
         cover.offset=clamp(cover.offset+delta,#items,#cover.rows)
-        scroll(cover.offset,#items,#cover.rows)
+        scroll(cover.offset,#items-pinned,#cover.rows-pinned)
         for i,row in ipairs(cover.rows) do
-            local b=items[i+cover.offset]
+            local b=items[i<=pinned and i or i+cover.offset]
             row.entry=b
             row:SetShown(b~=nil)
             if b then
                 if cover.slot then row.icon:SetTexture(b.icon) else portrait(row.icon,b) end
                 ui.fit(row.name,14,b.name)
-                row.extra:SetText(cover.slot and ("#"..b.id) or "+")
+                row.extra:SetText(b.worn and ("Equipped · "..b.worn) or cover.slot and ("#"..b.id) or "+")
+                row.line:SetShown(b.worn~=nil)
             end
         end
-        local tip=cover.slot and "Choose a trinket from your bags." or "Choose a boss to add."
-        if #items==0 then tip=cover.slot and "No bag trinkets found." or "No more bosses to add." end
-        cover.note:SetText(tip.."    "..#items.." available")
+        if cover.slot then
+            cover.note:SetText(#items==0 and "No trinkets found." or
+                (pinned.." equipped   ·   "..(#items-pinned).." in bags   ·   Plan slot "..cover.slot))
+        else
+            cover.note:SetText(#items==0 and "No more bosses to add." or ("Choose a boss to add.    "..#items.." available"))
+        end
     end
     wheel(cover,draw)
     wheel(f,draw)
@@ -142,11 +159,11 @@ local function makePicker(e)
                 return
             end
             local found=false
-            cover.items=bags()
+            cover.items,cover.pinned=trinkets()
             for _,item in ipairs(cover.items) do if item.id==b.id then found=true end end
             if not found then
                 draw(0)
-                cover.note:SetText("Bags changed. Choose again.")
+                cover.note:SetText("Trinkets changed. Choose again.")
                 return
             end
             e:Remember()
@@ -157,20 +174,22 @@ local function makePicker(e)
         end
         cover:Hide()
     end
-    for i=1,7 do
-        local row=ui.button(f,12,49+(i-1)*41,354,39,"",choose)
+    for i=1,8 do
+        local row=ui.button(f,12,49+(i-1)*36,354,34,"",choose)
         cover.rows[i]=row
-        ui.rect(row,0,0,354,39,ui.surface)
-        row.icon=picture(row,7,5,29)
-        row.name=label(row,45,2,225,35,14,"",white)
-        row.extra=label(row,270,2,73,35,13,"",mint,"RIGHT")
+        ui.rect(row,0,0,354,34,ui.surface)
+        row.line=ui.rect(row,0,0,2,34,mint,"BORDER")
+        row.icon=picture(row,7,3,28)
+        row.name=label(row,44,0,204,34,14,"",white)
+        row.extra=label(row,250,0,94,34,13,"",mint,"RIGHT")
         wheel(row,draw)
     end
     function cover:Open(slot)
         e.name:ClearFocus()
         self.slot,self.offset=slot,0
-        self.items=slot and bags() or unused(e)
-        ui.fit(title,16,slot and ("Bag trinkets  ·  Slot "..slot) or e.place)
+        if slot then self.items,self.pinned=trinkets()
+        else self.items,self.pinned=unused(e),0 end
+        ui.fit(title,16,slot and ("Trinkets  ·  For slot "..slot) or e.place)
         draw(0)
         self:Show()
     end

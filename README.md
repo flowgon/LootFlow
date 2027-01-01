@@ -223,7 +223,7 @@ For example, while in Felwood, open `/lf farms` and choose **Manage farms → Fe
 
 In **Manage farms**, click **Routes** beside a custom dungeon farm, then **New route** or **Edit**. Name the route. Use **Add boss** to pick individual bosses, or **Add all bosses** on an empty list and remove the ones you skip. Drag rows or select a boss and use the arrows. The trinkets move with the boss.
 
-Choose **Change** on slot 13 or 14 to pick a trinket from your bags. **Use equipped** copies both current slots. **Clear** means leave that slot alone. **Preview** shows the order and opening pair. **Save route** makes the plan available to the account. These plans never equip gear or affect which kills count in Statistics. Existing sessions keep the plan they started with.
+Choose **Change** on slot 13 or 14 to pick a trinket. Your equipped trinkets stay at the top, labeled by their current slot. Pick either one or a trinket from your bags to fill only the slot you opened. **Use equipped** copies both current slots. **Clear** means leave that slot alone. **Preview** shows the order and opening pair. **Save route** makes the plan available to the account. These plans never equip gear or affect which kills count in Statistics. Existing sessions keep the plan they started with.
 
 The Forever dungeon catalogue uses in-game portraits. Group encounters show one member. Additional encounters from saved history may have a generic icon. Display IDs and encounter references adapted from [EG Link](https://github.com/JIVESCORP/eg-link-output-wowf). Data from [Efficient Games](https://efficient.games), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 

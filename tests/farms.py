@@ -253,7 +253,7 @@ class Farms(ClientFixture, unittest.TestCase):
         click(e.cancel)
         self.assertEqual(len(f.profile.routes),2)
 
-    def test_bag_only_assignment_stale_click_and_slot_identity(self):
+    def test_bag_assignment_stale_click_and_slot_identity(self):
         f = self.builder()
         self.c.lua.execute("""
             bag={111,222,333,111}
@@ -273,16 +273,16 @@ class Farms(ClientFixture, unittest.TestCase):
         click(e.all)
         click(e.detail[14].change)
         p = e.picker
-        self.assertEqual(len(p["items"]),2)
-        click(p.rows[1])
+        self.assertEqual(len(p["items"]),4)
+        click(p.rows[3])
         self.assertFalse(p.shown)
         self.assertEqual(e.steps[1][14],111)
         self.assertIsNone(e.steps[1][13])
         click(e.detail[13].change)
-        click(p.rows[1])
+        click(p.rows[3])
         self.assertTrue(p.shown)
         self.g.bag[3]=222
-        click(p.rows[2])
+        click(p.rows[4])
         self.assertIsNone(e.steps[1][13])
         click(p.close)
         click(e.down)
@@ -298,6 +298,65 @@ class Farms(ClientFixture, unittest.TestCase):
         self.assertIn("Test 413",plain(self.c.addon.Graphite.tooltip.rows[12].left))
         click(e.save)
         self.assertEqual(f.profile.routes[3].steps[1][14],414)
+
+    def test_worn_trinkets_stay_pinned_and_fill_only_requested_slot(self):
+        f = self.builder()
+        self.c.lua.execute("""
+            function GetInventoryItemID(_,slot) return 400+slot end
+            C_Container={
+                GetContainerNumSlots=function(b) return b==0 and 9 or 0 end,
+                GetContainerItemID=function(_,i) return i==1 and 413 or 100+i end
+            }
+            function C_Item.GetItemInfoInstant(id) return id,nil,nil,"INVTYPE_TRINKET",id+100 end
+            function C_Item.GetItemInfo(id) return "Test "..id end
+        """)
+        click(f.new)
+        e = f.builder
+        click(e.all)
+        click(e.detail[13].change)
+        p = e.picker
+        self.assertEqual(len(p["items"]), 10)
+        self.assertEqual(plain(p.rows[1].extra), "Equipped · 13")
+        self.assertEqual(plain(p.rows[2].extra), "Equipped · 14")
+        self.assertEqual(p.rows[1].icon.icon, 513)
+        p.Fire(p, "OnMouseWheel", -1)
+        self.assertEqual([p.rows[i].entry.id for i in (1,2,3)], [413,414,103])
+        click(p.rows[2])
+        self.assertEqual(e.steps[1][13], 414)
+        self.assertIsNone(e.steps[1][14])
+        click(e.detail[14].change)
+        click(p.rows[2])
+        self.assertTrue(p.shown)
+        click(p.rows[1])
+        self.assertEqual((e.steps[1][13], e.steps[1][14]), (414,413))
+        click(e.undo)
+        self.assertIsNone(e.steps[1][14])
+
+    def test_equipment_without_bags_rechecked_and_boss_picker_reset(self):
+        f = self.builder()
+        self.c.lua.execute("""
+            worn=123
+            function GetInventoryItemID(_,slot) if slot==14 then return worn end end
+            C_Container=nil
+        """)
+        click(f.new)
+        e = f.builder
+        click(e.add)
+        p = e.picker
+        click(p.rows[1])
+        click(e.detail[13].change)
+        self.assertEqual(p.rows[1].entry.id, 123)
+        self.g.worn = 456
+        click(p.rows[1])
+        self.assertTrue(p.shown)
+        self.assertIsNone(e.steps[1][13])
+        self.assertEqual(p.rows[1].entry.id, 456)
+        click(p.rows[1])
+        self.assertEqual(e.steps[1][13], 456)
+        click(e.add)
+        self.assertEqual(p.pinned, 0)
+        self.assertFalse(p.rows[1].line.shown)
+        self.assertEqual(plain(p.rows[1].extra), "+")
 
     def test_edit_legacy_route_and_preserve_running_snapshot_on_reload(self):
         f = self.builder()
