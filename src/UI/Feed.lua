@@ -11,6 +11,14 @@ local samples = {
     {item=14047,name="Runecloth",icon=132903,count=18,price=640},
 }
 local heights = {Ledger=36,Slim=26}
+local outlines = {Off="",Thin="OUTLINE",Thick="THICKOUTLINE"}
+
+local function outlineRow(row,style)
+    local flags = outlines[style]
+    ui.setFontFlags(row.name,flags)
+    ui.setFontFlags(row.count,flags)
+    ui.setFontFlags(row.money,flags)
+end
 
 local function makeRow(parent)
     local f = CreateFrame("Frame",nil,parent)
@@ -28,6 +36,7 @@ local function draw(f,i,d,o)
     local h,w = heights[o.style],f:GetWidth()
     local row = f.pool[i] or makeRow(f)
     f.pool[i] = row
+    outlineRow(row,o.outline)
     local coin,slim = not d.item,o.style=="Slim"
     local tint = d.color or (coin and {1,.79,.32} or {.96,.97,.99})
     local height = h-2
@@ -120,6 +129,11 @@ end
 function addon.FeedBackground(f,opacity)
     if not f then return end
     for _,row in ipairs(f.pool) do row.fill:SetAlpha(opacity/100) end
+end
+
+function addon.FeedOutline(f,style)
+    if not f then return end
+    for _,row in ipairs(f.pool) do outlineRow(row,style) end
 end
 
 function Feed:Position(o)

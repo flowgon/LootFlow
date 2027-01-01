@@ -196,11 +196,12 @@ local function fontChoices()
 end
 
 local function applyFace(font,size)
+    local flags = font.faceFlags or ""
     if activeFace and not font.fixedFace then
-        local ok,success = pcall(font.SetFont,font,activeFace,size,"")
+        local ok,success = pcall(font.SetFont,font,activeFace,size,flags)
         if ok and success then return end
     end
-    if not font:SetFont(font.face,size,"") then font:SetFont(STANDARD_TEXT_FONT,size,"") end
+    if not font:SetFont(font.face,size,flags) then font:SetFont(STANDARD_TEXT_FONT,size,flags) end
 end
 
 local function typography(font, size)
@@ -1118,6 +1119,23 @@ function ui.inputFont(box)
     applyFace(box,14)
 end
 
+local function refreshFont(font,size)
+    if font.editFont then
+        applyFace(font,size)
+    elseif font.lastSize then
+        font.lastText = nil
+        fit(font,font.lastSize,font:GetText() or "")
+    else
+        typography(font,size)
+    end
+end
+
+function ui.setFontFlags(font,flags)
+    if (font.faceFlags or "")==flags then return end
+    font.faceFlags = flags
+    refreshFont(font,fonts[font])
+end
+
 local probe
 function ui.selectFont(key)
     local chosen
@@ -1137,16 +1155,7 @@ function ui.selectFont(key)
     local path = chosen and chosen.path
     if activeFace ~= path then
         activeFace = path
-        for font,size in pairs(fonts) do
-            if font.editFont then
-                applyFace(font,size)
-            elseif font.lastSize then
-                font.lastText = nil
-                fit(font,font.lastSize,font:GetText() or "")
-            else
-                typography(font,size)
-            end
-        end
+        for font,size in pairs(fonts) do refreshFont(font,size) end
     end
     return chosen and chosen.name
 end

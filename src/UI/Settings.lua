@@ -402,14 +402,18 @@ local function highlights(s,parent)
 end
 
 local function feedControls(s,parent)
-    local v = {frame=frame(parent,0,0,838,503),checks={},styles={},steps={},views={}}
+    local v = {frame=frame(parent,0,0,838,503),checks={},styles={},outlines={},steps={},views={}}
     s.feedView = v
     local f = card(v.frame,0,0,476,503)
     local right = card(v.frame,492,0,346,503)
     local area = frame(right,0,46,346,326)
+    v.preview = area
     local function showOpacity(value)
         v.opacity:Range(0,100,value)
         v.percent:SetText(value.."%")
+    end
+    local function showOutline(value)
+        for key,b in pairs(v.outlines) do b:Select(key==value) end
     end
     local layout = s.c.options.layout
     local function change(key,value)
@@ -422,6 +426,11 @@ local function feedControls(s,parent)
             addon.FeedBackground(area.sample,value)
             if not s.c.feed.editing then addon.FeedBackground(s.c.feed.frame,value) end
             return
+        elseif key=="outline" then
+            showOutline(value)
+            addon.FeedOutline(area.sample,value)
+            if not s.c.feed.editing then addon.FeedOutline(s.c.feed.frame,value) end
+            return
         end
         if not s.c.feed.editing then s.c.feed:Clear() end
         v:Refresh()
@@ -433,7 +442,8 @@ local function feedControls(s,parent)
         end)
     end
     check("enabled",16,46,444,"Show loot feed")
-    check("sessionsOnly",16,84,444,"Only during active sessions")
+    check("sessionsOnly",16,84,258,"Active sessions only")
+    check("up",280,84,180,"Grow upward")
     check("items",16,122,126,"Items")
     check("coins",148,122,126,"Coins")
     check("value",280,122,180,"Stack value")
@@ -456,7 +466,10 @@ local function feedControls(s,parent)
     label(f,22,324,163,32,14,"Background opacity")
     v.percent = label(f,185,324,49,32,14,"",mint,"RIGHT",true)
     v.opacity = ui.slider(f,244,331,216,function(value) change("opacity",value) end)
-    check("up",16,362,444,"Grow upward")
+    label(f,22,362,140,32,14,"Font outline")
+    for i,style in ipairs({"Off","Thin","Thick"}) do
+        v.outlines[style] = tab(f,168+(i-1)*99,362,94,32,style,function() change("outline",style) end)
+    end
     v.hint = note(f,396,"")
     note(f,418,"Drag in Edit Mode or use Unlock to move and resize.")
     v.unlock = action(f,16,449,444,"Move & resize",function()
@@ -491,6 +504,8 @@ local function feedControls(s,parent)
         self.unlock:SetEnabled(not locked)
         self.opacity:SetEnabled(not locked)
         showOpacity(o.opacity)
+        for _,b in pairs(self.outlines) do b:SetEnabled(not locked) end
+        showOutline(o.outline)
         self.test:SetEnabled(not locked and (o.coins or o.items))
         self.hint:SetText(locked and "Unknown settings preserved. Editing disabled."
             or not (o.coins or o.items) and "Select Items or Coins to show drops."
