@@ -84,10 +84,46 @@ local function equipment(f,step,w,y)
     end
 end
 
+local tones={idle=amber,off=muted,error={1,.55,.49}}
+local function gearButton(f,c,action,text,width,hint)
+    local resume=action=="resume"
+    local b=ui.button(f,0,0,width,27,text,function(self)
+        ui.hideTip(self)
+        local press=self.press
+        self.press=nil
+        if press and (press.run~=f.run or press.route~=f.route or press.index~=f.index) then return end
+        if not self:IsVisible() or not self.ready or not c.panel.frame:IsVisible()
+            or c.panel.layout.hideRoute then return end
+        c.gear:Request(action,f.run,f.route,f.index)
+        f:Refresh()
+    end)
+    b:SetScript("OnMouseDown",function(self)
+        self.press={run=f.run,route=f.route,index=f.index}
+    end)
+    rect(b,0,0,width,27,resume and {.15,.24,.23} or ui.bar)
+    b.caption:SetTextColor(unpack(resume and mint or white))
+    b:SetScript("OnEnter",function()
+        ui.hint(b,f,text,hint)
+    end)
+    b:SetScript("OnLeave",ui.hideTip)
+    b:SetScript("OnHide",ui.hideTip)
+    return b
+end
+
+local function showButton(b,show,ready,f,x,y,w)
+    b.ready=show and ready or false
+    b:SetShown(show or false)
+    if show then
+        place(b,f,x,y,w,27)
+        b:SetEnabled(b.ready)
+        b:SetAlpha(b.ready and 1 or .45)
+    end
+end
+
 function addon.NewCompanion(c)
     local f=CreateFrame("Frame",nil,UIParent)
     f:Hide()
-    f:SetFrameStrata("HIGH")
+    f:SetFrameStrata("LOW")
     f:SetClampedToScreen(true)
     f.body=rect(f,0,36,280,204,ui.surface)
     f.head=rect(f,0,0,280,36,ui.bar,"BORDER")
@@ -101,6 +137,14 @@ function addon.NewCompanion(c)
     f.clock=label(f,170,36,80,28,14,"RIGHT","",white,true)
     f.line=rect(f,10,170,240,1,ui.line,"ARTWORK")
     f.status=label(f,13,176,240,30,13,"LEFT","",mint)
+    if c then
+        f.once=gearButton(f,c,"once","Equip once",86,"Equip this step only. Use effects may go on cooldown.")
+        f.resume=gearButton(f,c,"resume","Resume auto-equip",124,"Equip this step now and continue after boss kills.")
+        f.reason=ui.button(f,0,0,1,1,"",function() end)
+        f.reason:SetScript("OnEnter",function(b) ui.hint(b,f,f.statusText,f.detail) end)
+        f.reason:SetScript("OnLeave",ui.hideTip)
+        f.reason:SetScript("OnHide",ui.hideTip)
+    end
     f.rows,f.items={},{}
     for i=1,maxRows do f.rows[i]=newRow(f) end
     for n=13,14 do
@@ -123,7 +167,13 @@ function addon.NewCompanion(c)
         self.limit=n-count
         local w=((layout.geometry or {}).companion or {}).width or 280
         local foot=68+count*29
-        local h=foot+(step and 89 or 36)
+        local status,tone,once,resume,detail
+        if not step then
+            status=view.count==n and "Route complete" or "Route ended  ·  Bosses skipped"
+        elseif c then
+            status,tone,once,resume,detail=c.gear:Status(run,index)
+        else status="Trinkets verified" end
+        local h=foot+(step and 89 or 36)+((once or resume) and 34 or 0)
         position(self,layout,owner,w,h)
         place(self.body,self,0,36,w,h-36)
         place(self.head,self,0,0,w,36)
@@ -150,14 +200,16 @@ function addon.NewCompanion(c)
         end
         place(self.line,self,12,foot,w-24,1)
         place(self.status,self,13,foot,w-26,32)
-        local status
-        if not step then
-            status=view.count==n and "Route complete" or "Route ended  ·  Bosses skipped"
-        elseif paused then status="Paused  ·  Planned trinkets"
-        elseif c then status=c.gear:Status(run,index)
-        else status="Trinkets verified" end
-        self.status:SetTextColor(unpack((status=="Manual gear" or status:find("Queued")) and amber or mint))
+        self.status:SetTextColor(unpack(tones[tone] or mint))
         fit(self.status,13,status)
+        if c then
+            self.statusText,self.detail=status,detail
+            place(self.reason,self,13,foot,w-26,32)
+            self.reason:SetShown(detail~=nil)
+            local ready=(once or resume) and c.gear:Ready()
+            showButton(self.once,once,ready,self,12,foot+85,86)
+            showButton(self.resume,resume,ready,self,w-136,foot+85,124)
+        end
         equipment(self,step,w,foot+31)
         self:Show()
     end

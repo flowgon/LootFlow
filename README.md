@@ -229,11 +229,18 @@ Choose **Change** on slot 13 or 14 to pick a trinket. Your equipped trinkets sta
 
 After a confirmed route boss kill, LootFlow waits for combat and lockdown to end before preparing the following boss. Skipping ahead advances the plan. Extra bosses and earlier kills leave it alone. The final set stays equipped until a new run. Resuming, reloading or switching routes mid-run won't trigger an opening swap.
 
-Keep both slots filled. Each replacement must be a single bound, unlocked trinket in your bags. Moving a trinket from the other equipped slot is unsupported. LootFlow checks the pair first, skips matching slots and verifies each change. A manual trinket change, interrupted swap or failed check stops switching for the run. Check both slots if interrupted. There are no automatic retries or rollbacks.
+Keep both slots filled. Each replacement must be a single bound, unlocked trinket in your bags. Moving a trinket from the other equipped slot is unsupported. LootFlow checks the pair first, skips matching slots and verifies each change. A manual trinket change, interrupted swap or failed check stops automatic switching. Check both slots if interrupted. There are no automatic retries or rollbacks.
 
-Use `/lf gear` to check the current step or `/lf gear off` to disable the session route for this character.
+Use `/lf gear` to check the current step and switching status or `/lf gear off` to disable the session route for this character.
 
-**Route companion (in development)** appears alongside Panel, Compact or Bar when you run a saved route in its dungeon. The split list highlights the next boss and shows the planned trinkets. The status shows when a swap is queued or verified. With manual gear, the items are reminders. Verification refers to equipment and does not indicate cooldown readiness.
+**Route companion (in development)** appears alongside Panel, Compact or Bar when you run a saved route in its dungeon. The split list highlights the next boss and shows the planned trinkets. The status shows when a swap is queued or verified. The listed items are the plan. **Trinkets verified** confirms equipment, even while use effects are on cooldown. Hover a failure status for details.
+
+When automatic switching is inactive, use the companion outside combat in a running session.
+
+- **Equip once** equips the highlighted boss’s assigned slots and leaves automatic switching inactive. You can use it with auto-equip off.
+- **Resume auto-equip** checks the highlighted step, equips any changes now and continues after future boss kills. It requires auto-equip already enabled for this character and route. After a reload, progress returns and switching stays inactive until you resume or start a fresh run.
+
+Both buttons use the same equipment checks as automatic swaps. They hide when the route ends. If LootFlow cannot verify an equipment request, check both slots manually. Further requests are blocked for that run until a reload or new run.
 
 Each split is the active run time at the first confirmed kill. Pauses stop the clock. Extra bosses leave the list alone. Skipped bosses keep their place and can still earn a time later. The finish clock holds the split for the last planned boss while the tracker continues. Scroll longer lists with the mouse wheel. A check with a dash means a kill was recorded without a time.
 
