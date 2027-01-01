@@ -593,9 +593,7 @@ local function editor(s,id)
     c:Action(id and "item" or "breakdown",id)
     if not c.editor then return end
     local f = c.editor.frame
-    f:ClearAllPoints()
-    f:SetPoint("CENTER",s.d.frame,"CENTER",0,0)
-    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    c.editor:CenterOnDashboard(s.d.frame)
     if s.editor ~= f then
         s.editor = f
         f:HookScript("OnHide",function()

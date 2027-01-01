@@ -101,7 +101,7 @@ function addon.AttachValues(e)
     f:SetSize(640, 342)
     function e:OpenSession()
         self.sessionPage, self.item = true, nil
-        ui.fit(self.title, 16, "LootFlow")
+        ui.fit(self.title, 16, "LootFlow   ·   Setup")
         selectCost(self, nil)
         self:Refresh()
     end

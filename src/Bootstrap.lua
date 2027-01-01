@@ -34,6 +34,7 @@ events:SetScript("OnEvent", function(self, event, ...)
     local c = addon.controller
     if event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
         addon.Graphite.refreshPixels()
+        if c.editor and c.editor.attached then c.editor:Place() end
         local tools = c.panel.tools
         if tools and tools.original then
             tools:Toolbar(false)

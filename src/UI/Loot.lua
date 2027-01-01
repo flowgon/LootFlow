@@ -236,10 +236,7 @@ local function makeInspector(s)
         s.search:ClearFocus()
         local c = s.dashboard.controller
         c:Action("item",s.selected.id)
-        local editor = c.editor.frame
-        editor:ClearAllPoints()
-        editor:SetPoint("CENTER",s.dashboard.frame,"CENTER",0,0)
-        editor:SetFrameStrata("FULLSCREEN_DIALOG")
+        c.editor:CenterOnDashboard(s.dashboard.frame)
     end),"primary")
 end
 

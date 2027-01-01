@@ -235,7 +235,8 @@ local ui = addon.Graphite
 -- Integer slider shared by layout editors and the dashboard. Poll only while held.
 function ui.slider(parent,x,y,w,change,begin,finish)
     local s = button(parent,x,y,w,18,"",function() end)
-    rect(s,0,8,w,2,bar)
+    -- Keep the unused track visible on both the settings card and dark editors.
+    rect(s,0,8,w,2,{.36,.39,.43})
     s.fill = rect(s,0,8,1,2,mint,"ARTWORK")
     s.knob = rect(s,0,4,4,10,mint,"OVERLAY")
     function s:Range(low,high,value)
