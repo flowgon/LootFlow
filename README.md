@@ -66,6 +66,8 @@ For a party reset while offline, LootFlow uses your logout time for the previous
 
 Hover the entry counters, **Next entry** or the minimap button to see each active hourly slot and when it frees up. The earliest countdown appears first. Hover your gold per hour or total for a breakdown of earnings and costs. Item links still use WoW's own tooltips.
 
+When an hourly lockout expires, LootFlow shows a private chat message with the updated number of available entries. Lockouts that expire together share one message. Alerts work with the tracker hidden or no session running. Login and reload skip past expirations. Alerts are on by default for each character. Turn them off under **Settings → Tracking → Instance entry**.
+
 Declining the session prompt, starting, stopping or clearing a session leaves both counters alone. Returning to the same dungeon within an hour of leaving uses another slot only after a confirmed reset. After that hour, the next entry counts again.
 
 ## Dashboard settings
@@ -74,7 +76,7 @@ Use **Show tracker** or **Hide tracker** in the sidebar to toggle the tracker wh
 
 Open **Settings** from the dashboard or type `/lf settings`. Changes apply immediately. The live preview on **Appearance** renders a separate Sunken Temple example with sample prices, loot and expenses.
 
-- **Tracking** controls dungeon entry and personal value.
+- **Tracking** controls dungeon entry, lockout alerts, personal value and tracker confirmations.
 - **Appearance** controls tracker visibility, layout, scale and opacity. Change the Panel loot list height or choose Bar blocks and labels. Switch between a sample backdrop and the game behind the preview.
 - **Font** in Appearance changes LootFlow text for this character. Open the list and type to search WoW fonts and fonts registered by loaded addons through LibSharedMedia. Press Enter to select the first visible match or Escape to cancel. Use **Default** to restore Barlow Semi Condensed. If a provider is missing, LootFlow uses Barlow until the font is available again on login or reload.
 - **Pricing → Quality** sets default sources by rarity. To edit an item before farming, enter its ID, drag it from a bag or focus the field and Shift-click an item where supported. Choose **Edit item**.
@@ -136,11 +138,11 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 
 Drag either panel header to move it. On Bar, drag the left grip to move or the right grip to resize. In Unlock Mode, use the lower-right grip for width, Snap for 10-unit steps and Nudge for one-unit adjustments.
 
-## What to expect in v0.1.10
+## What to expect in v0.1.11
 
 Designed for solo farming. Normal logout and reload save one recovery slot per character. Each character has its own tracker layout and font. Pricing preferences, category membership, expense presets and history are shared across the account.
 
-Upgrading from v0.1.9 keeps your sessions, recorded entries, expense presets and tracker layouts. **Stop** and manual **Next Run** now ask for confirmation by default. You can turn either prompt off for your character in **Settings → Tracking**.
+Upgrading from v0.1.10 keeps your sessions, recorded entries, expense presets and tracker layouts. Hourly lockout alerts are on by default for each character. You can turn them off under **Settings → Tracking → Instance entry**.
 
 Before downgrading, close all clients and back up your LootFlow saved variables. Versions before v0.1.8 cannot edit presets with custom intervals. Versions before v0.1.5 do not save expense presets. Versions before v0.1.2 do not save category rules or membership changes.
 
@@ -178,7 +180,7 @@ History pauses with a warning at 2,000 sessions or 50,000 combined loot batches,
 
 Entry counts are based on what LootFlow observes. Missed entries or resets can affect them. LootFlow skips protected system, loot and money messages that WoW prevents addons from reading. Nearby deaths can contribute to kills. Some group or localized loot messages may be missed, and disenchant output detection is approximate.
 
-[Release notes](docs/releases/v0.1.10.md) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
+[Release notes](docs/releases/v0.1.11.md) · [Report an issue](https://github.com/flowgon/LootFlow/issues)
 
 ## Build and test
 

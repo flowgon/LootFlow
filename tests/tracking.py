@@ -7,6 +7,130 @@ from recovery import plain_data
 
 
 class Tracking(ClientFixture, unittest.TestCase):
+    def watch_chat(self):
+        self.c.lua.execute("""
+            alerts = {}
+            function DEFAULT_CHAT_FRAME:AddMessage(text) table.insert(alerts, text) end
+            function SendChatMessage() error("Unexpected outgoing message") end
+        """)
+        return self.g.alerts
+
+    def poll(self, seconds=0):
+        self.api.advance(seconds)
+        timer = self.ctrl.expenseTimer
+        timer.Fire(timer, "OnUpdate", .5)
+
+    def test_expiry_alert_hidden_idle_and_simultaneous_exits(self):
+        alerts = self.watch_chat()
+        self.g.SlashCmdList.LOOTFLOW("hide")
+        self.assertFalse(self.p.frame.shown)
+        for i in range(5):
+            self.enter("Maraudon" if i%2 else "Sunken Temple")
+            self.reset()
+            self.poll(0 if i==1 else 60)
+        self.assertIsNone(self.ctrl.session)
+        self.poll(3359)
+        self.assertEqual(len(alerts), 0)
+        self.poll(1)
+        self.assertEqual(alerts[1], "|cff94ded0LootFlow|r  Instance lockout expired.  |cff94ded01/5 entries available.|r")
+        self.ctrl.UpdateEntries(self.ctrl)
+        self.poll()
+        self.assertEqual(len(alerts), 1)
+        self.poll(60)
+        self.assertEqual(alerts[2], "|cff94ded0LootFlow|r  2 instance lockouts expired.  |cff94ded03/5 entries available.|r")
+        self.poll(60)
+        self.poll(60)
+        self.assertEqual(len(alerts), 4)
+        self.assertIn("5/5 entries available.", alerts[4])
+        self.assertFalse(self.p.frame.shown)
+        self.assertEqual(len(self.g.LootFlowEntriesDB.entries), 5)
+
+    def test_inside_preview_and_reentry_never_announce_early(self):
+        alerts = self.watch_chat()
+        self.enter()
+        click(self.p.play)
+        self.poll(3600)
+        self.check_slots(4, 1, "Pending")
+        self.enter(None)
+        self.poll(360)
+        self.enter()
+        self.poll(3240)
+        self.enter(None)
+        click(self.p.play)
+        self.poll(3599)
+        self.assertEqual(len(alerts), 0)
+        self.api.advance(1)
+        self.check_slots(5, 1)
+        self.poll()
+        self.assertEqual(len(alerts), 1)
+        self.assertEqual(self.ctrl.session.state, "paused")
+
+    def test_expiry_alert_reload_without_replay(self):
+        self.enter()
+        self.poll(600)
+        self.enter(None)
+        self.api.emit("PLAYER_LOGOUT")
+        entries = plain_data(self.g.LootFlowEntriesDB)
+        links = plain_data(self.g.LootFlowItemLinksDB)
+        for offline, reload, expected in ((4199, True, 1), (4200, True, 0), (5000, False, 0)):
+            self.login(entries=entries, links=links, offline=offline)
+            alerts = self.watch_chat()
+            self.poll()
+            self.api.emit("PLAYER_ENTERING_WORLD", not reload, reload)
+            self.assertEqual(len(alerts), 0)
+            self.poll(1)
+            self.poll(600)
+            self.assertEqual(len(alerts), expected)
+
+    def test_alert_preference_is_per_character_and_does_not_catch_up(self):
+        cmd = self.g.SlashCmdList.LOOTFLOW
+        cmd("settings")
+        settings = self.ctrl.dashboard.preferences
+        self.assertTrue(settings.lockoutAlert.check.shown)
+        click(settings.lockoutAlert)
+        self.assertFalse(settings.lockoutAlert.check.shown)
+        self.assertTrue(settings.confirmNextRun.check.shown and settings.confirmStop.check.shown)
+        self.assertIsNone(self.g.LootFlowPricingDB.lockoutAlert)
+        self.login(layout=plain_data(self.g.LootFlowLayoutDB))
+        self.enter()
+        self.reset()
+        self.g.SlashCmdList.LOOTFLOW("settings")
+        option = self.ctrl.dashboard.preferences.lockoutAlert
+        self.assertFalse(option.check.shown)
+        alerts = self.watch_chat()
+        self.poll(3599)
+        self.api.advance(1)
+        click(option)
+        self.poll()
+        self.assertEqual(len(alerts), 0)
+        self.enter()
+        self.enter(None)
+        self.poll(3600)
+        self.assertEqual(len(alerts), 1)
+        self.login(layout={"version": 1, "lockoutAlert": "unknown"})
+        self.g.SlashCmdList.LOOTFLOW("settings")
+        option = self.ctrl.dashboard.preferences.lockoutAlert
+        self.assertFalse(option.enabled)
+        click(option)
+        self.assertEqual(self.g.LootFlowLayoutDB.lockoutAlert, "unknown")
+
+    def test_expiry_alert_ignores_invalid_ledger_and_clock_rewind(self):
+        self.login(entries={"version": 99})
+        alerts = self.watch_chat()
+        self.enter(None)
+        self.poll(3600)
+        self.assertEqual(len(alerts), 0)
+        self.login()
+        self.enter()
+        self.enter(None)
+        alerts = self.watch_chat()
+        self.poll(3600)
+        self.c.lua.execute("local c=...; c.ledger.now=function() return 1800003590 end", self.ctrl)
+        self.poll()
+        self.ctrl.ledger.now = self.g.GetServerTime
+        self.poll(30)
+        self.assertEqual(len(alerts), 1)
+
     def test_forever_deaths_and_run_transition(self):
         self.login(restricted=True)
         self.enter()

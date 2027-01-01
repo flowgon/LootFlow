@@ -34,6 +34,14 @@ function Controller:ProfileLabel()
     end
 end
 
+function Controller:CheckLockouts()
+    if not self.worldReady or not self.ledger then return end
+    local count,available = self.ledger:PollExpirations()
+    if not available or self.options.layout.lockoutAlert==false then return end
+    local message = count==1 and "Instance lockout expired." or count.." instance lockouts expired."
+    DEFAULT_CHAT_FRAME:AddMessage("|cff94ded0LootFlow|r  "..message.."  |cff94ded0"..available.."/5 entries available.|r")
+end
+
 function Controller:UpdateEntries(visits)
     local options = self.options
     options.profile = self:ProfileLabel()
@@ -210,6 +218,7 @@ end
 function Controller:EnterWorld(reload)
     local initial = not self.worldReady
     self.worldReady = true
+    if initial and self.ledger then self.ledger:PollExpirations() end
     local saved = self.recovery
     if not saved then return self:Zone(initial, reload) end
     self.recovery = nil
@@ -706,6 +715,7 @@ function addon.Connect()
         if elapsed<.5 then return end
         elapsed=0
         c:CheckSupplies()
+        c:CheckLockouts()
     end)
     if c.options.layout.hidden then c.panel.frame:Hide() end
     if LootFlowSessionDB ~= nil then
