@@ -93,8 +93,8 @@ class Integration(ClientFixture, unittest.TestCase):
         self.login(layout=layout, restricted=True, before_login="""
             local fallback = C_Item.GetItemInfo
             C_Item.GetItemInfo = function(id)
-                if id == 901 or (id == 902 and ready) or id == 903 then
-                    return "Sample gear", nil, id == 903 and 3 or 4,
+                if id == 901 or (id == 902 and ready) or id == 903 or id == 904 or (id == 905 and ready) then
+                    return "Sample gear", nil, id >= 904 and 5 or id == 903 and 3 or 4,
                         nil, nil, nil, nil, nil, nil, 123, 250000
                 end
                 return fallback(id)
@@ -107,7 +107,7 @@ class Integration(ClientFixture, unittest.TestCase):
     def gear(self, item, line):
         self.api.emit("CHAT_MSG_LOOT", f"You receive loot: |Hitem:{item}|h[Sample gear]|h.", *([None]*9), line)
 
-    def test_epic_only_defaults_and_fade_on_all_layouts(self):
+    def test_highlight_defaults_fade_and_legendary_priority_on_all_layouts(self):
         for mode in ("panel", "compact", "bar"):
             session = self.highlight_session(mode)
             f = self.p.frame
@@ -136,6 +136,54 @@ class Integration(ClientFixture, unittest.TestCase):
             self.assertFalse(h.shown)
             self.assertEqual((f.w, f.h), size)
             self.assertEqual(len(session.batches), 3)
+            self.gear(901, 4)
+            self.gear(904, 5)
+            self.gear(901, 6)
+            self.assertEqual(h.event, "legendary")
+            self.assertEqual(list(h.strips[1].tint.values()), [1, .5, 0])
+            self.assertFalse(h.banner.shown)
+
+    def test_highlight_delayed_legendary_and_opt_out(self):
+        self.highlight_session(epic=False)
+        self.gear(905, 1)
+        self.assertIsNone(self.p.frame.halo)
+        self.g.ready = True
+        self.api.emit("GET_ITEM_INFO_RECEIVED", 905, True)
+        self.assertEqual(self.p.frame.halo.event, "legendary")
+        self.highlight_session(legendary=False)
+        self.gear(904, 1)
+        self.assertIsNone(self.p.frame.halo)
+        self.gear(901, 2)
+        self.assertEqual(self.p.frame.halo.event, "epic")
+
+    def test_highlight_milestone_interval_changes_during_session(self):
+        self.highlight_session(milestone=True, milestoneGold=25)
+        self.api.emit("CHAT_MSG_MONEY", "You loot 99 Gold")
+        h = self.p.frame.halo
+        self.assertEqual(plain(h.text), "75g earned this session")
+        self.g.SlashCmdList.LOOTFLOW("settings")
+        s = self.ctrl.dashboard.preferences
+        click(s.tabs.Appearance)
+        click(s.highlightsTab)
+        click(s.adjust.milestoneGold.more)
+        self.assertFalse(h.shown)
+        self.api.emit("CHAT_MSG_MONEY", "You loot 1 Gold")
+        self.assertEqual(plain(h.text), "100g earned this session")
+        click(s.adjust.milestoneGold.less)
+        self.api.emit("CHAT_MSG_MONEY", "You loot 24 Gold")
+        self.assertFalse(h.shown)
+        self.p.frame.centerY = 1080
+        self.api.emit("CHAT_MSG_MONEY", "You loot 1 Gold")
+        self.assertEqual(plain(h.text), "125g earned this session")
+        self.assertEqual(h.banner.anchor, "TOP")
+
+    def test_highlight_gradient_fallback(self):
+        self.highlight_session()
+        self.g.CreateColor = None
+        self.gear(901, 1)
+        h = self.p.frame.halo
+        self.assertTrue(h.shown)
+        self.assertGreater(h.strips[5].alpha, h.strips[17].alpha)
 
     def test_highlight_priority_stack_threshold_and_suppression(self):
         self.highlight_session(rare=True, valuable=True, milestone=True, threshold=50)

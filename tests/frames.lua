@@ -69,6 +69,11 @@ function Widget:SetFont(face, size, flags)
 end
 function Widget:SetTextColor(...) self.color = {...} end
 function Widget:SetColorTexture(...) self.color = {...} end
+function CreateColor(r,g,b,a) return {r=r,g=g,b=b,a=a} end
+function Widget:SetGradient(axis,low,high)
+    assert(axis=="HORIZONTAL" or axis=="VERTICAL")
+    self.gradient = {axis=axis,low=low,high=high}
+end
 function Widget:SetTexture(icon) self.icon = icon end
 function Widget:SetTexCoord(...) self.coords = {...} end
 function Widget:SetRotation(value) self.rotation = value end

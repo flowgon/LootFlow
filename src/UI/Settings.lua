@@ -118,7 +118,7 @@ function Settings:Preview()
     f:SetClampedToScreen(false)
     f:SetScript("OnUpdate",nil)
     local padding = self.showHighlights and 38 or 20
-    local extra = self.showHighlights and 26 or 0
+    local extra = self.showHighlights and 38 or 0
     local scale = math.min(f:GetScale(),(w-padding)/f:GetWidth(),(h-padding-extra)/f:GetHeight())
     ui.setScale(f,scale)
     f:ClearAllPoints()
@@ -326,23 +326,24 @@ local function fontPicker(s,f)
 end
 
 local triggers = {
+    {"legendary","Legendary drop"},
     {"epic","Epic drop"},
     {"rare","Rare drop"},
     {"valuable","Valuable drop · stack value"},
-    {"milestone","Every 100g earned · before expenses"},
+    {"milestone","Gold milestone · before expenses"},
     {"fastest","Fastest run this session"},
 }
 
 function Settings:TestHighlight(key)
     self.testKey = key
-    local value = key=="milestone" and 100 or key=="fastest" and 710 or nil
     local opts = addon.HighlightOptions(self.c.options.layout)
+    local value = key=="milestone" and opts.milestoneGold or key=="fastest" and 710 or nil
     self.tracker:Highlight(key,value,opts,true)
 end
 
 local function highlights(s,parent)
-    local f = card(parent,0,0,476,249)
-    local controls = frame(parent,0,255,346,244)
+    local f = card(parent,0,0,476,260)
+    local controls = frame(parent,0,266,346,237)
     s.triggers,s.effects = f,controls
     s.alerts,s.tests,s.adjust = {},{},{}
     heading(f,6,"TRACKER HIGHLIGHTS")
@@ -354,7 +355,7 @@ local function highlights(s,parent)
     end
     for i,entry in ipairs(triggers) do
         local key,title = unpack(entry)
-        local y = 41+(i-1)*40
+        local y = 39+(i-1)*36
         s.alerts[key] = option(f,16,y,348,title,function()
             local opts = addon.HighlightOptions(s.c.options.layout)
             change(key,not opts[key])
@@ -362,11 +363,11 @@ local function highlights(s,parent)
         rect(f,367,y,3,32,ui.highlights[key].color,"ARTWORK")
         s.tests[key] = action(f,375,y,85,"Test",function() s:TestHighlight(key) end)
     end
-    s.effectFill = rect(controls,0,0,346,244,ui.bar)
-    s.glow = tab(controls,16,12,154,32,"Soft glow",function()
+    s.effectFill = rect(controls,0,0,346,237,ui.bar)
+    s.glow = tab(controls,16,8,154,32,"Soft glow",function()
         change("edge",false,s.testKey or "epic")
     end)
-    s.edge = tab(controls,176,12,154,32,"Top edge",function()
+    s.edge = tab(controls,176,8,154,32,"Top edge",function()
         change("edge",true,s.testKey or "epic")
     end)
     local function stepper(y,key,name,delta,suffix)
@@ -374,6 +375,11 @@ local function highlights(s,parent)
         s.adjust[key] = row
         local function step(sign)
             local opts = addon.HighlightOptions(s.c.options.layout)
+            if key=="milestoneGold" then
+                local amount = addon.StepMilestone(opts.milestoneGold,sign)
+                if amount then change(key,amount,"milestone") end
+                return
+            end
             local large = key=="threshold" and IsShiftKeyDown and IsShiftKeyDown()
             change(key,opts[key]+sign*delta*(large and 10 or 1),
                 key=="threshold" and "valuable" or s.testKey or "epic")
@@ -383,11 +389,12 @@ local function highlights(s,parent)
         row.value = label(controls,191,y,104,32,14,"",mint,"CENTER",true)
         row.more = action(controls,296,y,34,"+",function() step(1) end)
     end
-    stepper(56,"intensity","Intensity",10,"%")
-    stepper(96,"duration","Duration",.5," s")
-    stepper(136,"threshold","Valuable at",1,"g")
-    s.effectHint = note(controls,175,"Shift adjusts the threshold by 10g.")
-    note(controls,201,"Test plays a sample even when disabled.")
+    stepper(46,"intensity","Intensity",10,"%")
+    stepper(82,"duration","Duration",.5," s")
+    stepper(118,"threshold","Valuable at",1,"g")
+    stepper(154,"milestoneGold","Milestone every",nil,"g")
+    s.effectHint = note(controls,189,"")
+    note(controls,209,"Test plays a sample even when disabled.")
 end
 
 local function appearance(s,parent)
@@ -740,8 +747,8 @@ function Settings:Refresh()
     self.effects:SetShown(self.showHighlights==true)
     if show and self.showHighlights then
         local wide = mode=="bar"
-        place(self.effects,self.pages.Appearance,wide and 492 or 65,wide and 0 or 255,346,244)
-        place(self.effectFill,self.effects,wide and 0 or -65,0,wide and 346 or 476,wide and 278 or 248)
+        place(self.effects,self.pages.Appearance,wide and 492 or 65,wide and 0 or 266,346,237)
+        place(self.effectFill,self.effects,wide and 0 or -65,0,wide and 346 or 476,wide and 278 or 237)
         local opts,locked = addon.HighlightOptions(c.options.layout)
         for key,b in pairs(self.alerts) do
             b:Select(opts[key])
@@ -752,12 +759,14 @@ function Settings:Refresh()
         self.glow:SetEnabled(not locked)
         self.edge:SetEnabled(not locked)
         for key,row in pairs(self.adjust) do
-            row.value:SetText(opts[key]..row.suffix)
-            row.less:SetEnabled(not locked)
-            row.more:SetEnabled(not locked)
+            local amount = opts[key]
+            local preset = key=="milestoneGold"
+            row.value:SetText((preset and addon.GroupedNumber(amount) or amount)..row.suffix)
+            row.less:SetEnabled(not locked and (not preset or addon.StepMilestone(amount,-1)~=nil))
+            row.more:SetEnabled(not locked and (not preset or addon.StepMilestone(amount,1)~=nil))
         end
         self.effectHint:SetText(locked and "Unknown settings preserved. Editing disabled."
-            or "Shift adjusts the threshold by 10g.")
+            or "Hold Shift to change the stack threshold by 10g.")
     end
     self.d.backdrop:SetShown(not show)
     if show and not self.tracker then preview(self) end

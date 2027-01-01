@@ -10,6 +10,12 @@ local function clock(seconds)
     return (h > 0 and h .. ":" or "") .. format("%02d:%02d", m, s)
 end
 
+local function groupedNumber(value)
+    local digits = tostring(value):reverse():gsub("(%d%d%d)", "%1,"):reverse()
+    return (digits:gsub("^,", ""))
+end
+addon.GroupedNumber = groupedNumber
+
 local function money(value, personal, pending, grouped)
     if value == nil then return missing end
     local abs = math.abs(value)
@@ -25,7 +31,7 @@ local function money(value, personal, pending, grouped)
     local silver = floor(abs / 100 + 0.5)
     local gold = tostring(floor(silver / 100))
     if grouped then
-        gold = gold:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+        gold = groupedNumber(gold)
     end
     return prefix .. gold .. "|cffffc45ag|r "
         .. format("%02d", silver % 100) .. "|cffbec6d2s|r" .. suffix
@@ -146,9 +152,17 @@ function addon.PanelPrice(row)
 end
 
 -- Per-character display choices. Leave an unfamiliar saved table untouched.
-local defaults = { epic=true, rare=false, valuable=false, milestone=false, fastest=false,
-    edge=false, intensity=80, duration=2.5, threshold=50 }
+local defaults = { legendary=true, epic=true, rare=false, valuable=false, milestone=false, fastest=false,
+    edge=false, intensity=80, duration=2.5, threshold=50, milestoneGold=100 }
 local limits = { intensity={10,100,10}, duration={1,5,.5}, threshold={1,9999,1} }
+local milestones = {25,50,100,250,500,1000}
+local milestoneIndex = {}
+for i,amount in ipairs(milestones) do milestoneIndex[amount] = i end
+
+function addon.StepMilestone(gold,step)
+    local index = milestoneIndex[gold]
+    if index then return milestones[index+step] end
+end
 
 function addon.HighlightOptions(layout)
     local saved = layout.highlights
@@ -156,7 +170,7 @@ function addon.HighlightOptions(layout)
     if type(saved) ~= "table" then return defaults, true end
     for k,v in pairs(saved) do
         local range = limits[k]
-        if type(v) ~= type(defaults[k]) or
+        if type(v) ~= type(defaults[k]) or (k=="milestoneGold" and not milestoneIndex[v]) or
             (range and (v < range[1] or v > range[2] or v % range[3] ~= 0)) then
             return defaults, true
         end
@@ -169,7 +183,7 @@ end
 
 function addon.ChangeHighlight(layout,key,value)
     local _,locked = addon.HighlightOptions(layout)
-    if locked then return end
+    if locked or (key=="milestoneGold" and not milestoneIndex[value]) then return end
     local range = limits[key]
     if range then value = math.max(range[1],math.min(range[2],value)) end
     layout.highlights = layout.highlights or {}
@@ -197,6 +211,7 @@ function addon.FasterRun(session,run)
 end
 
 function addon.LootHighlight(opts,quality,batch)
+    if opts.legendary and quality == 5 then return "legendary" end
     if opts.epic and quality == 4 then return "epic" end
     if opts.valuable and batch.price and batch.source ~= "personal"
         and batch.price * batch.quantity >= opts.threshold * 10000 then return "valuable" end

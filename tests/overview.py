@@ -192,14 +192,17 @@ class Overview(ClientFixture, unittest.TestCase):
             click(s.highlightsTab)
             self.assertTrue(s.stage.shown and s.effects.shown and s.triggers.shown)
             self.assertFalse(s.trackerControls.shown)
-            for key in ("epic", "rare", "valuable", "milestone", "fastest"):
-                self.assertEqual(s.alerts[key].check.shown, key == "epic")
+            for key in ("legendary", "epic", "rare", "valuable", "milestone", "fastest"):
+                self.assertEqual(s.alerts[key].check.shown, key in ("epic","legendary"))
                 click(s.tests[key])
                 h = s.tracker.frame.halo
                 self.assertTrue(h.shown)
                 self.assertEqual(h.event, key)
                 self.assertEqual(h.banner.shown, key in ("milestone", "fastest"))
             self.assertIn("11:50", plain(h.text))
+            self.assertEqual((h.banner.w, h.banner.h, h.banner.anchor), (228, 32, "BOTTOM"))
+            self.assertGreater(h.text.size, 15)
+            self.assertEqual(list(h.border.color.values()), list(h.strips[1].tint.values()))
             self.assertIsNone(self.g.LootFlowLayoutDB.highlights)
             self.assertFalse(self.p.frame.shown)
             self.assertIsNone(self.p.frame.halo)
@@ -243,8 +246,51 @@ class Overview(ClientFixture, unittest.TestCase):
         click(s.tabs.Tracking)
         self.assertFalse(h.shown)
 
+    def test_highlight_gradients_join_and_recolor(self):
+        s = self.settings_page()
+        click(s.tabs.Appearance)
+        click(s.highlightsTab)
+        for key in ("epic", "legendary"):
+            click(s.tests[key])
+            strips = s.tracker.frame.halo.strips
+            for first in range(5, 9):
+                last = .78
+                for i in range(first, len(strips)+1, 4):
+                    g = strips[i].gradient
+                    near, far = (g.low, g.high) if first in (5, 8) else (g.high, g.low)
+                    self.assertEqual(near.a, last)
+                    self.assertLess(far.a, near.a)
+                    self.assertEqual([near.r, near.g, near.b], list(strips[1].tint.values()))
+                    last = far.a
+                self.assertEqual(last, 0)
+
+    def test_highlight_milestone_presets_and_reload(self):
+        s = self.settings_page()
+        click(s.tabs.Appearance)
+        click(s.highlightsTab)
+        row = s.adjust.milestoneGold
+        self.assertEqual(plain(row.value), "100g")
+        click(row.less)
+        click(row.less)
+        self.assertFalse(row.less.enabled)
+        for gold in (25, 50, 100, 250, 500, 1000):
+            if gold != 25:
+                click(row.more)
+            self.assertEqual(plain(row.value), f"{gold:,}g")
+            self.assertEqual(plain(s.tracker.frame.halo.text), f"{gold:,}g earned this session")
+            self.assertFalse(s.alerts.milestone.check.shown)
+        self.assertFalse(row.more.enabled)
+        click(s.alerts.legendary)
+        self.login(layout=plain_data(self.g.LootFlowLayoutDB))
+        s = self.settings_page()
+        click(s.tabs.Appearance)
+        click(s.highlightsTab)
+        self.assertFalse(s.alerts.legendary.check.shown)
+        self.assertEqual(plain(s.adjust.milestoneGold.value), "1,000g")
+
     def test_highlight_unknown_preferences_preserved(self):
-        for value in ("future", {"epic": 1}, {"unknown": True}, {"duration": 0}):
+        for value in ("future", {"epic": 1}, {"unknown": True}, {"duration": 0},
+                      {"legendary": "yes"}, {"milestoneGold": 0}, {"milestoneGold": 125}):
             self.login(layout={"version": 1, "highlights": value})
             s = self.settings_page()
             click(s.tabs.Appearance)

@@ -1465,6 +1465,7 @@ function ui.option(b, centered)
 end
 
 ui.highlights = {
+    legendary = { priority=6, color={1,.50,0} },
     epic      = { priority=5, color={.79,.44,1} },
     valuable  = { priority=4, color={1,.75,.32} },
     rare      = { priority=3, color={.27,.64,1} },
@@ -1472,39 +1473,57 @@ ui.highlights = {
     fastest   = { priority=1, color=mint },
 }
 
--- Each strip follows two edges of the active layout, including during a
--- resize. Only a visible effect has an active update script.
+-- Match alpha at adjacent stops so the light falls off continuously. Keep
+-- the single bright top line separate for the reduced effect.
+local captionWidth,captionHeight,captionGap = 228,32,8
 local function makeHalo(host)
     local f = CreateFrame("Frame",nil,host)
     f:Hide()
     f:SetAllPoints(host)
     f:EnableMouse(false)
     f.strips = {}
-    local function strip(a,b,x,y,dx,dy,w,h,opacity)
+    local function strip(a,b,x,y,dx,dy,w,h,axis,low,high)
         local t = f:CreateTexture(nil,"OVERLAY")
         t:SetSize(w,h)
         t:SetPoint(a,f,a,x,y)
         t:SetPoint(b,f,b,dx,dy)
-        t:SetAlpha(opacity)
+        t:SetColorTexture(1,1,1)
+        if axis and t.SetGradient and CreateColor then
+            t.axis,t.low,t.high = axis,low,high
+        elseif axis then
+            t:SetAlpha((low+high)/2)
+        end
         f.strips[#f.strips+1] = t
     end
-    strip("TOPLEFT","TOPRIGHT",0,1,0,1,1,3,1)
-    local inner = 0
-    for _,band in ipairs({{1,1},{2,.62},{3,.42},{5,.26},{7,.15},{10,.08},{14,.035}}) do
-        local d,alpha = unpack(band)
-        local thickness = d-inner
-        if inner>0 then strip("TOPLEFT","TOPRIGHT",-inner,d,inner,d,1,thickness,alpha) end
-        strip("BOTTOMLEFT","BOTTOMRIGHT",-inner,-d,inner,-d,1,thickness,alpha)
-        strip("TOPLEFT","BOTTOMLEFT",-d,d,-d,-d,thickness,1,alpha)
-        strip("TOPRIGHT","BOTTOMRIGHT",d,d,d,-d,thickness,1,alpha)
-        inner = d
+    strip("TOPLEFT","TOPRIGHT",0,1,0,1,1,3)
+    strip("BOTTOMLEFT","BOTTOMRIGHT",0,-1,0,-1,1,1)
+    strip("TOPLEFT","BOTTOMLEFT",-1,1,-1,-1,1,1)
+    strip("TOPRIGHT","BOTTOMRIGHT",1,1,1,-1,1,1)
+    local inner,near = 1,.78
+    for _,stop in ipairs({{3,.40},{6,.17},{10,.055},{16,0}}) do
+        local d,far = unpack(stop)
+        local width = d-inner
+        strip("TOPLEFT","TOPRIGHT",-inner,d,inner,d,1,width,"VERTICAL",near,far)
+        strip("BOTTOMLEFT","BOTTOMRIGHT",-inner,-d,inner,-d,1,width,"VERTICAL",far,near)
+        strip("TOPLEFT","BOTTOMLEFT",-d,d,-d,-d,width,1,"HORIZONTAL",far,near)
+        strip("TOPRIGHT","BOTTOMRIGHT",d,d,d,-d,width,1,"HORIZONTAL",near,far)
+        inner,near = d,far
     end
     f.banner = CreateFrame("Frame",nil,f)
-    f.banner:SetSize(204,24)
-    rect(f.banner,0,0,204,24,surface)
-    f.text = label(f.banner,5,0,194,24,14,"CENTER","",mint,true)
+    f.banner:SetSize(captionWidth,captionHeight)
+    f.border = framed(f.banner,0,0,captionWidth,captionHeight,mint,surface)
+    f.text = label(f.banner,10,0,captionWidth-20,captionHeight,16,"CENTER","",mint,true)
     f:SetScript("OnHide",function(self) self:SetScript("OnUpdate",nil) end)
     return f
+end
+
+local function stopColor(spec,alpha)
+    spec.stops = spec.stops or {}
+    if not spec.stops[alpha] then
+        local r,g,b = unpack(spec.color)
+        spec.stops[alpha] = CreateColor(r,g,b,alpha)
+    end
+    return spec.stops[alpha]
 end
 
 local function fadeHighlight(f)
@@ -1529,20 +1548,25 @@ function Panel:Highlight(key,value,opts,sample)
     f.event,f.started,f.duration,f.strength = key,GetTime(),opts.duration,opts.intensity/100
     for i,strip in ipairs(f.strips) do
         strip:SetShown(i==1 or not opts.edge)
-        strip:SetColorTexture(unpack(spec.color))
+        if strip.axis then
+            strip:SetGradient(strip.axis,stopColor(spec,strip.low),stopColor(spec,strip.high))
+        else
+            strip:SetVertexColor(unpack(spec.color))
+        end
     end
     local text
-    if key=="milestone" then text = value.."g earned this session"
+    if key=="milestone" then text = addon.GroupedNumber(value).."g earned this session"
     elseif key=="fastest" then text = "Fastest run   ·   "..addon.PanelClock(value) end
     f.banner:SetShown(text~=nil)
     if text then
         local _,y = host:GetCenter()
-        local above = sample or (y and (y+host:GetHeight()/2+34)*host:GetEffectiveScale()
+        local above = sample or (y and (y+host:GetHeight()/2+captionHeight+captionGap)*host:GetEffectiveScale()
             <= UIParent:GetHeight()*UIParent:GetEffectiveScale())
         f.banner:ClearAllPoints()
-        f.banner:SetPoint(above and "BOTTOM" or "TOP",f,above and "TOP" or "BOTTOM",0,above and 7 or -7)
+        f.banner:SetPoint(above and "BOTTOM" or "TOP",f,above and "TOP" or "BOTTOM",0,above and captionGap or -captionGap)
+        f.border:SetColorTexture(unpack(spec.color))
         f.text:SetTextColor(unpack(spec.color))
-        fit(f.text,14,text)
+        fit(f.text,16,text)
     end
     f:SetAlpha(0)
     f:SetScript("OnUpdate",fadeHighlight)

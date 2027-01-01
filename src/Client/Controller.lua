@@ -112,11 +112,13 @@ end
 -- and changing expense settings must never manufacture a celebration.
 local function milestone(c,before,opts)
     if not opts.milestone then return end
-    local step = 1000000
+    local step = opts.milestoneGold*10000
     local n = math.floor(gross(c.session)/step)
-    if n > math.floor(before/step) and n > (c.lastMilestone or 0) then
-        c.lastMilestone = n
-        c.panel:Highlight("milestone",100*n,opts)
+    -- Store gold, since a player can change the interval during a session.
+    local gold = n*opts.milestoneGold
+    if n > math.floor(before/step) and gold > (c.lastMilestone or 0) then
+        c.lastMilestone = gold
+        c.panel:Highlight("milestone",gold,opts)
     end
 end
 
@@ -127,7 +129,7 @@ local function dropHighlight(c,batch,opts,previous)
     local quality = info and info.quality
     local key = addon.LootHighlight(opts,quality,batch)
     if key and key~=previous then c.panel:Highlight(key,nil,opts) end
-    local pending = not quality and (opts.epic or opts.rare) or
+    local pending = not quality and (opts.legendary or opts.epic or opts.rare) or
         (not batch.price and (opts.valuable or opts.milestone))
     return pending,key
 end
@@ -318,7 +320,7 @@ function Controller:EnterWorld(reload)
         return self:Zone(true, reload)
     end
     self.session, self.pending = saved.session, saved.pending
-    self.lastMilestone = math.floor(gross(self.session)/1000000)
+    self.lastMilestone = math.floor(gross(self.session)/10000)
     self.supplyMinute = addon.Expenses.Minute(self.session)
     addon.RestoreItemLinks(self.session,LootFlowItemLinksDB)
     self.session.farm = saved.zone
