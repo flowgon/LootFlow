@@ -96,6 +96,8 @@ class Package(unittest.TestCase):
             self.assertFalse(any("development build" in line for line in toc))
             self.assertIn("## Interface: 16001", toc)
             self.assertIn("## Title: LootFlow", toc)
+            self.assertEqual([line for line in toc if line.startswith("## IconTexture:")],
+                             [r"## IconTexture: Interface\AddOns\LootFlow\Media\Brilliant.tga"])
             self.assertIn("## SavedVariablesPerCharacter: LootFlowSessionDB, LootFlowEntriesDB, LootFlowLayoutDB, LootFlowItemLinksDB", toc)
             self.assertIn("## SavedVariables: LootFlowPricingDB, LootFlowHistoryDB, LootFlowCategoryDB, LootFlowMembershipDB, LootFlowExpenseDB", toc)
             self.assertIn("## OptionalDeps: Auctionator, TradeSkillMaster", toc)

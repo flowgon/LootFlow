@@ -1,5 +1,6 @@
 ## Interface: 16001
 ## Title: LootFlow
+## IconTexture: Interface\AddOns\LootFlow\Media\Brilliant.tga
 ## Notes: Gold Farming & Profit Tracker
 ## SavedVariablesPerCharacter: LootFlowSessionDB, LootFlowEntriesDB, LootFlowLayoutDB, LootFlowItemLinksDB
 ## SavedVariables: LootFlowPricingDB, LootFlowHistoryDB, LootFlowCategoryDB, LootFlowMembershipDB, LootFlowExpenseDB
