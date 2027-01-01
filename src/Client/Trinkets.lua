@@ -147,6 +147,17 @@ function addon.NewTrinkets(c)
     function g:Enabled(id,r)
         return permitted(c,id,r)
     end
+    -- The companion only observes this state. It cannot queue or retry swaps.
+    function g:Status(current,index)
+        if not run or run.current~=current or run.index~=index then return "Manual gear" end
+        if run.swap then
+            if run.combat then return "Queued  ·  Waiting for combat to end" end
+            return "Checking trinkets"
+        end
+        local step=run.route.steps[index]
+        if not step[13] and not step[14] then return "Keep equipped" end
+        return "Trinkets verified"
+    end
     function g:Save(id,old,r,on)
         local group=preferences(c,id)
         if not group then return end

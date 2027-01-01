@@ -36,6 +36,7 @@ UI/Statistics.lua
 UI/Sessions.lua
 UI/FarmPicker.lua
 UI/RouteBuilder.lua
+UI/Companion.lua
 UI/Farms.lua
 UI/Feed.lua
 UI/Loot.lua

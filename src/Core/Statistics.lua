@@ -19,16 +19,26 @@ function addon.RecordBoss(c,id,name)
         or s.byInstance[c.instance]~=s.current or not addon.ValidEncounter(id,name) then return end
     local run = s.current
     local p = c.returning
+    local timed = s.route and s.profilePlace==addon.InstanceName(c.instance)
     if p and p.run==run then
         -- A confirmed offline reset can split this run after the first kill.
         if not p.newBosses then
             p.newBosses,p.priorBosses = {},{}
             for key,value in pairs(run.bosses or {}) do p.priorBosses[key]=value end
         end
+        if timed and not p.newBosses[id] then
+            p.newSplits=p.newSplits or {}
+            p.newSplits[id]=math.max(0,run.clock:Elapsed()-p.elapsed)
+        end
         p.newBosses[id]=name
     end
     run.bosses = run.bosses or {}
     local fresh=not run.bosses[id]
+    -- Sample on first credit, independent of visibility, combat exit and gear.
+    if timed and fresh then
+        run.splits=run.splits or {}
+        run.splits[id]=run.clock:Elapsed()
+    end
     if fresh then s.statsRevision = s.statsRevision + 1 end
     run.awaitingDungeon = nil
     run.bosses[id]=name

@@ -197,6 +197,32 @@ function addon.CanChangeFarm(s)
     return s.state~="stopped" and s.total.kills==0 and s.total.coins==0 and #s.batches==0 and not s.hasBoss
 end
 
+-- A route is a view of actual credits. A detour never counts as a planned
+-- kill. Passing a step moves the pointer forward without inventing a time.
+function addon.RouteProgress(route,run)
+    local steps=route.steps
+    if not steps then
+        steps={}
+        for name in route.bosses:gmatch("%s*([^,]+)") do steps[#steps+1]={name=name} end
+    end
+    local bosses,byName=run.bosses or {},{}
+    for id,name in pairs(bosses) do
+        if byName[name] then byName[name]=false
+        elseif byName[name]==nil then byName[name]=id end
+    end
+    local view={steps=steps,done={},times={},count=0,index=1}
+    for i,step in ipairs(steps) do
+        local id=step.id or byName[step.name]
+        if id and bosses[id] then
+            view.done[i]=true
+            view.times[i]=run.splits and run.splits[id]
+            view.count=view.count+1
+            view.index=i+1
+        end
+    end
+    return view
+end
+
 local function dungeon(r)
     for _,run in ipairs(r.runs or {}) do
         if run.key:match("^party:") or run.key:match("^raid:") then return true end

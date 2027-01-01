@@ -2,11 +2,11 @@ local _, addon = ...
 local ui = addon.Graphite
 local rect, label, button, place = ui.rect, ui.label, ui.button, ui.place
 local mint, muted = ui.mint, ui.muted
-local modes = { "panel", "compact", "bar" }
-local limits = { panel={300, 480}, compact={250, 400}, feed={220,520} }
+local modes = { "panel", "compact", "bar", "companion" }
+local limits = { panel={300, 480}, compact={250, 400}, feed={220,520}, companion={240,420} }
 local W = 288
-local targets = {"panel","compact","bar","feed"}
-local titles = {panel="Panel",compact="Compact",bar="Bar",feed="Loot Feed"}
+local targets = {"panel","compact","bar","feed","companion"}
+local titles = {panel="Panel",compact="Compact",bar="Bar",feed="Loot Feed",companion="Route"}
 local Tools = {}
 Tools.__index = Tools
 
@@ -80,6 +80,7 @@ end
 -- the live panel's session, active mode, visibility preference or run selection.
 function Tools:Render(mode)
     local v,f,layout = self.preview,self.frames[mode],self.work
+    if mode=="companion" then return f:Sample(layout,self.frames[layout.mode]) end
     if mode=="feed" then
         if not self.feedLocked then self.p.feed:Edit(layout) end
         return
@@ -179,7 +180,7 @@ function Tools:Finish(save)
         p.feed.frame:SetFrameStrata("HIGH")
     end
     if save then
-        for _,name in ipairs({"panel","compact","bar","geometry","segments","snap","grid","feed","lootRows","collapsed"}) do
+        for _,name in ipairs({"panel","compact","bar","companion","geometry","segments","snap","grid","feed","lootRows","collapsed"}) do
             db[name] = self.work[name]
         end
         if p.bar then p.bar.cfg = db.segments or ui.barDefaults() end
@@ -349,6 +350,12 @@ local function placeEditor(t)
     end
     for _,y in ipairs({target.bottom+12,target.top-height-12}) do
         consider(cx,y)
+        -- A neighbouring preview can cover the space above or below the
+        -- selection. Try sliding the editor just clear of that preview.
+        for _,b in ipairs(others) do
+            consider(b.left-W-8,y)
+            consider(b.right+8,y)
+        end
         if toolbar.left-8<cx+W and toolbar.left-8>target.left then consider(toolbar.left-W-8,y) end
         if toolbar.right+8>cx and toolbar.right+8<target.right then consider(toolbar.right+8,y) end
     end
@@ -367,13 +374,13 @@ function Tools:Refresh()
     end
     self.position:SetText(("X %d   Y %d"):format(round(x),round(y)))
     self.title:SetText(titles[mode])
-    local height = ({panel=327,compact=253,bar=290,feed=401})[mode]
+    local height = ({panel=327,compact=253,bar=290,feed=401,companion=253})[mode]
     self.editor:SetSize(W,height)
     place(self.fill,self.editor,0,0,W,height)
     self.border(W,height)
     self.extraRows:SetShown(mode=="feed" or mode=="panel")
     self.durationBox:SetShown(mode=="feed")
-    self.pairs:SetShown(mode~="compact")
+    self.pairs:SetShown(mode~="compact" and mode~="companion")
     self.feedButtons:SetShown(mode=="feed")
     place(self.reset,self.editor,12,height-42,129,30)
     place(self.resetWide,self.editor,12,height-42,264,30)
@@ -527,8 +534,8 @@ local function createToolbar(self)
 end
 
 function Tools:Toolbar(home)
-    local small = UIParent:GetWidth()<850
-    local w,h = small and 448 or 834,small and 85 or 48
+    local small = UIParent:GetWidth()<926
+    local w,h = small and 524 or 910,small and 85 or 48
     local box = self.box
     box:SetSize(w,h)
     box:SetScale(math.min(1,(UIParent:GetWidth()-12)/w))
@@ -545,7 +552,7 @@ function Tools:Toolbar(home)
     end
     place(self.toolbarFill,box,0,0,w,h)
     place(self.toolbarEdge,box,0,0,w,2)
-    local x,y = small and 35 or 444,small and 46 or 9
+    local x,y = small and 73 or 520,small and 46 or 9
     for _,b in ipairs({self.gridButton,self.snapButton,self.undo,self.cancel,self.save}) do
         place(b,box,x,y,b:GetWidth(),30)
         x = x+b:GetWidth()+5
@@ -699,6 +706,7 @@ local function createTools(p)
     self.preview = v
     v.bar = addon.NewBar(v)
     self.frames = {panel=v.full,compact=v.compact.frame,bar=v.bar.frame,feed=p.feed.frame}
+    self.frames.companion = addon.NewCompanion()
     for _,mode in ipairs(targets) do self.covers[mode] = createCover(self,mode) end
     createToolbar(self)
     createEditor(self)
