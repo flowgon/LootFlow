@@ -45,6 +45,19 @@ end
 
 ui.dashboard = {label=label,card=card,tab=tab,wheel=wheel,money=money,tooltip=tooltip}
 
+function ui.dashboard.scrollbar(f,x,y,h)
+    local track = ui.rect(f,x,y,3,h,ui.line,"BORDER")
+    local thumb = ui.rect(f,x,y,3,h,mint,"ARTWORK")
+    return function(offset,n,visible)
+        track:SetShown(n>visible)
+        thumb:SetShown(n>visible)
+        if n>visible then
+            local size = math.max(16,h*visible/n)
+            ui.place(thumb,f,x,y+(h-size)*offset/(n-visible),3,size)
+        end
+    end,thumb
+end
+
 local periods = {[0]="6 months", [7]="7 days", [14]="14 days"}
 local defaults = {character="All characters",farm="All farms"}
 local function filters(d)
@@ -241,6 +254,7 @@ local function details(d)
     local scope = d.day or d.view.current
     local rows = scope.rows
     d.offset = math.max(0,math.min(d.offset,#rows-5))
+    box.scroll(d.offset,#rows,#box.rows)
     box.title:SetText(d.day and (d.day.label.."   ·   "..#rows.." sessions") or "Recent sessions")
     box.clear:SetShown(d.day ~= nil)
     box.count:SetText(#rows > 5 and (d.offset+1).."–"..(d.offset+5).." / "..#rows or "")
@@ -296,7 +310,7 @@ function Dashboard:Refresh()
     local now = GetServerTime and GetServerTime() or time()
     self.view = addon.Overview(self.db,now,self.filters)
     local days = self.view.days
-    self.range:SetText(date("%b %d, %Y",days[1].stamp).."   –   "..date("%b %d, %Y",now).."    ·    Recorded earnings")
+    self.range:SetText(date("%b %d, %Y",days[1].stamp).."   –   "..date("%b %d, %Y",now)..(self.inSessions and "" or "    ·    Recorded earnings"))
     local prefix = self.view.current.pending > 0 and "Some loot was unpriced at stop." or "Personal value excluded"
     ui.fit(self.status,12,self.controller.history.warning or prefix)
     for k,b in pairs(self.controls) do
@@ -421,6 +435,7 @@ end
 local function makeDetails(d)
     local box = card(d.frame,158,438,516,180)
     d.recent = box
+    box.scroll,box.thumb = ui.dashboard.scrollbar(box,509,39,134)
     box.title = label(box,16,6,220,30,16,"",white,nil,true)
     box.count = label(box,248,6,96,30,12,"",muted,"RIGHT")
     box.clear = ui.button(box,370,6,130,30,"Full period",function() d:Choose() end)

@@ -126,7 +126,7 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 | `/lf settings` | Open dashboard settings. |
 | `/lootflow setup` | Open pricing and session settings. |
 | `/lootflow dashboard` or `/lf overview` | Open the Overview and browse completed sessions. |
-| `/lf sessions` | Inspect individual sessions, runs, loot and earnings. |
+| `/lf sessions` | Inspect completed sessions or compare two results head-to-head. |
 | `/lf farms` | Rank farms, compare two results and manage profiles by location. |
 | `/lf loot` | Search and inspect items collected across completed sessions. |
 | `/lootflow minimap` | Hide or restore the minimap button. |
@@ -153,6 +153,12 @@ Stop a session with loot, coins, kills or expenses to record it. History starts 
 The calendar covers this month and the preceding five months. Switch to 7 or 14 days for daily bars. LootFlow remembers the period. Comparisons use the preceding equal number of days. Select a day to see its sessions, scroll the list and click a session for its earnings. Highlights link to records, individual drops by unit value and farms by GOLD / H.
 
 Sessions shares the Overview filters. Sort the recorded list by date, gold per hour, profit or duration. Scroll either side independently. Click a dungeon run to expand its earnings. Time outside runs still counts toward session GOLD / H.
+
+Select a session and click **Compare** to pin it as A. Hover over another session to see the lavender B badge, then click to compare. If Compare is dimmed, widen the filters to include at least two results. **Head-to-head** shows A in mint above B in lavender. **Swap A / B** reverses the gaps. **Change B** keeps A selected. Changing the dashboard filters returns you to the session list.
+
+Switch between **Per hour** and **Total**. Each pair of bars shares a scale within its row. **Loot** compares quantities and sorts by the largest gold differences, excluding personal items. A dash means the item was absent from that session. **Breakdown** shows where earnings came from and what each session deducted.
+
+**Runs** compares times by run number. Scroll through the runs with the mouse wheel. The summary stays visible below the list and shows each session’s average, fastest and slowest times across all its timed runs. The pace gap averages only matched, timed runs. Both results use the same pricing mode. Comparing sessions stays local and leaves your tracker and history unchanged.
 
 **Today's prices** estimates the selected result using the original winning source for each batch. Missing quotes keep their recorded value. Check Loot for changes and partial estimates. History and expenses stay unchanged.
 
