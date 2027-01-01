@@ -3,7 +3,7 @@ local _, addon = ...
 -- Only preferences are persisted. Positions use the feed's own scaled coordinates.
 local defaults = {
     enabled=true, items=true, coins=true, value=true, sessionsOnly=false,
-    style="Ledger", duration=5, rows=5, up=true, width=316, scale=100, opacity=85,
+    style="Ledger", duration=5, rows=5, up=true, width=316, scale=100, opacity=100,
     x=-340, y=-125,
 }
 local ranges = {

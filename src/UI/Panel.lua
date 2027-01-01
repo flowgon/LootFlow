@@ -232,6 +232,46 @@ end
 addon.Graphite = { rect = rect, label = label, button = button, icon = icon, bar = bar, surface = surface, muted = muted, mint = mint }
 local ui = addon.Graphite
 
+-- Integer slider shared by layout editors and the dashboard. Poll only while held.
+function ui.slider(parent,x,y,w,change,begin,finish)
+    local s = button(parent,x,y,w,18,"",function() end)
+    rect(s,0,8,w,2,bar)
+    s.fill = rect(s,0,8,1,2,mint,"ARTWORK")
+    s.knob = rect(s,0,4,4,10,mint,"OVERLAY")
+    function s:Range(low,high,value)
+        self.low,self.high = low,high
+        local ratio = math.max(0,math.min(1,(value-low)/math.max(1,high-low)))
+        place(self.fill,self,0,8,math.max(1,w*ratio),2)
+        place(self.knob,self,math.floor((w-4)*ratio+.5),4,4,10)
+    end
+    local function stop()
+        if not s.start then return end
+        s:SetScript("OnUpdate",nil)
+        s.start,s.last = nil,nil
+        if finish then finish() end
+    end
+    local function update()
+        if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then stop() return end
+        local ratio = math.max(0,math.min(1,(GetCursorPosition()/s:GetEffectiveScale()-s.start)/w))
+        local value = math.floor(s.low+ratio*(s.high-s.low)+.5)
+        if value~=s.last then
+            s.last = value
+            change(value)
+        end
+    end
+    s:SetScript("OnMouseDown",function(_,mouse)
+        if mouse~="LeftButton" then return end
+        s.start = s:GetLeft()
+        if not s.start then return end
+        if begin then begin() end
+        s:SetScript("OnUpdate",update)
+        update()
+    end)
+    s:SetScript("OnMouseUp",stop)
+    s:SetScript("OnHide",stop)
+    return s
+end
+
 local function iconButton(parent, x, name, hint, action, y)
     local b = button(parent, x, y or 6, 30, 32, "", function(self)
         ui.hideTip(self)

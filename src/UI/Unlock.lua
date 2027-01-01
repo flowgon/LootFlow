@@ -104,6 +104,46 @@ function Tools:RenderAll()
     for _,mode in ipairs(targets) do self:Render(mode) end
 end
 
+-- Animate preview roots independently of row fades, background settings and drag scripts.
+local function fadeStep(t,dt)
+    local running = false
+    for _,mode in ipairs(targets) do
+        local c = t.covers[mode]
+        if c.elapsed then
+            c.elapsed = c.elapsed+dt
+            local u = math.min(1,c.elapsed/.15)
+            local mix = u*u*(3-2*u)
+            c.contentAlpha = c.fromContent+(c.toContent-c.fromContent)*mix
+            c.chromeAlpha = c.fromChrome+(c.toChrome-c.fromChrome)*mix
+            t.frames[mode]:SetAlpha(c.contentAlpha)
+            c:SetAlpha(c.chromeAlpha)
+            if u==1 then c.elapsed=nil else running=true end
+        end
+    end
+    if not running then t.box:SetScript("OnUpdate",nil) end
+end
+
+function Tools:Focus()
+    if not self.original then return end
+    local focused = self.dragging or self.editor:IsShown()
+    for _,mode in ipairs(targets) do
+        local c = self.covers[mode]
+        local selected = focused and mode==self.mode
+        c.emphasis:SetShown(selected)
+        if mode~="feed" or not self.feedLocked then
+            local dim = focused and not selected
+            local hover = dim and not self.dragging and c.hover
+            local content = hover and .75 or dim and .3 or 1
+            local chrome = hover and .75 or dim and .5 or 1
+            if content~=c.toContent or chrome~=c.toChrome then
+                c.fromContent,c.fromChrome = c.contentAlpha,c.chromeAlpha
+                c.toContent,c.toChrome,c.elapsed = content,chrome,0
+                self.box:SetScript("OnUpdate",self.fade)
+            end
+        end
+    end
+end
+
 function Tools:Select(mode,open)
     if mode=="feed" and self.feedLocked then return end
     self.mode = mode
@@ -111,13 +151,15 @@ function Tools:Select(mode,open)
     self.grip = self.cover.grip
     self.editor:SetShown(open==true)
     self:Refresh()
+    self:Focus()
 end
 
 function Tools:Finish(save)
     local p,db = self.p,self.original
     if not db then return end
     self.original = nil
-    self.editor:SetScript("OnUpdate",nil)
+    self.dragging = nil
+    self.box:SetScript("OnUpdate",nil)
     self.sliding = nil
     self.editor:Hide()
     self.box:Hide()
@@ -125,6 +167,10 @@ function Tools:Finish(save)
     for _,mode in ipairs(targets) do
         local cover = self.covers[mode]
         cover:SetScript("OnUpdate",nil)
+        cover.hover,cover.elapsed = nil,nil
+        cover.contentAlpha,cover.chromeAlpha,cover.toContent,cover.toChrome = 1,1,1,1
+        cover:SetAlpha(1)
+        if mode~="feed" or not self.feedLocked then self.frames[mode]:SetAlpha(1) end
         cover:Hide()
         if mode~="feed" then self.frames[mode]:Hide() end
     end
@@ -179,6 +225,8 @@ function Tools:Adjust(key,value)
 end
 
 function Tools:Drag(mode,resize)
+    self.dragging = true
+    self.reopen = resize or self.editor:IsShown()
     self:Select(mode,false)
     local cover,f = self.cover,self.frames[mode]
     local x,y = center(f)
@@ -239,6 +287,8 @@ local function attach(t,mode)
     cover:SetPoint("CENTER",f,"CENTER",0,0)
     cover:SetSize(w,h)
     cover.outline(w,h)
+    cover.emphasis.outline(w-2,h-2)
+    place(cover.emphasis.top,cover.emphasis,0,0,w-2,1)
     place(cover.top,cover,0,0,w,1)
     place(cover.grip,cover,w-24,h-24,24,24)
     place(cover.tag,cover,0,above and -23 or h,math.min(w,140),23)
@@ -247,24 +297,62 @@ local function attach(t,mode)
     cover:Show()
 end
 
-local function placeEditor(t,x,y,w,h)
+local function bounds(f)
+    local x,y = center(f)
+    local w,h = f:GetWidth()*f:GetScale(),f:GetHeight()*f:GetScale()
+    local left,top = UIParent:GetWidth()/2+x-w/2,UIParent:GetHeight()/2-y-h/2
+    return {left=left,top=top,right=left+w,bottom=top+h}
+end
+
+local function placeEditor(t)
     local sw,sh = UIParent:GetWidth(),UIParent:GetHeight()
-    local left,top = (sw-w)/2+x,(sh-h)/2-y
     local height = t.editor:GetHeight()
-    local tx,ty = left+(w-W)/2,top+(h-height)/2
-    if left+w+W+18<=sw then tx=left+w+12
-    elseif left>=W+18 then tx=left-W-12
-    elseif top+h+height+40<=sh then ty=top+h+32
-    else ty=top-height-32 end
-    tx,ty = clamp(tx,6,sw-W-6),clamp(ty,6,sh-height-6)
-    local bx,by = center(t.box)
-    local bw,bh = t.box:GetWidth()*t.box:GetScale(),t.box:GetHeight()*t.box:GetScale()
-    local l,b = (sw-bw)/2+bx,(sh-bh)/2-by
-    if tx+W>l and tx<l+bw and ty+height>b and ty<b+bh then
-        if b+bh+height+14<sh then ty=b+bh+8
-        elseif b>=height+14 then ty=b-height-8 end
+    local toolbar = bounds(t.box)
+    local target,others = nil,{}
+    for _,mode in ipairs(targets) do
+        if t.covers[mode]:IsShown() then
+            local b = bounds(t.frames[mode])
+            if b.top>=26 then b.top=b.top-23 else b.bottom=b.bottom+23 end
+            if mode==t.mode then target=b else others[#others+1]=b end
+        end
     end
-    place(t.editor,UIParent,tx,ty,W,height)
+    local cx,cy = (target.left+target.right-W)/2,(target.top+target.bottom-height)/2
+    local best
+    -- Keep the toolbar accessible, then protect the selection. Prefer covering
+    -- fewer neighbours, breaking ties by area and distance from the selection.
+    local function consider(x,y)
+        x,y = clamp(x,6,sw-W-6),clamp(y,6,sh-height-6)
+        local function overlap(b)
+            return math.max(0,math.min(x+W,b.right)-math.max(x,b.left))
+                *math.max(0,math.min(y+height,b.bottom)-math.max(y,b.top))
+        end
+        local count,area = 0,0
+        for _,b in ipairs(others) do
+            local a = overlap(b)
+            if a>0 then count,area=count+1,area+a end
+        end
+        local score = {overlap(toolbar),overlap(target),count,area,math.abs(x-cx)+math.abs(y-cy)}
+        if best then
+            for i,v in ipairs(score) do
+                if v>best[i] then return end
+                if v<best[i] then break end
+                if i==#score then return end
+            end
+        end
+        best = score
+        best.x,best.y = x,y
+    end
+    for _,x in ipairs({target.right+12,target.left-W-12}) do
+        consider(x,cy)
+        if toolbar.bottom+8>cy and toolbar.bottom+8<target.bottom then consider(x,toolbar.bottom+8) end
+        if toolbar.top-8<cy+height and toolbar.top-8>target.top then consider(x,toolbar.top-height-8) end
+    end
+    for _,y in ipairs({target.bottom+12,target.top-height-12}) do
+        consider(cx,y)
+        if toolbar.left-8<cx+W and toolbar.left-8>target.left then consider(toolbar.left-W-8,y) end
+        if toolbar.right+8>cx and toolbar.right+8<target.right then consider(toolbar.right+8,y) end
+    end
+    place(t.editor,UIParent,best.x,best.y,W,height)
 end
 
 function Tools:Refresh()
@@ -322,7 +410,7 @@ function Tools:Refresh()
     end
     if mode~="bar" then self.pairB:SetEnabled(true) end
     place(self.pairs,self.editor,12,mode=="bar" and 207 or 244,264,30)
-    if not self.sliding then placeEditor(self,x,y,f:GetWidth()*f:GetScale(),f:GetHeight()*f:GetScale()) end
+    if self.editor:IsShown() and not self.sliding then placeEditor(self) end
     for key, slider in pairs(self.sliders) do
         local low, high, value = slider.low, slider.high, g[key] or 100
         if key == "width" then
@@ -330,10 +418,7 @@ function Tools:Refresh()
             low, high, value = range and range[1] or self.preview.bar.minWidth,
                 range and range[2] or math.floor(sw/f:GetScale()), f:GetWidth()
         end
-        slider.low, slider.high = low, high
-        local ratio = clamp((value-low)/math.max(1,high-low),0,1)
-        place(slider.fill,slider,0,8,math.max(1,108*ratio),2)
-        place(slider.knob, slider, round(104*ratio), 4, 4, 10)
+        slider:Range(low,high,value)
     end
     self.width:SetText(tostring(round(f:GetWidth())))
     self.scale:SetText((g.scale or 100).."%")
@@ -359,6 +444,14 @@ local function createCover(self,mode)
     cover:SetFrameStrata("FULLSCREEN_DIALOG")
     cover.outline = ui.outline(cover,mint)
     cover.top = rect(cover,0,0,1,1,mint)
+    cover.contentAlpha,cover.chromeAlpha,cover.toContent,cover.toChrome = 1,1,1,1
+    local inset = CreateFrame("Frame",nil,cover)
+    cover.emphasis = inset
+    inset:EnableMouse(false)
+    inset:SetPoint("TOPLEFT",cover,"TOPLEFT",1,-1)
+    inset:SetPoint("BOTTOMRIGHT",cover,"BOTTOMRIGHT",-1,1)
+    inset.outline = ui.outline(inset,mint)
+    inset.top = rect(inset,0,0,1,1,mint)
     cover.tag = ui.tab(button(cover,0,0,140,23,"",function() self:Select(mode,true) end))
     local fill = cover.tag:CreateTexture(nil,"BACKGROUND",nil,-1)
     fill:SetAllPoints(cover.tag)
@@ -372,10 +465,20 @@ local function createCover(self,mode)
     for _,handle in ipairs({cover,cover.grip,cover.tag}) do
         handle:EnableMouse(true)
         handle:RegisterForDrag("LeftButton")
+        handle:SetScript("OnEnter",function()
+            cover.hover = true
+            self:Focus()
+        end)
+        handle:SetScript("OnLeave",function()
+            cover.hover = nil
+            self:Focus()
+        end)
         handle:SetScript("OnDragStart",function(owner) self:Drag(mode,owner==cover.grip) end)
-        handle:SetScript("OnDragStop",function(owner)
+        handle:SetScript("OnDragStop",function()
             cover:SetScript("OnUpdate",nil)
-            self:Select(mode,owner==cover.grip)
+            if not self.dragging then return end
+            self.dragging = nil
+            self:Select(mode,self.reopen)
         end)
     end
     if mode~="feed" then
@@ -473,42 +576,23 @@ local function createEditor(self)
     end)
     box:SetScript("OnHide",function()
         if self.listen then box:UnregisterEvent("GLOBAL_MOUSE_DOWN") end
-        box:SetScript("OnUpdate",nil)
         self.sliding = nil
+        self:Focus()
     end)
     self.sliders = {}
     local function control(key, title, y, step, low, high)
         label(box,16,y-2,112,18,12,"LEFT",title)
-        local slider = button(box,16,y+14,108,18,"",function() end)
-        self.sliders[key] = slider
-        slider.low, slider.high = low, high
-        rect(slider,0,8,108,2,ui.bar)
-        slider.fill = rect(slider,0,8,1,2,mint,"ARTWORK")
-        slider.knob = rect(slider,0,4,4,10,mint,"OVERLAY")
-        local function stop()
-            box:SetScript("OnUpdate",nil)
-            self.sliding = nil
-            self:Refresh()
-        end
-        slider:SetScript("OnMouseDown", function(_, mouse)
-            if mouse ~= "LeftButton" then return end
+        local slider = ui.slider(box,16,y+14,108,function(value)
+            self:Adjust(key,value)
+        end,function()
             self:Checkpoint()
             self.sliding = true
-            local start = slider:GetLeft()
-            local last
-            local function update()
-                if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then stop() return end
-                local ratio = clamp((GetCursorPosition()/slider:GetEffectiveScale()-start)/108,0,1)
-                local value = round(slider.low + ratio*(slider.high-slider.low))
-                if last ~= value then
-                    last = value
-                    self:Adjust(key,value)
-                end
-            end
-            box:SetScript("OnUpdate",update)
-            update()
+        end,function()
+            self.sliding = nil
+            self:Refresh()
         end)
-        slider:SetScript("OnMouseUp",stop)
+        self.sliders[key] = slider
+        slider.low,slider.high = low,high
         self[key] = label(box,164,y,68,30,14,"CENTER","",mint,true)
         local function change(dir)
             self:Checkpoint()
@@ -606,6 +690,7 @@ end
 
 local function createTools(p)
     local self = setmetatable({p=p,covers={}},Tools)
+    self.fade = function(_,dt) fadeStep(self,dt) end
     local grid = frame(UIParent,"BACKGROUND")
     self.grid,grid.lines = grid,{}
     grid:SetAllPoints(UIParent)

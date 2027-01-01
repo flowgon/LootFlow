@@ -134,6 +134,44 @@ class Feed(ClientFixture, unittest.TestCase):
         self.assertEqual(len(self.ctrl.session.batches), 1)
         self.assertFalse(self.ctrl.feed.frame.shown)
 
+    def test_feed_background_slider_changes_only_row_fill_and_preserves_receipts(self):
+        self.c.lua.execute("mx=0; function GetCursorPosition() return mx,0 end")
+        v = self.settings()
+        self.assertEqual(v.percent.text, "100%")
+        self.assertIsNone(self.g.LootFlowLayoutDB.feed)
+        click(v.views.Burst)
+        self.loot(1)
+        self.tick(.075)
+        row = self.ctrl.feed.frame.pool[1]
+        self.assertEqual(row.fill.alpha, 1)
+        slide = v.opacity
+        self.g.mx = slide.x-20
+        slide.Fire(slide,"OnMouseDown","LeftButton")
+        self.assertEqual((row.fill.alpha, v.percent.text), (0, "0%"))
+        self.assertTrue(row.name.shown and row.icon.shown and row.money.shown)
+        self.assertAlmostEqual(row.alpha, .75, places=5)
+        self.assertTrue(v.views.Burst.underline.shown)
+        for fraction in (1.2, .5):
+            self.g.mx = slide.x+slide.w*fraction
+            slide.Fire(slide,"OnUpdate",.01)
+            self.assertEqual(row.fill.alpha, min(1,fraction))
+        slide.Fire(slide,"OnMouseUp","LeftButton")
+        self.assertIsNone(slide.scripts.OnUpdate)
+        self.assertEqual(self.g.LootFlowLayoutDB.feed.opacity, 50)
+        self.tick(5.125)
+        self.assertAlmostEqual(row.alpha, .5)
+        self.login(layout=plain_data(self.g.LootFlowLayoutDB))
+        v = self.settings()
+        self.assertEqual(v.percent.text, "50%")
+        click(v.styles.Slim)
+        click(v.unlock)
+        t = self.p.tools
+        self.assertEqual(t.opacity.text, "50%")
+        click(t.opacityLess)
+        self.assertEqual(t.frames.feed.pool[1].fill.alpha, .45)
+        click(t.save)
+        self.assertEqual(self.settings().percent.text, "45%")
+
     def test_feed_capacity_filters_and_bounded_pool(self):
         self.login(layout={"version": 1, "feed": {"rows": 2, "duration": 2, "coins": False,
                                                   "style": "Slim", "up": False, "value": False}})
@@ -252,6 +290,73 @@ class Feed(ClientFixture, unittest.TestCase):
         self.assertEqual(db.feed.style, "Slim")
         self.assertFalse(t.editor.shown or t.frames.feed.shown or p.frame.shown)
 
+    def test_unlock_focus_hover_switch_drag_and_cleanup(self):
+        self.login(layout={"version": 1, "feed": {"opacity": 32}})
+        self.c.lua.execute("function GetCursorPosition() return 20,20 end")
+        self.g.SlashCmdList.LOOTFLOW("unlock")
+        t = self.p.tools
+        f, c = t.frames.feed, t.covers.feed
+        def animate(dt=.15):
+            t.box.Fire(t.box,"OnUpdate",dt)
+        self.assertFalse(t.covers.panel.emphasis.shown)
+        click(t.panel)
+        self.assertTrue(t.covers.panel.emphasis.shown)
+        animate(.075)
+        self.assertAlmostEqual(f.alpha,.65)
+        animate(.075)
+        self.assertAlmostEqual(f.alpha,.3)
+        self.assertEqual(c.alpha,.5)
+        self.assertIsNone(t.box.scripts.OnUpdate)
+        c.tag.Fire(c.tag,"OnEnter")
+        animate()
+        self.assertEqual(f.alpha,.75)
+        c.tag.Fire(c.tag,"OnLeave")
+        animate(.05)
+        click(c)
+        animate()
+        self.assertEqual((f.alpha, f.pool[1].fill.alpha), (1,.32))
+        self.assertTrue(c.emphasis.shown and not t.covers.panel.emphasis.shown)
+        for h in (c, c.grip):
+            h.Fire(h,"OnDragStart")
+            animate()
+            self.assertTrue(c.emphasis.shown)
+            self.assertAlmostEqual(t.frames.compact.alpha,.3)
+            h.Fire(h,"OnDragStop")
+            self.assertTrue(t.editor.shown)
+        click(t.close)
+        animate()
+        self.assertEqual((t.frames.panel.alpha,t.covers.panel.alpha), (1,1))
+        self.assertFalse(c.emphasis.shown)
+        click(t.bar)
+        animate(.08)
+        click(t.cancel)
+        self.assertEqual(f.alpha,1)
+        self.assertIsNone(t.box.scripts.OnUpdate)
+        self.loot(1)
+        self.assertEqual(f.pool[1].fill.alpha,.32)
+
+    def test_unlock_editor_prefers_clear_side_then_avoids_toolbar(self):
+        self.g.SlashCmdList.LOOTFLOW("unlock")
+        t = self.p.tools
+        def center(frame,x,y):
+            frame.center = x/(frame.scale or 1)
+            frame.centerY = (1080-y)/(frame.scale or 1)
+        center(t.frames.feed,900,540)
+        center(t.frames.panel,1220,540)
+        center(t.frames.compact,1240,520)
+        center(t.frames.bar,960,50)
+        center(t.box,960,1040)
+        click(t.feed)
+        e = t.editor
+        self.assertLess(e.x+e.w,900-158)
+        center(t.box,450,540)
+        t.box.Fire(t.box,"OnDragStop")
+        self.assertTrue(e.y+e.h<450 or e.y>630)
+        center(t.frames.feed,160,91)
+        self.api.emit("DISPLAY_SIZE_CHANGED")
+        self.assertTrue(6<=e.x<=1920-e.w-6 and 6<=e.y<=1080-e.h-6)
+        self.assertTrue(e.x>=318 or e.y>=181)
+
     def test_feed_native_controls_clear_rows_and_cancel_unlock(self):
         for y in [300, -300]:
             self.login(layout={"version": 1, "feed": {"y": y, "scale": 120}})
@@ -302,11 +407,12 @@ class Feed(ClientFixture, unittest.TestCase):
         self.assertEqual(feed.frame.x, 70)
 
     def test_feed_invalid_options_stay_intact(self):
-        for bad in ["future", {"style": "future"}, {"rows": -3}, {"enabled": 1}]:
+        for bad in ["future", {"style": "future"}, {"rows": -3}, {"enabled": 1}, {"opacity": 101}]:
             self.login(layout={"version": 1, "feed": bad})
             self.loot(1)
             self.assertFalse(self.ctrl.feed.frame.shown)
             self.assertFalse(self.settings().checks.enabled.enabled)
+            self.assertFalse(self.ctrl.dashboard.preferences.feedView.opacity.enabled)
             self.g.SlashCmdList.LOOTFLOW("unlock")
             self.assertFalse(self.p.tools.feed.enabled)
             click(self.p.tools.save)

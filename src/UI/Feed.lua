@@ -116,6 +116,12 @@ function addon.FeedPreview(parent,o,mode)
     sample(f,o,mode=="Burst")
 end
 
+-- Preserve the hold time and animation of any rows already on screen.
+function addon.FeedBackground(f,opacity)
+    if not f then return end
+    for _,row in ipairs(f.pool) do row.fill:SetAlpha(opacity/100) end
+end
+
 function Feed:Position(o)
     local f = self.frame
     f:SetSize(o.width,heights[o.style]*o.rows)

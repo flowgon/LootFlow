@@ -406,12 +406,23 @@ local function feedControls(s,parent)
     s.feedView = v
     local f = card(v.frame,0,0,476,503)
     local right = card(v.frame,492,0,346,503)
+    local area = frame(right,0,46,346,326)
+    local function showOpacity(value)
+        v.opacity:Range(0,100,value)
+        v.percent:SetText(value.."%")
+    end
     local layout = s.c.options.layout
     local function change(key,value)
         local _,locked = addon.FeedOptions(layout)
         if locked then return end
         layout.feed = layout.feed or {}
         layout.feed[key] = value
+        if key=="opacity" then
+            showOpacity(value)
+            addon.FeedBackground(area.sample,value)
+            if not s.c.feed.editing then addon.FeedBackground(s.c.feed.frame,value) end
+            return
+        end
         if not s.c.feed.editing then s.c.feed:Clear() end
         v:Refresh()
     end
@@ -442,15 +453,17 @@ local function feedControls(s,parent)
     end
     number("duration",248,"Show before fading"," s",2,10)
     number("rows",286,"Maximum rows","",2,8)
-    check("up",16,324,444,"Grow upward")
-    v.hint = note(f,367,"")
-    note(f,395,"Drag in Edit Mode or use Unlock to move and resize.")
+    label(f,22,324,163,32,14,"Background opacity")
+    v.percent = label(f,185,324,49,32,14,"",mint,"RIGHT",true)
+    v.opacity = ui.slider(f,244,331,216,function(value) change("opacity",value) end)
+    check("up",16,362,444,"Grow upward")
+    v.hint = note(f,396,"")
+    note(f,418,"Drag in Edit Mode or use Unlock to move and resize.")
     v.unlock = action(f,16,449,444,"Move & resize",function()
         s.d.frame:Hide()
         addon.Unlock(s.c.panel,true)
     end,true)
     heading(right,10,"SAMPLE PREVIEW")
-    local area = frame(right,0,46,346,326)
     rect(area,0,0,346,326,{.08,.14,.15})
     for i,mode in ipairs({"Still","Burst","Idle"}) do
         v.views[mode] = tab(right,16+(i-1)*106,382,102,32,mode,function() v:Refresh(mode) end)
@@ -476,6 +489,8 @@ local function feedControls(s,parent)
             row.more:SetEnabled(not locked and o[key]<row.hi)
         end
         self.unlock:SetEnabled(not locked)
+        self.opacity:SetEnabled(not locked)
+        showOpacity(o.opacity)
         self.test:SetEnabled(not locked and (o.coins or o.items))
         self.hint:SetText(locked and "Unknown settings preserved. Editing disabled."
             or not (o.coins or o.items) and "Select Items or Coins to show drops."
