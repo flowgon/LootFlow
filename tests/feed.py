@@ -42,6 +42,53 @@ class Feed(ClientFixture, unittest.TestCase):
         self.assertIsNone(f.scripts.OnUpdate)
         self.assertIsNone(self.ctrl.session)
 
+    def test_feed_coin_row_refreshes_across_items_without_recounting(self):
+        self.enter("Maraudon")
+        click(self.p.play)
+        feed, session = self.ctrl.feed, self.ctrl.session
+        rows = feed.frame.pool
+
+        def money(text, line):
+            self.api.emit("CHAT_MSG_MONEY", "You loot " + text, *([None] * 9), line)
+
+        money("13 Silver, 36 Copper", 101)
+        self.tick(2)
+        money("19 Silver, 99 Copper", 102)
+        self.loot(103)
+        self.tick(3)
+        money("28 Silver, 91 Copper", 104)
+        self.assertEqual(len(feed.stream.rows), 2)
+        self.assertEqual((rows[1].name.text, plain(rows[1].money)), ("Coins", "62s 26c"))
+        self.assertEqual((rows[1].alpha, rows[2].name.text), (1, "Rugged Leather"))
+        self.tick(4.9)
+        self.assertEqual(rows[1].alpha, 1)
+        self.assertFalse(rows[2].shown)
+        money("28 Silver, 91 Copper", 104)
+        self.assertEqual((session.total.coins, session.current.coins), (6226, 6226))
+        self.tick(.3)
+        self.assertAlmostEqual(rows[1].alpha, .5)
+        money("1 Copper", 105)
+        self.assertEqual((rows[1].alpha, plain(rows[1].money)), (1, "62s 27c"))
+        self.tick(5.5)
+        self.assertFalse(feed.frame.shown)
+        money("2 Silver", 106)
+        self.assertEqual(plain(rows[1].money), "2s 00c")
+
+    def test_feed_coin_expiry_before_tick_and_unchanged_item_window(self):
+        self.login(layout={"version": 1, "feed": {"style": "Slim", "duration": 2}})
+        feed = self.ctrl.feed
+        self.api.emit("CHAT_MSG_MONEY", "You loot 1 Silver")
+        self.api.advance(2.5)
+        self.api.emit("CHAT_MSG_MONEY", "You loot 3 Silver")
+        self.assertEqual(plain(feed.frame.pool[1].money), "3s 00c")
+        self.loot(1)
+        self.tick(1)
+        self.loot(2)
+        self.api.emit("CHAT_MSG_MONEY", "You loot 4 Silver")
+        self.assertEqual(len(feed.stream.rows), 3)
+        self.assertEqual(plain(feed.frame.pool[1].money), "7s 00c")
+        self.assertIsNone(self.ctrl.session)
+
     def test_feed_fade_in_merge_and_staggered_sample(self):
         f = self.ctrl.feed.frame
         self.loot(1)
