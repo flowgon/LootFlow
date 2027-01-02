@@ -2,9 +2,9 @@
 <h1 align="center">LootFlow</h1>
 <p align="center"><strong>Gold Farming &amp; Profit Tracker for WoW Forever</strong><br>by flowgon</p>
 
-Track **gold per hour** as you loot, skin or gather in WoW Forever. See what each run earned after supplies, compare farms at today’s prices and look up how many times you’ve run a dungeon. Vendor prices work out of the box. Auctionator and TradeSkillMaster are optional.
+Track **gold per hour** as you loot, skin or gather in WoW Forever. Plan a dungeon route, time each boss and see what each run earned after supplies. Compare farms at today’s prices or use vendor prices straight away. Auctionator and TradeSkillMaster are optional.
 
-[Install](#install) · [Your first farm](#your-first-farm) · [Dungeon statistics](#dungeon-statistics) · [Commands](#tracker-controls) · [Full gallery](https://www.curseforge.com/wow/addons/lootflow/gallery)
+[Install](#install) · [Your first farm](#your-first-farm) · [Dungeon routes](#dungeon-routes) · [Statistics](#dungeon-statistics) · [Commands](#tracker-controls) · [Full gallery](https://www.curseforge.com/wow/addons/lootflow/gallery)
 
 ![Panel, Compact and Bar showing the same four Sunken Temple runs, 104g 81s total and 116g 14s per hour.](https://media.forgecdn.net/attachments/2581/458/01-layouts-png.png)
 
@@ -22,7 +22,7 @@ Prefer a manual install? Download the asset ending in **`-forever.zip`** from [G
 
 ### Update notices
 
-Starting with v0.2.1, LootFlow can show a private chat line when someone in your guild, party or raid reports a newer stable version. It waits until you're out of combat and between runs, paused or stopped. Each newer version is announced once across your characters. Type `/lf version` to see your installed version and any newer version observed without sending a request.
+LootFlow can show a private chat line when someone in your guild, party or raid reports a newer stable version. It waits until you're out of combat and between runs, paused or stopped. Each newer version is announced once across your characters. Type `/lf version` to see your installed version and any newer version observed without sending a request.
 
 **Dashboard → Settings → Tracking → Update notices and version sharing** is on by default for the account. Turn it off to stop sharing and listening for versions and cancel pending notices. This leaves dungeon reset confirmations alone. The addon message contains only the installed version number. Other addons can see the sender. LootFlow saves no names for this feature.
 
@@ -42,12 +42,28 @@ Click **Start** to begin. Click the mint and gold diamond on any tracker to open
 
 In **Dashboard → Settings → Tracking**, you can turn off either confirmation for your character. Both are on by default. The optional entry reminder and automatic dungeon start both start off. Auto-start takes priority over the reminder.
 
-## What’s new in v0.2.0
+## What’s new in v0.2.1
 
-- **Loot Feed** shows items, stack values and coins by default, even outside a session or with the tracker hidden. In **Settings → Appearance → Loot feed**, select **Active sessions only** or uncheck **Show loot feed** to turn it off.
-- **Highlights** make your tracker glow for Epic and Legendary drops. Preview the effects for a new fastest run or a gold milestone under **Settings → Appearance → Highlights**.
-- **Unlock Mode** shows all three tracker layouts and the feed together. Type `/lf unlock`, click a preview to adjust it, then **Save**.
-- **Statistics** brings together the runs you’ve saved and the bosses you’ve killed. Open `/lf statistics` after you stop a session.
+- **Dungeon routes** let you save a boss order and see your time at each kill. Choose **Split list** for the whole route or **Next boss** for a smaller companion.
+- **Trinket plans** let you assign slots 13 and 14 per boss. Equip a pair once or opt into automatic switching for that character and route.
+- **Statistics** includes your current session. Mint **+** counts show what this session adds to your saved runs and boss kills.
+- **Loot Feed** adds new coins to the visible coin row and restarts its timer. The tracker and companion now sit behind your bags.
+- **Update notices** can tell you privately when someone in your guild or group reports a newer stable version. Manage sharing in **Settings → Tracking**.
+
+## Dungeon routes
+
+**Try it anywhere.** Type `/lf unlock`, choose **Route** and step through the sample with the arrows. Switch between **Split list** and **Next boss** or preview the gear buttons. The sample leaves your gear alone. **Cancel** discards your layout changes.
+
+### Set up a four-boss Maraudon run
+
+1. Open `/lf farms` → **Manage farms**. Select **Maraudon**. If it’s missing, enter the dungeon first. Choose **+ New farm**, name it **Four boss run** and click **Create farm**, or use an existing custom farm.
+2. Click **Routes** beside the farm, choose **+ New route** and name it **Landslide First**. Use **+ Add boss** to add **Landslide**, **Princess Theradras**, **Rotgrip** and **Tinkerer Gizlock** in that order. You can also start with **Add all bosses**, remove the ones you skip and drag the rest into place.
+3. Leave both slots on **Keep equipped** to track times alone. To plan gear, select a boss and click **Change** beside a slot. **Save route** saves the plan without equipping anything.
+4. In Maraudon, click the farm name on the tracker and choose **Start** beside your route. The star makes it the default for this location across characters.
+
+When Landslide falls, his row keeps the elapsed run time at the kill. The companion highlights Princess Theradras and shows her planned trinkets. The run clock keeps ticking. Type `/lf route` to show or hide the companion.
+
+**Auto-equip starts off.** Use **Equip once** for a single step. For automatic swaps, review the [trinket checks and reload behavior](#trinket-switching) before you enable it.
 
 ## Dungeon statistics
 
@@ -57,9 +73,9 @@ In **Dashboard → Settings → Tracking**, you can turn off either confirmation
 
 *Of 277 Sunken Temple runs in this sample, 182 have at least one recorded boss kill. The list on the right counts each boss separately.*
 
-**Live totals (in development)** include the current session. Open `/lf statistics` while farming. The first tracked kill, successful boss encounter, item or coin inside a dungeon or raid counts that run once. Entering, waiting and paying expenses alone leave it pending. Empty splits stay in the session ledger. Previously saved run counts are unchanged.
+**Live totals** include the current session. Open `/lf statistics` while farming. The first tracked kill, successful boss encounter, item or coin inside a dungeon or raid counts that run once. Entering, waiting and paying expenses alone leave it pending. Empty splits stay in the session ledger. Previously saved run counts are unchanged.
 
-Mint **+** numbers show how many runs and boss kills the current session contributed to the totals. **Pause** keeps those gains visible. After **Stop** saves the session, the totals stay in place and the **+** numbers disappear. In v0.2.0 results first appear after **Stop**.
+Mint **+** numbers show how many runs and boss kills the current session contributed to the totals. **Pause** keeps those gains visible. After **Stop** saves the session, the totals stay in place and the **+** numbers disappear.
 
 Runs belong to the dungeon you visited, independent of farm labels. Skip any boss or kill them in any order. Each successful encounter reported by the game counts once per run while tracking, whoever lands the killing blow. Older runs may lack boss data, and the game may omit encounters. Searching for a boss keeps each matching dungeon’s full run count.
 
@@ -115,7 +131,7 @@ Use **Show tracker** or **Hide tracker** in the sidebar to toggle the tracker wh
 
 Open **Settings** from the dashboard or type `/lf settings`. Changes apply immediately. The live preview on **Appearance** renders a separate Sunken Temple example with sample prices, loot and expenses.
 
-- **Tracking** controls dungeon entry, lockout alerts, personal value and tracker confirmations.
+- **Tracking** controls dungeon entry, lockout alerts, personal value, tracker confirmations and account-wide update notices.
 - **Appearance** controls tracker visibility, layout, scale and opacity. Change the Panel loot list height or choose Bar blocks and labels. Switch between a sample backdrop and the game behind the preview.
 - **Appearance → Highlights** adds a silent glow to the visible tracker during a running session. Epic drops glow purple and Legendary drops glow orange by default. Choose a soft glow or just the top edge, adjust intensity and duration (80% and 2.5 seconds by default), or turn off every highlight. **Test** plays an example on the sample tracker without changing your session. These choices apply to this character across Panel, Compact and Bar.
 - Optional highlights cover Rare drops, valuable stacks (50g by default, hold Shift to adjust by 10g), gold milestones and a new fastest completed run this session. Choose a milestone every 25g, 50g, 100g (default), 250g, 500g or 1,000g earned before expenses. Personal prices don't count toward gold thresholds. Empty runs and ties don't beat a previous time. When effects overlap, Legendary takes priority, followed by Epic, valuable stacks, Rare, gold milestones and run times.
@@ -172,25 +188,28 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 | `/lf sessions` | Inspect completed sessions or compare two results head-to-head. |
 | `/lf farms` | Rank farms, compare two results and manage profiles by location. |
 | `/lf loot` | Search and inspect items collected across completed sessions. |
-| `/lf statistics` | Count runs by dungeon and look up recorded boss kills. |
+| `/lf statistics` | See live and saved run counts and boss kills. |
+| `/lf route` | Show or hide the Route companion for this character. |
+| `/lf gear` | Check the current step and automatic switching status. |
+| `/lf gear off` | Turn off automatic switching for the selected route on this character. |
 | `/lootflow minimap` | Hide or restore the minimap button. |
 | `/lootflow panel` | Browse scrollable loot sorted by combined value, with item tooltips and pricing controls. |
 | `/lootflow compact` | Keep both timers, income and entry counts in a small window. |
 | `/lootflow bar` | Choose two-level or inline labels. Open the sliders menu and choose **Edit Order** to drag blocks into place. |
-| `/lootflow unlock` | Move and resize all three tracker layouts and the Loot Feed. Save keeps changes for this character. |
+| `/lootflow unlock` | Arrange all three trackers, the Loot Feed and the Route companion. Preview a sample route anywhere. |
 | `/lootflow home` | Restore the active layout's starting position without touching the session. |
 
 Drag anywhere in the Panel, Compact or route companion header, including the farm name and buttons. The dotted grip marks a safe place to grab. Dragging closes open tracker menus and leaves button actions untouched. A normal click still activates the button. On Bar, drag the left grip to move or the right grip to resize.
 
 **Unlock Mode** shows samples of Panel, Compact, Bar, Loot Feed and the route companion together. Drag a sample to move it or use its lower-right grip to change width. Click a sample to edit it, or select it on the movable toolbar if two overlap. The other samples dim while you edit and stay clickable. Snap uses 10-unit steps and Nudge moves one unit. Undo works across all five elements. Save keeps your current tracker and visibility preferences. Cancel or Escape discards the edits.
 
-**Settings → Appearance → Loot feed** lets you choose **Ledger** with icons or **Slim** with smaller text rows. Choose which drops to show, how many rows to keep and when they fade. Lower **Background opacity** to see more of the game while keeping text and icons clear. **Font outline** defaults to **Thin**. Choose **Thick** for more contrast or **Off** for plain text. You can also move the feed in HUD Edit Mode.
+**Settings → Appearance → Loot feed** lets you choose **Ledger** with icons or **Slim** with smaller text rows. Choose which drops to show, how many rows to keep and when they fade. Each coin pickup adds to the visible coin total and refreshes its timer, even if you looted an item between pickups. Once the row expires, the next pickup starts a new total. Lower **Background opacity** to see more of the game while keeping text and icons clear. **Font outline** defaults to **Thin**. Choose **Thick** for more contrast or **Off** for plain text. You can also move the feed in HUD Edit Mode.
 
 ## Saved settings and upgrades
 
 Designed for solo farming. Normal logout and reload save one recovery slot per character. Each character has its own tracker layout and font. Pricing preferences, category membership, expense presets and history are shared across the account.
 
-Upgrading from v0.1.12 keeps your recorded sessions, entries, expense presets and tracker layouts. Statistics includes identifiable runs from those sessions. Named boss tracking starts with v0.2.0.
+Upgrading from v0.2.0 keeps your session, saved history, farms and tracker layout. Your routes are shared across your account. Companion placement and automatic trinket switching are specific to each character. Statistics can count identifiable runs from earlier versions. Named boss tracking began in v0.2.0.
 
 Before downgrading, close all clients and back up your LootFlow saved variables. Versions before v0.1.8 cannot edit presets with custom intervals. Versions before v0.1.5 do not save expense presets. Versions before v0.1.2 do not save category rules or membership changes.
 
@@ -220,7 +239,7 @@ Hover a row in **Loot** for the game tooltip. New drops keep their item referenc
 
 **Share** prepares a chat draft with recorded financial results. Check the destination and press Enter to send it. **Delete** permanently removes the selected session after confirmation, including its runs and loot. It leaves the active tracker and instance limits alone.
 
-### Farms and loot
+### Farms and routes
 
 **Farms** ranks results by recorded net profit divided by total hours. Filter by dungeon or outdoor farming. Select a row to see the largest item price changes, then use Compare to see two farms side by side. A star marks an estimate with missing quotes. Percentage change is shown for positive recorded rates.
 
@@ -228,21 +247,27 @@ Hover a row in **Loot** for the game tooltip. New drops keep their item referenc
 
 For example, while in Felwood, open `/lf farms` and choose **Manage farms → Felwood → + New farm**. Enter **Herbalism** and click **Create farm**. You can delete an unused custom profile after confirmation. Deleting a default restores the automatic farm.
 
-**Farm & route (in development)** appears when you have a custom farm here. Click the location on Panel, Compact or Bar, or choose **Change** on the dungeon entry reminder. Click a row to select it once, **Start** to begin immediately, or the star to set the account default for this location. Automatic dungeon start uses the default without asking.
+**Farm & route** appears when you have a custom farm here. Click the location on Panel, Compact or Bar, or choose **Change** on the dungeon entry reminder. Click a row to select it once, **Start** to begin immediately, or the star to set the account default for this location. Automatic dungeon start uses the default without asking.
+
+You can switch farms or routes while running or paused until the session records its first kill, boss credit, item or coin. A new run keeps that choice. Existing expenses stay on the ledger and prevent another starting charge. If the ledger is empty, the new farm’s automatic starting preset applies when running. Stop the session before changing a plan after activity.
 
 In **Manage farms**, click **Routes** beside a custom dungeon farm, then **New route** or **Edit**. Name the route. Use **Add boss** to pick individual bosses, or **Add all bosses** on an empty list and remove the ones you skip. Drag rows or select a boss and use the arrows. The trinkets move with the boss.
 
 Choose **Change** on slot 13 or 14 to pick a trinket. Your equipped trinkets stay at the top, labeled by their current slot. Pick either one or a trinket from your bags to fill only the slot you opened. **Use equipped** copies both current slots. **Clear** means leave that slot alone. **Preview** shows the order and opening pair. **Save route** shares the plan across your account. Existing sessions keep their original plan. Statistics counts kills independently of the route.
 
-**Automatic trinket switching (in development)** starts off for each character and route. Check the assignments, click **Auto-equip off** to turn it on, then **Save route**. Saving leaves your gear alone. Start a fresh dungeon run with that route selected to equip the opening pair. Swapping may start a cooldown on use effects. LootFlow never activates them.
+### Trinket switching
+
+**Automatic trinket switching** starts off for each character and route. Check the assignments, click **Auto-equip off** to turn it on, then **Save route**. Saving leaves your gear alone. Start a fresh dungeon run with that route selected to equip the opening pair. Swapping may start a cooldown on use effects. LootFlow never activates them.
 
 After a confirmed route boss kill, LootFlow waits for combat and lockdown to end before preparing the following boss. Skipping ahead advances the plan. Extra bosses and earlier kills leave it alone. The final set stays equipped until a new run. Resuming, reloading or switching routes mid-run won't trigger an opening swap.
 
 Keep both slots filled. Each replacement must be a single bound, unlocked trinket in your bags. Moving a trinket from the other equipped slot is unsupported. LootFlow checks the pair first, skips matching slots and verifies each change. A manual trinket change, interrupted swap or failed check stops automatic switching. Check both slots if interrupted. There are no automatic retries or rollbacks.
 
-Use `/lf gear` to check the current step and switching status or `/lf gear off` to disable the session route for this character.
+Use `/lf gear` to check the current step and switching status or `/lf gear off` to turn off automatic switching for that route on this character. Split tracking continues.
 
-**Route companion (in development)** appears alongside Panel, Compact or Bar when you run a saved route in its dungeon. Use the layout icon in its header to choose a view for this character.
+### Route companion
+
+The companion appears alongside Panel, Compact or Bar when you run a saved route in its dungeon. Use the layout icon in its header to choose a view for this character.
 
 - **Split list** is the default. It highlights the next boss and shows cumulative times beside completed bosses.
 - **Next boss** shows the next encounter, run clock, progress and previous split in a smaller panel. Mint segments mark credited bosses and gold marks the next one. Hover the trinket icons to see names or click them to expand the plan.
@@ -268,9 +293,9 @@ Use the sample arrows to step through a simulated Maraudon run. **Preview gear b
 
 The Forever dungeon catalogue uses in-game portraits. Group encounters show one member. Additional encounters from saved history may have a generic icon. Display IDs and encounter references adapted from [EG Link](https://github.com/JIVESCORP/eg-link-output-wowf). Data from [Efficient Games](https://efficient.games), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-You can switch farms or routes while running or paused until the session records its first kill, boss credit, item or coin. A new run keeps that choice. Existing expenses stay on the ledger and prevent another starting charge. If the ledger is empty, the new farm’s automatic starting preset applies when running. Stop the session before changing a plan after activity.
-
 Click a numeric column heading to sort Rankings and click again to reverse the order. In Compare, click a farm name to choose from the list. Mint highlights the higher result on each comparable earnings row.
+
+### Loot
 
 **Loot** groups identical drops across the selected period, character and farm. The four totals reflect those dashboard filters. Narrow the list by item name, ID or price source and click Quantity, Unit or Value to sort. Unit value is the quantity-weighted average. Personal amounts stay separate from financial totals.
 
