@@ -587,6 +587,29 @@ class Trinkets(ClientFixture, unittest.TestCase):
         click(f.resume)
         self.assertEqual(self.requests(), ["13=33"])
 
+    def test_companion_action_padding_and_borders_follow_width(self):
+        self.recover_after_landslide()
+        for width, scale in [(280, 100), (240, 80), (420, 120), (280, 100)]:
+            self.p.layout.geometry = self.c.lua.table(companion=self.c.lua.table(width=width, scale=scale))
+            f = self.companion()
+            self.assertEqual((f.once.x, f.resume.x + f.resume.w), (12, width - 12))
+            self.assertEqual(f.resume.x - f.once.x - f.once.w, 8)
+            self.assertGreater(f.resume.w, f.once.w)
+            for b in (f.once, f.resume):
+                self.assertEqual(b.h, 32)
+                self.assertEqual((b.caption.x, b.caption.w), (10, b.w - 20))
+                self.assertFalse(b.caption.IsTruncated(b.caption))
+                self.assertAlmostEqual(b.border.w, b.w, delta=1)
+                edge = list(b.border.color.values())
+                b.Fire(b, "OnEnter")
+                self.assertNotEqual(list(b.border.color.values()), edge)
+                b.Fire(b, "OnLeave")
+                self.assertEqual(list(b.border.color.values()), edge)
+        self.g.SlashCmdList.LOOTFLOW("gear off")
+        self.assertFalse(self.companion().resume.shown)
+        self.assertEqual(f.once.w, f.w - 24)
+        self.assertEqual(self.requests(), [])
+
     def test_small_companion_buttons_and_unlock_are_separate(self):
         self.recover_after_landslide()
         self.p.layout.geometry = self.c.lua.table(companion=self.c.lua.table(width=240))
