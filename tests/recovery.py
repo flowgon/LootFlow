@@ -205,6 +205,66 @@ class Recovery(ClientFixture, unittest.TestCase):
         click(p.bar.editor.inline)
         self.assertFalse(self.g.LootFlowLayoutDB.segments.stacked)
 
+    def test_unlock_toolbar_defaults_above_action_bars_and_clears_bar_sample(self):
+        self.g.SlashCmdList.LOOTFLOW("unlock")
+        t = self.p.tools
+        box, bar = t.box, t.frames.bar
+        self.assertEqual((box.anchor, box.x, box.y), ("TOP", 0, 14))
+        for top in (5, 32):
+            bar.center = 960/bar.scale
+            bar.centerY = (1080-top)/bar.scale-bar.h/2
+            self.api.emit("DISPLAY_SIZE_CHANGED")
+            bottom = top+bar.h*bar.scale+(23 if top < 26 else 0)
+            self.assertEqual(box.anchor, "TOP")
+            self.assertAlmostEqual(box.y, bottom+12)
+        click(t.save)
+        self.assertIsNone(self.g.LootFlowLayoutDB.unlockToolbar)
+
+    def test_unlock_toolbar_drag_survives_cancel_escape_save_and_reload(self):
+        self.g.SlashCmdList.LOOTFLOW("unlock")
+        t = self.p.tools
+        for i,close in enumerate(("cancel", "escape", "save"), 1):
+            click(t.panel)
+            click(t.widthMore)
+            t.box.Fire(t.box, "OnDragStart")
+            t.box.center, t.box.centerY = 960-80*i, 540+100*i
+            t.box.Fire(t.box, "OnDragStop")
+            if close == "escape":
+                t.box.Hide(t.box)
+            else:
+                click(t[close])
+            data = plain_data(self.g.LootFlowLayoutDB)
+            self.login(layout=data)
+            self.assertEqual(self.p.frame.w, 330 if close == "save" else 320)
+            self.g.SlashCmdList.LOOTFLOW("unlock")
+            t = self.p.tools
+            self.assertEqual(t.box.anchor, "CENTER")
+            self.assertAlmostEqual(t.box.x, -80*i)
+            self.assertAlmostEqual(t.box.y, -100*i)
+
+    def test_unlock_toolbar_edges_survive_scale_and_row_changes(self):
+        self.g.SlashCmdList.LOOTFLOW("unlock")
+        box = self.p.tools.box
+        box.center, box.centerY = 1920-box.w/2, box.h/2
+        box.Fire(box, "OnDragStop")
+        for width in (800, 480, 1920):
+            self.g.UIParent.w = width
+            self.api.emit("UI_SCALE_CHANGED")
+            self.assertEqual(box.h, 85 if width < 926 else 48)
+            self.assertAlmostEqual((box.x+box.w/2)*box.scale, width/2)
+            self.assertAlmostEqual((box.y+box.h/2)*box.scale, 540)
+
+    def test_unlock_toolbar_invalid_position_preserves_other_settings(self):
+        for value in ("future", {"x": 1}, {"x": 3, "y": 0}):
+            self.login(layout={"version": 1, "grid": True, "unlockToolbar": value})
+            self.g.SlashCmdList.LOOTFLOW("unlock")
+            t = self.p.tools
+            self.assertEqual(t.box.anchor, "TOP")
+            self.assertTrue(t.grid.shown)
+            t.box.Fire(t.box, "OnDragStop")
+            click(t.save)
+            self.assertEqual(plain_data(self.g.LootFlowLayoutDB.unlockToolbar), value)
+
     def test_unlock_save_layout_isolation_and_reset(self):
         self.g.SlashCmdList.LOOTFLOW("unlock")
         t = self.p.tools

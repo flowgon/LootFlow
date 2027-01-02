@@ -37,8 +37,8 @@ events:SetScript("OnEvent", function(self, event, ...)
         if c.editor and c.editor.attached then c.editor:Place() end
         local tools = c.panel.tools
         if tools and tools.original then
-            tools:Toolbar(false)
             tools:RenderAll()
+            tools:Toolbar()
             tools:Refresh()
         elseif c.feed and c.feed.frame:IsShown() then
             c.feed:Position(c.feed.native or addon.FeedOptions(c.panel.layout))
