@@ -18,6 +18,7 @@ Storage/Session.lua
 Storage/History.lua
 Core/Overview.lua
 Core/Inspection.lua
+Core/Dungeons.lua
 Core/Farms.lua
 Core/Feed.lua
 Core/Loot.lua
@@ -34,6 +35,9 @@ UI/Values.lua
 UI/Dashboard.lua
 UI/Statistics.lua
 UI/Sessions.lua
+UI/FarmPicker.lua
+UI/RouteBuilder.lua
+UI/Companion.lua
 UI/Farms.lua
 UI/Feed.lua
 UI/Loot.lua
@@ -44,5 +48,6 @@ Client/Messages.lua
 Client/Kills.lua
 Client/Resets.lua
 Client/Updates.lua
+Client/Trinkets.lua
 Client/Controller.lua
 Bootstrap.lua

@@ -19,9 +19,7 @@ end
 
 -- Compare available space in UIParent units. An attached window follows the
 -- tracker directly and reconsiders its side when the drag finishes.
-function Editor:Place()
-    local f,panel = self.frame,self.controller.panel.frame
-    self.attached = nil
+function ui.attach(f,panel)
     local sw,sh = UIParent:GetWidth(),UIParent:GetHeight()
     local scale = math.min(.82,(sw-12)/f:GetWidth(),(sh-12)/f:GetHeight())
     ui.setScale(f,scale)
@@ -43,6 +41,13 @@ function Editor:Place()
     else
         f:SetPoint("TOPRIGHT",panel,"TOPLEFT",-gap,0)
     end
+    return true
+end
+
+function Editor:Place()
+    local f,panel = self.frame,self.controller.panel.frame
+    self.attached = nil
+    if not ui.attach(f,panel) then return end
     self.attached = panel
     if not self.watched[panel] then
         self.watched[panel] = true

@@ -50,6 +50,10 @@ local function viewport(s,x,w,y,height,slots)
     return f
 end
 
+local function subtitle(b,g)
+    ui.fit(b.sub,12,count(#g.sessions,"session").."   ·   "..duration(g.seconds))
+end
+
 local function makeList(s)
     local f = viewport(s,0,375,37,44,9)
     s.left=f
@@ -61,8 +65,9 @@ local function makeList(s)
         b.active=ui.rect(b,0,0,355,42,{.14,.24,.23},"BORDER")
         b.edge=ui.rect(b,0,0,3,42,mint,"ARTWORK")
         b.bar=ui.rect(b,0,40,355,2,{.58,.87,.82,.58},"ARTWORK")
-        b.name=label(b,10,1,264,21,15,"",white,nil,true)
-        b.sub=label(b,10,20,264,18,12,"",muted)
+        b.name=label(b,10,1,207,21,15,"",white,nil,true)
+        b.sub=label(b,10,20,207,18,12,"",muted)
+        b.gain=label(b,219,0,55,40,13,"",mint,"RIGHT")
         b.runs=label(b,278,0,66,40,18,"",mint,"RIGHT",true)
         b.pick=ui.button(b,0,0,355,42,"",function(owner)
             s.dashboard.menu:Hide()
@@ -76,7 +81,8 @@ local function makeList(s)
         b.active:SetShown(s.selected==item)
         b.edge:SetShown(s.selected==item)
         ui.fit(b.name,15,g.name)
-        ui.fit(b.sub,12,count(#g.sessions,"session").."   ·   "..duration(g.seconds))
+        subtitle(b,g)
+        ui.fit(b.gain,13,g.live and "+"..g.live or "")
         ui.fit(b.runs,18,tostring(g.count))
         rankBar(b,40,355,g.count,f.list[1].group.count)
     end
@@ -92,33 +98,43 @@ local function makeDetail(s)
     f.sessions=label(f,168,61,118,40,14,"",white,"CENTER")
     f.duration=label(f,292,61,134,40,14,"",white,"RIGHT")
     f.heading=label(f,16,104,260,30,12,"",mint,nil,true)
-    label(f,300,104,129,30,12,"KILLS",mint,"RIGHT",true)
+    f.gain=label(f,266,104,78,30,12,"SESSION",mint,"RIGHT",true)
+    label(f,348,104,81,30,12,"KILLS",mint,"RIGHT",true)
     f.empty=label(f,20,224,411,50,14,"No boss data for these runs",muted,"CENTER")
     f.note=label(f,16,439,295,28,12,"",muted)
     for _,b in ipairs(f.rows) do
         b.bar=ui.rect(b,0,29,431,2,{.58,.87,.82,.38},"ARTWORK")
         b.name=label(b,10,0,336,31,14,"",white)
+        b.gain=label(b,270,0,65,31,14,"",mint,"RIGHT")
         b.kills=label(b,348,0,72,31,15,"",white,"RIGHT",true)
     end
     f.paint=function(b,boss)
+        local width=s.selected.group.live and 254 or 336
+        if b.name:GetWidth()~=width then
+            ui.place(b.name,b,10,0,width,31)
+            b.name.lastText=nil
+        end
         ui.fit(b.name,14,boss.name)
+        ui.fit(b.gain,14,boss.live and "+"..boss.live or "")
         ui.fit(b.kills,15,tostring(boss.count))
         rankBar(b,29,431,boss.count,s.selected.group.bosses[1].count)
     end
 end
 
-function Statistics:Select(item)
+function Statistics:Select(item,keep)
     self.selected=item
     self.left:Scroll(0)
     local f=self.right
-    f.list,f.offset=item and item.bosses or {},0
+    f.list,f.offset=item and item.bosses or {},keep and f.offset or 0
     f:Scroll(0)
     f:SetShown(item~=nil)
     self.blank:SetShown(not item)
     if not item then return end
     local g=item.group
     ui.fit(f.name,19,g.name)
-    f.last:SetText("Last session   ·   "..date("%b %d, %Y   %H:%M",g.last))
+    f.gain:SetShown(g.live~=nil)
+    f.last:SetText(g.live and "+"..count(g.live,"run").." this session" or
+        "Last session   ·   "..date("%b %d, %Y   %H:%M",g.last))
     ui.fit(f.runs,20,count(g.count,"run"))
     ui.fit(f.sessions,14,count(#g.sessions,"session"))
     ui.fit(f.duration,14,duration(g.seconds))
@@ -127,7 +143,7 @@ function Statistics:Select(item)
     ui.fit(f.note,12,g.covered>0 and "Boss kills recorded in "..g.covered.." of "..count(g.count,"run") or "")
 end
 
-function Statistics:Filter()
+function Statistics:Filter(keep)
     local d = self.dashboard
     local text=self.search:GetText()
     self.placeholder:SetShown(text=="")
@@ -138,14 +154,27 @@ function Statistics:Filter()
     local result=addon.FilterDungeons(self.report,text)
     local rows=result.rows
     ui.fit(d.range,14,count(result.runs,"run").."    ·    "..count(result.sessions,"session").."    ·    "..count(#rows,"dungeon"))
-    self.left.list,self.left.offset=rows,0
+    self.left.list,self.left.offset=rows,keep and self.left.offset or 0
     self.left.empty:SetShown(#rows==0)
     self.left.empty:SetText(self.invalid and "Check the date range below." or "No matching dungeon runs")
     self.left.total:SetText(count(#rows,"dungeon"))
+    if keep and self.selected then
+        for _,item in ipairs(rows) do
+            if item.group.name==self.selected.group.name then return self:Select(item,true) end
+        end
+    elseif self.report.state then
+        local current=addon.InstanceName(d.controller.instance)
+        for i,item in ipairs(rows) do
+            if item.group.name==current then
+                self.left.offset=math.max(0,i-#self.left.rows)
+                return self:Select(item)
+            end
+        end
+    end
     self:Select(rows[1])
 end
 
-function Statistics:Refresh()
+function Statistics:Refresh(keep,reuse)
     local d=self.dashboard
     if self.db~=d.db then
         self.db,self.period,self.character,self.initialized=d.db,0,nil,nil
@@ -163,12 +192,32 @@ function Statistics:Refresh()
     end
     local first,last=addon.StatisticsRange(now,self.period,self.first:GetText(),self.last:GetText())
     self.invalid=not first
-    self.report=addon.DungeonReport(d.db,first,last,self.character)
+    local c=d.controller
+    local s=d.db==c.history.db and c.session or nil
+    if not reuse or not self.saved or (self.period>0 and now>=self.saved.changeAt) then
+        self.saved=addon.DungeonReport(d.db,first,last,self.character)
+    end
+    local player=UnitName("player") or "Unknown"
+    local include=first and first<=now and now<=last and (not self.character or self.character==player)
+    self.report=addon.LiveDungeons(self.saved,s,now,player,include)
+    self.session,self.state,self.revision=s,s and s.state,s and s.statsRevision
+    self.nextUpdate=now+1
+    self.boundary=custom and first and (now<first and first or last+1) or nil
+    if self.boundary and self.boundary<=now then self.boundary=nil end
     ui.fit(d.controls.period.caption,13,self.periods[self.period])
     ui.fit(d.controls.character.caption,13,self.character or "All characters")
-    ui.fit(d.status,12,d.controller.history.warning or "Completed sessions")
+    local status="Completed sessions"
+    if self.report.state then
+        local pending=s.current and c.instance and not addon.HasDungeonActivity(s.current)
+        status=self.state=="paused" and "PAUSED" or "LIVE"
+        local detail=pending and "Waiting for activity" or "Includes this session"
+        if s.current and c.instance then detail="Run "..s.current.index.."   ·   "..(pending and detail or "Counted") end
+        status="|cff94ded0"..status.."|r   ·   "..detail
+    end
+    if s and s.historyError then status="Session not saved to history" end
+    ui.fit(d.status,12,c.history.warning or status)
     if not custom then
-        self.scope:SetText(self.period==0 and "All saved sessions" or
+        self.scope:SetText(self.period==0 and (self.report.state and "All history and current session" or "All saved sessions") or
             "By session end   ·   "..date("%b %d, %H:%M",first).." – "..date("%b %d, %H:%M",last))
     end
     local note = "Boss kills require a running session. Older history has no boss data."
@@ -176,7 +225,33 @@ function Statistics:Refresh()
     if self.report.unassigned>0 then note=count(self.report.unassigned,"unassigned split").." excluded. Older history has no boss data." end
     self.note:SetTextColor(unpack(self.invalid and {1,.54,.48} or muted))
     ui.fit(self.note,12,self.invalid and last or note)
-    self:Filter()
+    self:Filter(keep)
+end
+
+-- Only installed on the Statistics page. Coalesce bursts into one paint
+-- on the next visible frame and tick just the active dungeon's duration.
+function Statistics:Update()
+    local d=self.dashboard
+    if d.db~=d.controller.history.db then return end
+    local s=d.controller.session
+    if self.session~=s or (s and (self.state~=s.state or self.revision~=s.statsRevision)) then
+        return self:Refresh(true,true)
+    end
+    local now=GetServerTime and GetServerTime() or time()
+    if now<self.nextUpdate then return end
+    self.nextUpdate=now+1
+    if (self.period>0 and now>=self.saved.changeAt) or (self.boundary and now>=self.boundary) then
+        return self:Refresh(true,true)
+    end
+    local g=self.report.timed
+    if not g or self.state~="running" then return end
+    local elapsed=s.current.clock:Elapsed()
+    g.seconds=g.seconds+(elapsed-self.report.elapsed)
+    self.report.elapsed=elapsed
+    for _,b in ipairs(self.left.rows) do
+        if b.pick.item and b.pick.item.group==g then subtitle(b,g) end
+    end
+    if self.selected and self.selected.group==g then ui.fit(self.right.duration,14,duration(g.seconds)) end
 end
 
 function Statistics:Reset()
@@ -205,6 +280,8 @@ function addon.NewStatistics(d)
     local f=ui.place(CreateFrame("Frame",nil,d.frame),d.frame,158,0,838,618)
     f:Hide()
     s.frame=f
+    f:SetScript("OnHide",function() s.session=nil end)
+    f:SetScript("OnUpdate",function() s:Update() end)
     local search,box=input(f,528,10,252,31)
     if search.SetMaxLetters then search:SetMaxLetters(80) end
     s.search=search
