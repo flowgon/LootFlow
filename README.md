@@ -221,7 +221,11 @@ For example, while in Felwood, open `/lf farms` and choose **Manage farms → Fe
 
 **Farm & route (in development)** appears when you have a custom farm here. Click the location on Panel, Compact or Bar, or choose **Change** on the dungeon entry reminder. Click a row to select it once, **Start** to begin immediately, or the star to set the account default for this location. Automatic dungeon start uses the default without asking.
 
-In **Manage farms**, click **Routes** beside a custom farm. Enter a route name, a comma-separated boss order and optional opening trinkets. Hover over the route to preview it, or select **No route**. These plans never equip gear or affect which kills count in Statistics.
+In **Manage farms**, click **Routes** beside a custom dungeon farm, then **New route** or **Edit**. Name the route. Use **Add boss** to pick individual bosses, or **Add all bosses** on an empty list and remove the ones you skip. Drag rows or select a boss and use the arrows. The trinkets move with the boss.
+
+Choose **Change** on slot 13 or 14 to pick a trinket. Your equipped trinkets stay at the top, labeled by their current slot. Pick either one or a trinket from your bags to fill only the slot you opened. **Use equipped** copies both current slots. **Clear** means leave that slot alone. **Preview** shows the order and opening pair. **Save route** makes the plan available to the account. These plans never equip gear or affect which kills count in Statistics. Existing sessions keep the plan they started with.
+
+The Forever dungeon catalogue uses in-game portraits. Group encounters show one member. Additional encounters from saved history may have a generic icon. Display IDs and encounter references adapted from [EG Link](https://github.com/JIVESCORP/eg-link-output-wowf). Data from [Efficient Games](https://efficient.games), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 You can switch farms or routes while running or paused until the session records its first kill, boss credit, item or coin. A new run keeps that choice. Existing expenses stay on the ledger and prevent another starting charge. If the ledger is empty, the new farm’s automatic starting preset applies when running. Stop the session before changing a plan after activity.
 

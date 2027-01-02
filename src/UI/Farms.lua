@@ -337,7 +337,7 @@ local function routeManager(s,m)
         s:Manage()
     end)
     label(f,16,51,530,23,13,"SAVED ROUTES",mint)
-    local scroll = scrollbar(f,564,80,140)
+    local scroll = scrollbar(f,564,80,332)
     local function refresh()
         local routes = addon.FarmRoutes(f.profile)
         f.offset = clamp(f.offset,#routes,#f.rows)
@@ -360,17 +360,21 @@ local function routeManager(s,m)
         refresh()
     end
     wheel(f,more)
-    f.empty = label(f,16,116,542,86,15,"Add a boss order below to preview it on the tracker.",muted,"CENTER")
+    f.empty = label(f,16,153,542,86,15,"Choose New route to plan your boss order and trinkets.",muted,"CENTER")
     f.rows = {}
-    for i=1,3 do
+    for i=1,7 do
         local b = ui.button(f,16,80+(i-1)*48,542,46,"",function() end)
         f.rows[i] = b
         ui.rect(b,0,0,542,46,ui.surface)
-        b.name = label(b,10,2,415,22,15,"",white,nil,true)
-        b.path = label(b,10,24,415,20,13,"",muted)
+        b.name = label(b,10,2,323,22,15,"",white,nil,true)
+        b.path = label(b,10,24,323,20,13,"",muted)
         b:SetScript("OnEnter",function() ui.planTip(b,f,{name=f.profile.name,route=b.route}) end)
         b:SetScript("OnLeave",ui.hideTip)
         b:SetScript("OnHide",ui.hideTip)
+        b.edit = action(b,346,8,83,"Edit",function()
+            if b.route then f.builder:Open(f.db,f.profile,b.route) end
+        end)
+        wheel(b.edit,more)
         b.remove = action(b,438,8,94,"Delete",function()
             if not f:IsVisible() or f.db~=s.d.db or f.profile~=f.db.profiles[f.id] or not b.route then return end
             local routes = addon.FarmRoutes(f.profile)
@@ -386,36 +390,23 @@ local function routeManager(s,m)
         wheel(b,more)
         wheel(b.remove,more)
     end
-    local function input(y,text)
-        label(f,16,y,530,22,13,text,mint)
-        ui.framed(f,16,y+24,542,33,ui.line,ui.surface,"BORDER","ARTWORK")
-        local box = ui.place(CreateFrame("EditBox",nil,f),f,25,y+24,524,33)
-        box:SetAutoFocus(false)
-        ui.inputFont(box)
-        box:SetScript("OnHide",function() box:ClearFocus() end)
-        box:SetScript("OnEscapePressed",function() box:ClearFocus() end)
-        return box
-    end
-    f.name = input(224,"NEW ROUTE NAME")
-    f.order = input(286,"BOSS ORDER   ·   Separate names with commas")
-    f.opening = input(348,"OPENING TRINKETS   ·   Optional preview text")
-    f.note = label(f,16,413,401,36,13,"",muted)
-    f.add = action(f,427,417,131,"Add route",function()
-        if not f:IsVisible() or f.db~=s.d.db or f.profile~=f.db.profiles[f.id] then return end
-        local r,reason = addon.AddRoute(f.profile,f.name:GetText(),f.order:GetText(),f.opening:GetText())
-        if not r then ui.fit(f.note,13,reason) return end
-        f:Open(f.id,#f.profile.routes-#f.rows)
-        s.d.controller:PlansChanged()
+    f.note = label(f,16,413,401,36,13,"Manual gear   ·   Hover over a route to preview it.",muted)
+    f.new = action(f,427,417,131,"+ New route",function()
+        f.builder:Open(f.db,f.profile)
     end,"primary")
+    f.builder = addon.NewRouteBuilder(f,function(original,name,steps,opening)
+        if f.db~=s.d.db or f.profile~=f.db.profiles[f.id] then return end
+        local route,reason=addon.SaveRoute(f.profile,original,name,steps,opening)
+        if not route then ui.fit(f.builder.note,13,reason) return end
+        f:Open(f.id,original and f.offset or #f.profile.routes-#f.rows)
+        s.d.controller:PlansChanged()
+    end)
     function f:Open(id,offset)
         local p = s.d.db.profiles[id]
         if not addon.FarmRoutes(p) then m.hint:SetText("Unrecognized routes kept. Editing unavailable.") return end
         self.id,self.profile,self.db,self.offset,self.pending = id,p,s.d.db,offset or 0,nil
         ui.fit(self.title,18,"Routes  ·  "..p.name)
-        ui.fit(self.note,13,"Preview only. Gear and Statistics are unchanged.")
-        self.name:SetText("")
-        self.order:SetText("")
-        self.opening:SetText("")
+        self.builder:Hide()
         refresh()
         self:Show()
     end

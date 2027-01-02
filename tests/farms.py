@@ -155,37 +155,241 @@ class Farms(ClientFixture, unittest.TestCase):
         self.enter("Maraudon")
         self.assertEqual(self.ctrl.session.route.name, "Order 1")
 
-    def test_create_preview_scroll_and_delete_route(self):
-        self.plans(count=5)
+    def builder(self, count=2):
+        self.plans(count=count)
         self.enter("Maraudon")
         s = self.open()
         click(s.tabs["Manage farms"])
-        m = s.manage
-        click(m.rows[2].routes)
-        f = m.routes
-        f.opening.SetText(f.opening,"First + Second")
-        for name,order in [("Bad|r","Alpha"), ("Order 1","Beta"), ("Empty","A,,B"), ("Return","Beta,Alpha")]:
-            f.name.SetText(f.name,name)
-            f.order.SetText(f.order,order)
-            click(f.add)
-        self.assertEqual(len(f.profile.routes), 6)
-        self.assertEqual(f.rows[3].route.bosses, "Beta, Alpha")
-        self.assertEqual(f.rows[3].route.opening, "First + Second")
+        click(s.manage.rows[2].routes)
+        return s.manage.routes
+
+    def test_create_preview_scroll_and_delete_route(self):
+        f = self.builder(count=7)
+        e = f.builder
+        click(f.new)
+        click(e.add)
+        click(e.picker.rows[2])
+        click(e.add)
+        click(e.picker.rows[5])
+        for name in ("Bad|r", "Order 1", "Return"):
+            e.name.SetText(e.name, name)
+            click(e.save)
+        self.assertEqual(len(f.profile.routes), 8)
+        self.assertEqual(f.rows[7].route.bosses, "Landslide, Princess Theradras")
         click(f.done)
         click(self.p.profile)
         picker = self.ctrl.picker
-        for _ in range(6):
+        for _ in range(10):
             picker.Fire(picker,"OnMouseWheel",-1)
         self.assertEqual(picker.rows[5].plan.route.name, "Return")
         click(picker.rows[5].use)
-        click(m.rows[2].routes)
-        for _ in range(3):
-            f.Fire(f,"OnMouseWheel",-1)
-        click(f.rows[3].remove)
-        self.assertEqual(len(f.profile.routes), 6)
-        click(f.rows[3].remove)
-        self.assertEqual(len(f.profile.routes), 5)
+        click(self.ctrl.dashboard.farms.manage.rows[2].routes)
+        f.Fire(f,"OnMouseWheel",-1)
+        click(f.rows[7].remove)
+        self.assertEqual(len(f.profile.routes), 8)
+        click(f.rows[7].remove)
+        self.assertEqual(len(f.profile.routes), 7)
         self.assertEqual(self.ctrl.session.route.name, "Return")
+
+    def test_catalogue_display_ids_and_large_dungeons(self):
+        db = self.g.LootFlowHistoryDB
+        catalog = self.c.addon.RouteBosses
+        maps = [33,34,36,43,47,48,70,90,109,129,189,209,229,230,289,329,349,389,429,
+                2959,2970,2974,2994,2998,2999,3001,3039,3065]
+        for m in maps:
+            rows = catalog(db, "", m)
+            self.assertGreater(len(rows), 0)
+            self.assertTrue(all(b.display > 0 for b in rows.values()))
+            self.assertEqual(len({b.name for b in rows.values()}), len(rows))
+        for name in ("The Deadmines", "Hall of Thanes", "Shaper's Terrace", "The Stockade"):
+            self.assertGreater(len(catalog(db, name)), 0)
+        f = self.builder()
+        f.profile.place = "Blackrock Depths"
+        click(f.new)
+        e = f.builder
+        click(e.all)
+        self.assertGreater(len(e.steps), 16)
+        e.name.SetText(e.name, "All")
+        click(e.save)
+        self.assertEqual(len(f.profile.routes[3].steps), len(e.catalog))
+
+    def test_registered_and_additional_encounters_share_one_picker(self):
+        self.c.lua.execute('function GetRealZoneText(id) if id==349 then return "Example" end end')
+        api=self.c.addon
+        db=self.c.lua.eval("""{sessions={{runs={{stats={key="party:Example:1",
+                              bosses={[426]="Localized", [9000]="Extra boss"}}}}}}}""")
+        rows=api.RouteBosses(db,"Example",api.RouteMap("Example"))
+        self.assertEqual(len(rows),10)
+        self.assertEqual(sum(b.id==426 for b in rows.values()),1)
+        self.assertIn("Extra boss",[b.name for b in rows.values()])
+
+    def test_catalogue_drag_arrows_remove_undo_and_cancel(self):
+        f = self.builder()
+        self.c.lua.execute("function SetPortraitTextureFromCreatureDisplayID(t,id) t.display=id end")
+        click(f.new)
+        e = f.builder
+        self.assertTrue(e.all.shown)
+        click(e.all)
+        self.assertFalse(e.all.shown)
+        self.assertEqual(len(e.steps), 9)
+        self.assertEqual(e.rows[2].icon.display, 12293)
+        self.assertEqual(e.steps[4].name, "Meshlok the Harvester")
+        for i in range(1,5):
+            e.rows[i].IsMouseOver = self.c.lua.eval("function() return " + str(i == 4).lower() + " end")
+        e.rows[2].Fire(e.rows[2], "OnDragStart")
+        e.Fire(e, "OnUpdate", 0.1)
+        self.assertTrue(e.rows[4].marker.shown)
+        e.rows[2].Fire(e.rows[2], "OnDragStop")
+        self.assertEqual(e.steps[4].id, 426)
+        click(e.up)
+        self.assertEqual(e.steps[3].id, 426)
+        click(e.down)
+        click(e.remove)
+        self.assertEqual(len(e.steps), 8)
+        click(e.undo)
+        self.assertEqual(e.steps[4].id, 426)
+        e.rows[1].Fire(e.rows[1],"OnMouseWheel",-1)
+        self.assertEqual(e.offset,1)
+        click(e.cancel)
+        self.assertEqual(len(f.profile.routes),2)
+
+    def test_bag_assignment_stale_click_and_slot_identity(self):
+        f = self.builder()
+        self.c.lua.execute("""
+            bag={111,222,333,111}
+            C_Container={
+                GetContainerNumSlots=function(b) return b==4 and #bag or 0 end,
+                GetContainerItemID=function(_,i) return bag[i] end
+            }
+            function C_Item.GetItemInfoInstant(id)
+                return id,nil,nil,id==222 and "INVTYPE_HEAD" or "INVTYPE_TRINKET",id+100
+            end
+            function C_Item.GetItemInfo(id) return "Test "..id end
+            function GetInventoryItemID(_,slot) return 400+slot end
+            function EquipItemByName() error("unexpected equipment change") end
+        """)
+        click(f.new)
+        e = f.builder
+        click(e.all)
+        click(e.detail[14].change)
+        p = e.picker
+        self.assertEqual(len(p["items"]),4)
+        click(p.rows[3])
+        self.assertFalse(p.shown)
+        self.assertEqual(e.steps[1][14],111)
+        self.assertIsNone(e.steps[1][13])
+        click(e.detail[13].change)
+        click(p.rows[3])
+        self.assertTrue(p.shown)
+        self.g.bag[3]=222
+        click(p.rows[4])
+        self.assertIsNone(e.steps[1][13])
+        click(p.close)
+        click(e.down)
+        self.assertEqual(e.steps[2][14],111)
+        click(e.detail.use)
+        self.assertEqual((e.steps[2][13],e.steps[2][14]),(413,414))
+        click(e.detail[13].clear)
+        self.assertIsNone(e.steps[2][13])
+        click(e.undo)
+        click(e.up)
+        e.name.SetText(e.name,"My plan")
+        click(e.preview)
+        self.assertIn("Test 413",plain(self.c.addon.Graphite.tooltip.rows[12].left))
+        click(e.save)
+        self.assertEqual(f.profile.routes[3].steps[1][14],414)
+
+    def test_worn_trinkets_stay_pinned_and_fill_only_requested_slot(self):
+        f = self.builder()
+        self.c.lua.execute("""
+            function GetInventoryItemID(_,slot) return 400+slot end
+            C_Container={
+                GetContainerNumSlots=function(b) return b==0 and 9 or 0 end,
+                GetContainerItemID=function(_,i) return i==1 and 413 or 100+i end
+            }
+            function C_Item.GetItemInfoInstant(id) return id,nil,nil,"INVTYPE_TRINKET",id+100 end
+            function C_Item.GetItemInfo(id) return "Test "..id end
+        """)
+        click(f.new)
+        e = f.builder
+        click(e.all)
+        click(e.detail[13].change)
+        p = e.picker
+        self.assertEqual(len(p["items"]), 10)
+        self.assertEqual(plain(p.rows[1].extra), "Equipped · 13")
+        self.assertEqual(plain(p.rows[2].extra), "Equipped · 14")
+        self.assertEqual(p.rows[1].icon.icon, 513)
+        p.Fire(p, "OnMouseWheel", -1)
+        self.assertEqual([p.rows[i].entry.id for i in (1,2,3)], [413,414,103])
+        click(p.rows[2])
+        self.assertEqual(e.steps[1][13], 414)
+        self.assertIsNone(e.steps[1][14])
+        click(e.detail[14].change)
+        click(p.rows[2])
+        self.assertTrue(p.shown)
+        click(p.rows[1])
+        self.assertEqual((e.steps[1][13], e.steps[1][14]), (414,413))
+        click(e.undo)
+        self.assertIsNone(e.steps[1][14])
+
+    def test_equipment_without_bags_rechecked_and_boss_picker_reset(self):
+        f = self.builder()
+        self.c.lua.execute("""
+            worn=123
+            function GetInventoryItemID(_,slot) if slot==14 then return worn end end
+            C_Container=nil
+        """)
+        click(f.new)
+        e = f.builder
+        click(e.add)
+        p = e.picker
+        click(p.rows[1])
+        click(e.detail[13].change)
+        self.assertEqual(p.rows[1].entry.id, 123)
+        self.g.worn = 456
+        click(p.rows[1])
+        self.assertTrue(p.shown)
+        self.assertIsNone(e.steps[1][13])
+        self.assertEqual(p.rows[1].entry.id, 456)
+        click(p.rows[1])
+        self.assertEqual(e.steps[1][13], 456)
+        click(e.add)
+        self.assertEqual(p.pinned, 0)
+        self.assertFalse(p.rows[1].line.shown)
+        self.assertEqual(plain(p.rows[1].extra), "+")
+
+    def test_edit_legacy_route_and_preserve_running_snapshot_on_reload(self):
+        f = self.builder()
+        f.profile.routes[1].opening="An old note"
+        e = f.builder
+        click(f.rows[1].edit)
+        e.name.SetText(e.name,"Updated")
+        click(e.save)
+        self.assertEqual(f.profile.defaultRoute,"Updated")
+        self.assertEqual(f.profile.routes[1].opening,"An old note")
+        click(f.done)
+        click(self.p.play)
+        self.assertEqual(self.ctrl.session.route.name,"Updated")
+        click(self.ctrl.dashboard.farms.manage.rows[2].routes)
+        click(f.rows[1].edit)
+        self.c.lua.execute("function GetInventoryItemID(_,slot) return 100+slot end")
+        click(e.detail.use)
+        click(e.save)
+        self.assertIsNone(self.ctrl.session.route.steps[1][13])
+        self.api.emit("PLAYER_LOGOUT")
+        self.login(history=plain_data(self.g.LootFlowHistoryDB), saved=plain_data(self.g.LootFlowSessionDB),
+                   links=plain_data(self.g.LootFlowItemLinksDB))
+        self.enter("Maraudon")
+        self.assertIsNone(self.ctrl.session.route.steps[1][13])
+        self.assertEqual(self.g.LootFlowHistoryDB.profiles[1].routes[1].steps[1][13],113)
+
+    def test_unrecognized_steps_preserved(self):
+        f = self.builder()
+        for bad in ('{[1]={name="Alpha"},[3]={name="Beta"}}', '{{name="Alpha",other=true}}',
+                    '{{name="Alpha",[13]=5,[14]=5}}', '{{name="Alpha",[14]=-1}}'):
+            f.profile.routes[1].steps=self.c.lua.eval(bad)
+            self.assertIsNone(self.c.addon.FarmRoutes(f.profile))
+            self.assertIsNotNone(f.profile.routes[1].steps)
 
     def test_compare_picker_backdrop_covers_visible_choices(self):
         for i in range(10):
