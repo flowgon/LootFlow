@@ -320,6 +320,12 @@ local function bounds(f)
     return {left=left,top=top,right=left+w,bottom=top+h}
 end
 
+local function sampleBounds(f)
+    local b = bounds(f)
+    if b.top>=26 then b.top=b.top-23 else b.bottom=b.bottom+23 end
+    return b
+end
+
 local function placeEditor(t)
     local sw,sh = UIParent:GetWidth(),UIParent:GetHeight()
     local height = t.editor:GetHeight()
@@ -327,8 +333,7 @@ local function placeEditor(t)
     local target,others = nil,{}
     for _,mode in ipairs(targets) do
         if t.covers[mode]:IsShown() then
-            local b = bounds(t.frames[mode])
-            if b.top>=26 then b.top=b.top-23 else b.bottom=b.bottom+23 end
+            local b = sampleBounds(t.frames[mode])
             if mode==t.mode then target=b else others[#others+1]=b end
         end
     end
@@ -550,6 +555,19 @@ local function createCover(self,mode)
     return cover
 end
 
+-- Store fractions of the available travel so edge placements survive a
+-- resolution change or the switch between one and two rows of controls.
+local function toolbarTravel(box)
+    local scale = box:GetScale()
+    return math.max(0,(UIParent:GetWidth()-box:GetWidth()*scale)/2),
+           math.max(0,(UIParent:GetHeight()-box:GetHeight()*scale)/2)
+end
+
+local function toolbarPosition(pos)
+    return type(pos)=="table" and type(pos.x)=="number" and type(pos.y)=="number"
+        and math.abs(pos.x)<=1 and math.abs(pos.y)<=1
+end
+
 local function createToolbar(self)
     local box = frame(UIParent,"FULLSCREEN_DIALOG","LootFlowUnlockToolbar",60)
     self.box = box
@@ -558,7 +576,19 @@ local function createToolbar(self)
     box:SetClampedToScreen(true)
     box:RegisterForDrag("LeftButton")
     box:SetScript("OnDragStart",function() box:StartMoving() end)
-    box:SetScript("OnDragStop",function() box:StopMovingOrSizing() self:Refresh() end)
+    box:SetScript("OnDragStop",function()
+        box:StopMovingOrSizing()
+        -- The editor's own position is independent of Save, Cancel and Undo.
+        local db = self.original
+        if not db then return end
+        if db.unlockToolbar==nil or toolbarPosition(db.unlockToolbar) then
+            local x,y = center(box)
+            local dx,dy = toolbarTravel(box)
+            db.unlockToolbar = {x=dx>0 and clamp(x/dx,-1,1) or 0,
+                                y=dy>0 and clamp(y/dy,-1,1) or 0}
+        end
+        self:Refresh()
+    end)
     box:SetScript("OnHide",function() box:StopMovingOrSizing() self:Finish(false) end)
     if UISpecialFrames then table.insert(UISpecialFrames,"LootFlowUnlockToolbar") end
     ui.icon(box,"mark",13,16,16)
@@ -588,22 +618,24 @@ local function createToolbar(self)
     self.save = ui.action(button(box,0,0,68,30,"Save",function() self:Finish(true) end),"primary")
 end
 
-function Tools:Toolbar(home)
+function Tools:Toolbar()
     local small = UIParent:GetWidth()<926
     local w,h = small and 524 or 910,small and 85 or 48
     local box = self.box
     box:SetSize(w,h)
     box:SetScale(math.min(1,(UIParent:GetWidth()-12)/w))
-    if home then
-        box:ClearAllPoints()
-        -- Leave the Bar at its actual default top anchor.
-        local bar = self.frames.bar
-        local _,y = center(bar)
-        if not self.work.bar or y+bar:GetHeight()*bar:GetScale()/2+40+h>=UIParent:GetHeight()/2 then
-            box:SetPoint("BOTTOM",UIParent,"BOTTOM",0,14)
-        else
-            box:SetPoint("TOP",UIParent,"TOP",0,-14)
+    box:ClearAllPoints()
+    local pos,scale = self.original.unlockToolbar,box:GetScale()
+    local dx,dy = toolbarTravel(box)
+    if toolbarPosition(pos) then
+        box:SetPoint("CENTER",UIParent,"CENTER",pos.x*dx/scale,pos.y*dy/scale)
+    else
+        -- Keep the top centre clear of the Bar sample and its title.
+        local bar,top = sampleBounds(self.frames.bar),14
+        if bar.left<UIParent:GetWidth()-dx and bar.right>dx and bar.top<top+h*scale+12 then
+            top = bar.bottom+12
         end
+        box:SetPoint("TOP",UIParent,"TOP",0,-math.min(top,2*dy)/scale)
     end
     place(self.toolbarFill,box,0,0,w,h)
     place(self.toolbarEdge,box,0,0,w,2)
@@ -811,7 +843,7 @@ function addon.Unlock(p,feed)
     v:SetSession(ui.unlockSample(p.feed.c,v.options))
     t:RenderAll()
     t.covers.feed.selected = nil
-    t:Toolbar(true)
+    t:Toolbar()
     t.box:Show()
     t:Select(feed and not locked and "feed" or p.layout.mode,feed and not locked)
 end
