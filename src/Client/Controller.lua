@@ -414,9 +414,13 @@ function Controller:Action(action, item)
         s:Stop()
         if self.history then
             local ok, warning = pcall(addon.RecordHistory, self)
+            s.historyError = not ok or warning~=nil or self.history.warning~=nil
             if not ok then notice("Unable to record history. Your session is still available.")
             elseif warning then notice(warning) end
-            if self.dashboard and self.dashboard.frame:IsShown() then self.dashboard:Refresh() end
+            local d=self.dashboard
+            if d and d.frame:IsShown() then
+                if d.inStatistics then d.statistics:Refresh(true) else d:Refresh() end
+            end
         end
     elseif action == "clear" and s and s.state == "stopped" then
         -- Preserve the stopped recovery snapshot, including results history could not store.

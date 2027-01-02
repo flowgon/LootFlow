@@ -146,7 +146,8 @@ function R.Check(c)
     local db,v = handoff(c)
     local run = s.current
     local p = {key=key,name=name,run=run,at=at,left=left,
-        elapsed=run.clock:Elapsed(),coins=run.coins,kills=run.kills,batches=#s.batches}
+        elapsed=run.clock:Elapsed(),coins=run.coins,kills=run.kills,batches=#s.batches,
+        awaitingDungeon=run.awaitingDungeon}
     c.returning = p
     if v and v.owner == member("player") then
         db.dungeonReturn = nil

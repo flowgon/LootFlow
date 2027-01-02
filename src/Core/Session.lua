@@ -25,10 +25,17 @@ local function archive(self, key)
     end
 end
 
-function Session:RunIsEmpty()
-    local run = self.current
+local function empty(run)
     -- A pending or zero-value item is still loot. Expenses alone are not.
     return run and not run.bosses and run.kills == 0 and run.coins == 0 and next(run.items) == nil
+end
+
+function Session:RunIsEmpty()
+    return empty(self.current)
+end
+
+function addon.HasDungeonActivity(run)
+    return run and not run.awaitingDungeon and not empty(run)
 end
 
 -- Return true only if the loot view should switch to a new run.
@@ -48,12 +55,15 @@ end
 
 function Session:Location(instance)
     if self.state == "stopped" then return end
+    self.statsRevision = (self.statsRevision or 0) + 1
     if self.current then self.current.clock:Pause() end
     self.current = nil
     -- A run started outside follows the player into the next instance.
     local open = self.byInstance[manual]
     if open and instance and instance ~= manual then
         archive(self, instance)
+        -- Outdoor activity follows the tracker split but cannot earn a dungeon run.
+        open.awaitingDungeon = true
         self.byInstance[instance], self.byInstance[manual] = open, nil
     elseif open and not instance then
         instance = manual
@@ -77,6 +87,7 @@ function Session:SplitReturn(key, checkpoint)
     self:Location(key)
     local run = self.current
     local elapsed = math.max(0, old.clock:Elapsed() - checkpoint.elapsed)
+    old.awaitingDungeon = checkpoint.awaitingDungeon
     if checkpoint.newBosses then
         old.bosses = next(checkpoint.priorBosses) and checkpoint.priorBosses or nil
         run.bosses = checkpoint.newBosses
@@ -137,6 +148,7 @@ function Session:Record(id, kind, amount, item, qualityRule, quotes)
         self.events[id] = true
         return false
     end
+    local first = self.current and not addon.HasDungeonActivity(self.current)
     if kind == "coins" or kind == "kills" then
         addon.CheckAmount(amount)
         self.total[kind] = self.total[kind] + amount
@@ -156,6 +168,10 @@ function Session:Record(id, kind, amount, item, qualityRule, quotes)
         apply(self, batch, 1)
     else
         return false
+    end
+    if first and amount > 0 then
+        self.current.awaitingDungeon = nil
+        self.statsRevision = self.statsRevision + 1
     end
     return true
 end

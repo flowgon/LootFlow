@@ -49,11 +49,13 @@ In **Dashboard → Settings → Tracking**, you can turn off either confirmation
 
 *Of 277 Sunken Temple runs in this sample, 182 have at least one recorded boss kill. The list on the right counts each boss separately.*
 
-Each saved dungeon or raid run counts under its own instance, even if you changed farms, skipped every boss or visited several dungeons in one session. Older runs without an identifiable instance are excluded. Time is the sum of run timers.
+**Live totals (in development)** include the current session. Open `/lf statistics` while farming. The first tracked kill, successful boss encounter, item or coin inside a dungeon or raid counts that run once. Entering, waiting and paying expenses alone leave it pending. Empty splits stay in the session ledger. Previously saved run counts are unchanged.
 
-While a session is running, LootFlow counts each boss encounter the game reports as successful once per run. You can kill bosses in any order, and anyone in your group can land the killing blow. Results appear after **Stop**. Older runs have no named boss data, and the game may omit encounters. Search for a boss to narrow the list while keeping each matching dungeon’s full run count.
+Mint **+** numbers show how many runs and boss kills the current session contributed to the totals. **Pause** keeps those gains visible. After **Stop** saves the session, the totals stay in place and the **+** numbers disappear. In v0.2.0 results first appear after **Stop**.
 
-Statistics opens on all saved history and has its own character and time filters. Dates use the session’s local end time. A custom range includes both entered minutes. Scroll the dungeon list and the boss list independently.
+Runs belong to the dungeon you visited, independent of farm labels. Skip any boss or kill them in any order. Each successful encounter reported by the game counts once per run while tracking, whoever lands the killing blow. Older runs may lack boss data, and the game may omit encounters. Searching for a boss keeps each matching dungeon’s full run count.
+
+Statistics has independent character and time filters. Dates use the session’s local end time, with the current time standing in for a live session. A custom range includes both entered minutes. Time sums the counted run timers. Scroll the dungeon and boss lists independently.
 
 ## Check earlier runs while farming
 
