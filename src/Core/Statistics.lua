@@ -28,10 +28,12 @@ function addon.RecordBoss(c,id,name)
         p.newBosses[id]=name
     end
     run.bosses = run.bosses or {}
-    if not run.bosses[id] then s.statsRevision = s.statsRevision + 1 end
+    local fresh=not run.bosses[id]
+    if fresh then s.statsRevision = s.statsRevision + 1 end
     run.awaitingDungeon = nil
     run.bosses[id]=name
     s.hasBoss = true
+    return fresh
 end
 
 -- Round-trip local time to reject rollover (e.g. Feb 30) and DST gaps.

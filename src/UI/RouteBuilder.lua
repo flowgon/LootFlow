@@ -330,7 +330,7 @@ local function enable(b,value)
     b:SetAlpha(value and 1 or .42)
 end
 
-function addon.NewRouteBuilder(host,save)
+function addon.NewRouteBuilder(host,gear,save)
     local e=card(host,-264,0,838,468)
     if e.SetFrameLevel then e:SetFrameLevel(host:GetFrameLevel()+8) end
     e:EnableMouse(true)
@@ -355,7 +355,11 @@ function addon.NewRouteBuilder(host,save)
     makeOrder(e)
     makeDetail(e)
     makePicker(e)
-    e.note=label(e,12,420,514,37,13,"",muted)
+    e.auto=action(e,12,424,138,"Auto-equip off",function()
+        e.enabledForRoute=not e.enabledForRoute
+        e:Render()
+    end)
+    e.note=label(e,161,420,365,37,13,"",muted)
     e.undo=action(e,535,424,79,"Undo",function()
         local previous=table.remove(e.history)
         if previous then
@@ -365,7 +369,15 @@ function addon.NewRouteBuilder(host,save)
     end)
     e.cancel=action(e,622,424,86,"Cancel",function() e:Hide() end)
     e.save=action(e,716,424,111,"Save route",function()
-        if e:IsVisible() then save(e.original,e.name:GetText(),snapshot(e.steps),e.opening) end
+        if not e:IsVisible() then return end
+        if e.enabledForRoute then
+            local assigned=false
+            for _,step in ipairs(e.steps) do
+                if step[13] or step[14] then assigned=true break end
+            end
+            if not assigned then return ui.fit(e.note,13,"Assign a trinket or turn off auto-equip.") end
+        end
+        save(e.original,e.name:GetText(),snapshot(e.steps),e.opening,e.enabledForRoute)
     end,"primary")
 
     function e:Remember()
@@ -399,7 +411,13 @@ function addon.NewRouteBuilder(host,save)
         self.scroll(self.offset,n,#self.rows)
         self.detail:SetShown(selected~=nil)
         self.blank:SetShown(selected==nil)
-        ui.fit(self.note,13,"Manual gear   ·   Saving a route leaves gear and Statistics unchanged.")
+        self.auto:SetOpen(self.enabledForRoute)
+        self.auto.caption:SetText(self.enabledForRoute and "Auto-equip on" or "Auto-equip off")
+        self.auto.caption:SetTextColor(unpack(self.enabledForRoute and mint or white))
+        enable(self.auto,self.canEquip)
+        ui.fit(self.note,13,not self.canEquip and "Auto-equip unavailable here." or self.enabledForRoute
+            and "This character  ·  Starts next run. Swaps may start cooldowns."
+            or "This character  ·  Manual gear. Save to apply.")
         self.empty:SetShown(n==0)
         self.empty:SetText(#self.catalog==0 and "No known bosses for this location." or "Add a boss or start with the full list.")
         self.all:SetShown(n==0 and #self.catalog>0)
@@ -451,7 +469,9 @@ function addon.NewRouteBuilder(host,save)
         ui.fit(d.next,14,steps[i+1] and steps[i+1].name or "End of route")
     end
 
-    function e:Open(db,p,route)
+    function e:Open(db,p,route,id)
+        self.canEquip=gear:Available(db,id)
+        self.enabledForRoute=self.canEquip and gear:Enabled(id,route) or false
         local location,_,_,_,_,_,_,map=GetInstanceInfo()
         self.place,self.farm,self.original=p.place,p.name,route
         self.catalog=addon.RouteBosses(db,p.place,location==p.place and map or addon.RouteMap(p.place))

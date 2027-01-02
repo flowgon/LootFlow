@@ -1,0 +1,289 @@
+"""Synthetic equipment only. Exercise the same entry and credit paths as the tracker."""
+import unittest
+
+from integration import ClientFixture
+from panel import click
+from recovery import plain_data
+
+
+RIG = """
+    combat,locked,dead,slotLock=false,false,false,false
+    worn={[13]=11,[14]=66}
+    function GetInventoryItemID(unit,n) return worn[n] end
+    function IsInventoryItemLocked(n) return slotLock end
+    function UnitAffectingCombat() return combat end
+    function UnitIsDeadOrGhost() return dead end
+    function UnitCastingInfo() return casting end
+    function UnitChannelInfo() return channel end
+    function InCombatLockdown() return locked end
+    function GetCursorInfo() return cursor end
+    function C_Item.GetItemInfo(id) return "Test "..id end
+    function C_Item.GetItemInfoInstant(id) return id,4,0,"INVTYPE_TRINKET",123 end
+    function item(id) return {itemID=id,stackCount=1,isBound=true,isLocked=false} end
+    bag={item(22),item(33),item(44),item(55)}
+    C_Container={
+        GetContainerNumSlots=function(b) return b==0 and 8 or 0 end,
+        GetContainerItemID=function(b,n) return bag[n] and bag[n].itemID end,
+        GetContainerItemInfo=function(b,n) return bag[n] end
+    }
+    requests={}
+    function C_Item.EquipItemByName(id,n)
+        table.insert(requests,n.."="..id)
+        assert(not combat and not locked and not dead and not cursor)
+        if forbidden then error("forbidden") end
+        if delay then return end
+        for _,it in pairs(bag) do
+            if it.itemID==id then it.itemID,worn[n]=worn[n],id return end
+        end
+        error("missing")
+    end
+"""
+
+
+class Trinkets(ClientFixture, unittest.TestCase):
+    def setup_route(self, enabled=True, unavailable=None):
+        steps = [{"name": name, "id": encounter, 13: upper, 14: lower}
+                 for encounter, name, upper, lower in [
+                     (426, "Landslide", 11, 22), (429, "Princess Theradras", 33, 44),
+                     (428, "Rotgrip", 55, 66), (427, "Tinkerer Gizlock", 11, 66)]]
+        plan = dict(name="Four", steps=steps, bosses=", ".join(b["name"] for b in steps))
+        profile = dict(place="Maraudon", name="Run", routes=[plan], default=True, defaultRoute="Four")
+        history = dict(version=1, period=0, sessions=[], profiles=[profile])
+        self.login(history=history, before_login=RIG, restricted=True, unavailable=unavailable)
+        self.enter("Maraudon")
+        self.g.SlashCmdList.LOOTFLOW("farms")
+        farms = self.ctrl.dashboard.farms
+        click(farms.tabs["Manage farms"])
+        click(farms.manage.rows[2].routes)
+        self.routes = farms.manage.routes
+        click(self.routes.rows[1].edit)
+        editor = self.routes.builder
+        self.assertFalse(editor.enabledForRoute)
+        if enabled:
+            click(editor.auto)
+        click(editor.save)
+        self.assertEqual(self.requests(), [])
+
+    def tick(self, dt=.4):
+        self.api.advance(dt)
+        timer = self.ctrl.gear.timer
+        timer.Fire(timer, "OnUpdate", dt)
+
+    def settle(self):
+        for _ in range(5):
+            self.tick()
+
+    def requests(self):
+        return list(self.g.requests.values())
+
+    def start(self):
+        click(self.p.play)
+        self.settle()
+
+    def pull(self):
+        self.g.combat = self.g.locked = True
+        self.api.emit("PLAYER_REGEN_DISABLED")
+
+    def exit(self):
+        self.g.combat = self.g.locked = False
+        self.api.emit("PLAYER_REGEN_ENABLED")
+
+    def credit(self, encounter=426, name="Landslide"):
+        self.pull()
+        self.api.emit("ENCOUNTER_END", encounter, name, 1, 5, 1)
+        self.api.emit("BOSS_KILL", encounter, name)
+        self.exit()
+
+    def test_complete_run_delayed_lock_and_next_opening(self):
+        self.setup_route()
+        self.start()
+        self.assertEqual(self.requests(), ["14=22"])
+        self.pull()
+        self.api.emit("BOSS_KILL", 426, "Landslide")
+        self.tick()
+        self.exit()
+        self.g.locked = True
+        self.tick()
+        self.assertEqual(self.requests(), ["14=22"])
+        self.g.locked = False
+        self.tick()
+        self.api.emit("PLAYER_EQUIPMENT_CHANGED", 13, True)
+        self.tick()
+        self.assertEqual(self.requests(), ["14=22", "13=33"])
+        self.settle()
+        for key, name in [(429, "Princess Theradras"), (428, "Rotgrip"), (427, "Tinkerer Gizlock")]:
+            self.credit(key, name)
+            self.settle()
+        self.assertEqual(self.requests(), ["14=22", "13=33", "14=44", "13=55", "14=66", "13=11"])
+        self.assertEqual(set(self.ctrl.session.current.bosses.keys()), {426, 429, 428, 427})
+        self.assertEqual(len(self.ctrl.session.runs), 1)
+        self.ctrl.Action(self.ctrl, "nextRun")
+        self.settle()
+        self.assertEqual(self.requests()[-1], "14=22")
+        self.assertEqual(len(self.requests()), 7)
+
+    def test_default_off_and_character_consent(self):
+        self.setup_route(False)
+        self.start()
+        self.credit()
+        self.settle()
+        self.assertEqual(self.requests(), [])
+        self.setup_route()
+        layout = plain_data(self.g.LootFlowLayoutDB)
+        history = plain_data(self.g.LootFlowHistoryDB)
+        for settings, expected in [(None, []), (layout, ["14=22"])]:
+            self.login(history=history, layout=settings, before_login=RIG)
+            self.enter("Maraudon")
+            self.start()
+            self.assertEqual(self.requests(), expected)
+
+    def test_route_edit_on_another_character_requires_new_consent(self):
+        self.setup_route()
+        layout = plain_data(self.g.LootFlowLayoutDB)
+        history = plain_data(self.g.LootFlowHistoryDB)
+        history["profiles"][1]["routes"][1]["steps"][1][14] = 33
+        self.login(history=history, layout=layout, before_login=RIG)
+        self.enter("Maraudon")
+        self.start()
+        self.assertEqual(self.requests(), [])
+
+    def test_off_route_failed_duplicate_skipped_and_late(self):
+        self.setup_route()
+        self.start()
+        self.pull()
+        self.api.emit("ENCOUNTER_END", 426, "Landslide", 1, 5, 0)
+        self.api.emit("BOSS_KILL", 999, "Extra")
+        self.exit()
+        self.settle()
+        self.assertEqual(self.requests(), ["14=22"])
+        self.pull()
+        self.exit()
+        self.api.emit("BOSS_KILL", 429, "Princess Theradras")
+        self.settle()
+        self.assertEqual(self.requests(), ["14=22", "13=55", "14=66"])
+        self.credit()
+        self.credit(429, "Princess Theradras")
+        self.settle()
+        self.assertEqual(len(self.requests()), 3)
+        self.assertEqual(set(self.ctrl.session.current.bosses.keys()), {426,429,999})
+
+    def test_pause_resume_and_same_instance_never_replay_opening(self):
+        self.setup_route()
+        self.start()
+        self.ctrl.Action(self.ctrl, "pause")
+        self.ctrl.Action(self.ctrl, "resume")
+        self.settle()
+        self.assertEqual(self.requests(), ["14=22"])
+        self.credit()
+        self.ctrl.Action(self.ctrl, "pause")
+        self.ctrl.Action(self.ctrl, "resume")
+        self.settle()
+        self.enter(None)
+        self.enter("Maraudon")
+        self.settle()
+        self.assertEqual(self.requests(), ["14=22"])
+
+    def test_fresh_entry_after_outdoor_pause(self):
+        self.setup_route()
+        self.start()
+        self.credit()
+        self.settle()
+        self.ctrl.Action(self.ctrl, "pause")
+        self.enter(None)
+        self.ctrl.Action(self.ctrl, "resume")
+        self.settle()
+        self.assertEqual(self.requests(), ["14=22", "13=33", "14=44"])
+        self.ctrl.generations["Maraudon"] = 1
+        self.enter("Maraudon")
+        self.settle()
+        self.assertEqual(self.requests()[-2:], ["13=11", "14=22"])
+
+    def test_missing_event_or_damaged_preferences_preserve_history(self):
+        self.setup_route()
+        layout = plain_data(self.g.LootFlowLayoutDB)
+        history = plain_data(self.g.LootFlowHistoryDB)
+        for missing in ("PLAYER_EQUIPMENT_CHANGED", None):
+            if not missing:
+                layout["trinketPlans"]["profiles"][1] = "unknown"
+            self.login(history=history, layout=layout, before_login=RIG, unavailable=missing)
+            self.enter("Maraudon")
+            self.start()
+            self.credit()
+            self.settle()
+            self.assertEqual(self.requests(), [])
+            self.assertEqual(self.ctrl.session.current.bosses[426], "Landslide")
+            if not missing:
+                self.assertEqual(self.g.LootFlowLayoutDB.trinketPlans.profiles[1], "unknown")
+
+    def test_reload_does_not_replay_pending_transition(self):
+        self.setup_route()
+        self.start()
+        self.credit()
+        self.api.emit("PLAYER_LOGOUT")
+        self.login(history=plain_data(self.g.LootFlowHistoryDB), layout=plain_data(self.g.LootFlowLayoutDB),
+                   saved=plain_data(self.g.LootFlowSessionDB), links=plain_data(self.g.LootFlowItemLinksDB),
+                   before_login=RIG)
+        self.g.dungeon = "Maraudon"
+        self.api.emit("PLAYER_ENTERING_WORLD", False, True)
+        self.settle()
+        self.assertEqual(self.requests(), [])
+        self.assertEqual(self.ctrl.session.current.bosses[426], "Landslide")
+
+    def test_manual_override_and_explicit_disable(self):
+        for event in ("manual", "off", "stop", "select", "death", "trade", "world"):
+            with self.subTest(event=event):
+                self.setup_route()
+                self.start()
+                self.credit()
+                if event == "manual":
+                    self.g.worn[14] = 77
+                    self.api.emit("PLAYER_EQUIPMENT_CHANGED", 14, True)
+                elif event == "off":
+                    self.g.SlashCmdList.LOOTFLOW("gear off")
+                    self.ctrl.Action(self.ctrl, "nextRun")
+                elif event == "stop":
+                    self.ctrl.Action(self.ctrl, "stop")
+                elif event == "select":
+                    self.ctrl.session.route = None
+                else:
+                    self.api.emit(dict(death="PLAYER_DEAD", trade="TRADE_SHOW",
+                                       world="PLAYER_LEAVING_WORLD")[event])
+                self.settle()
+                self.assertEqual(self.requests(), ["14=22"])
+
+    def test_preflight_both_slots_before_acting(self):
+        for change in ("bag[3]=nil", "bag[3].isBound=false", "bag[3].isLocked=true",
+                       "bag[3].isLocked='opaque'", "bag[5]=item(44)", "cursor='item'",
+                       "casting='cast'", "channel='spell'", "slotLock=true", "dead=true",
+                       "dungeon='Elsewhere'", "C_Container=nil", "C_Item.GetItemInfoInstant=nil",
+                       "MerchantFrame={IsShown=function() return true end}"):
+            with self.subTest(change=change):
+                self.setup_route()
+                self.start()
+                self.credit()
+                self.c.lua.execute(change)
+                self.settle()
+                self.assertEqual(self.requests(), ["14=22"])
+
+    def test_partial_or_uncertain_never_retries_or_restores(self):
+        for change in ("move", "combat", "timeout", "blocked", "manual", "error"):
+            with self.subTest(change=change):
+                self.setup_route()
+                self.start()
+                self.credit()
+                self.g.delay = change == "timeout"
+                self.g.forbidden = change == "error"
+                self.tick()
+                if change == "move":
+                    self.c.lua.execute("bag[5],bag[3]=bag[3],nil")
+                elif change == "combat":
+                    self.pull()
+                elif change == "timeout":
+                    self.tick(4)
+                elif change == "blocked":
+                    self.api.emit("ADDON_ACTION_BLOCKED", "LootFlow")
+                elif change == "manual":
+                    self.g.worn[14] = 77
+                self.settle()
+                self.assertEqual(self.requests(), ["14=22", "13=33"])
+                self.assertIn("Check both slots", self.g.DEFAULT_CHAT_FRAME.last)

@@ -348,7 +348,8 @@ local function routeManager(s,m)
             b:SetShown(r~=nil)
             b.route = r
             if r then
-                ui.fit(b.name,15,r.name)
+                local auto=f.db==s.d.controller.history.db and s.d.controller.gear:Enabled(f.id,r)
+                ui.fit(b.name,15,auto and (r.name.."  ·  Auto-equip") or r.name)
                 ui.fit(b.path,13,r.bosses)
                 b.remove.caption:SetText(f.pending==r and "Confirm" or "Delete")
             end
@@ -372,7 +373,7 @@ local function routeManager(s,m)
         b:SetScript("OnLeave",ui.hideTip)
         b:SetScript("OnHide",ui.hideTip)
         b.edit = action(b,346,8,83,"Edit",function()
-            if b.route then f.builder:Open(f.db,f.profile,b.route) end
+            if b.route then f.builder:Open(f.db,f.profile,b.route,f.id) end
         end)
         wheel(b.edit,more)
         b.remove = action(b,438,8,94,"Delete",function()
@@ -380,6 +381,7 @@ local function routeManager(s,m)
             local routes = addon.FarmRoutes(f.profile)
             if not routes or routes[i+f.offset]~=b.route then return end
             if f.pending==b.route then
+                if f.db==s.d.controller.history.db then s.d.controller.gear:Save(f.id,b.route,nil,false) end
                 table.remove(routes,i+f.offset)
                 if f.profile.defaultRoute==b.route.name then f.profile.defaultRoute=nil end
                 f.pending=nil
@@ -390,14 +392,16 @@ local function routeManager(s,m)
         wheel(b,more)
         wheel(b.remove,more)
     end
-    f.note = label(f,16,413,401,36,13,"Manual gear   ·   Hover over a route to preview it.",muted)
+    f.note = label(f,16,413,401,36,13,"Hover to preview. Edit to set auto-equip per character.",muted)
     f.new = action(f,427,417,131,"+ New route",function()
-        f.builder:Open(f.db,f.profile)
+        f.builder:Open(f.db,f.profile,nil,f.id)
     end,"primary")
-    f.builder = addon.NewRouteBuilder(f,function(original,name,steps,opening)
+    f.builder = addon.NewRouteBuilder(f,s.d.controller.gear,function(original,name,steps,opening,auto)
         if f.db~=s.d.db or f.profile~=f.db.profiles[f.id] then return end
+        if auto and not s.d.controller.gear:Available(f.db,f.id) then return end
         local route,reason=addon.SaveRoute(f.profile,original,name,steps,opening)
         if not route then ui.fit(f.builder.note,13,reason) return end
+        if f.db==s.d.controller.history.db then s.d.controller.gear:Save(f.id,original,route,auto) end
         f:Open(f.id,original and f.offset or #f.profile.routes-#f.rows)
         s.d.controller:PlansChanged()
     end)

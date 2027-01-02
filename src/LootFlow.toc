@@ -45,5 +45,6 @@ UI/Settings.lua
 Client/Messages.lua
 Client/Kills.lua
 Client/Resets.lua
+Client/Trinkets.lua
 Client/Controller.lua
 Bootstrap.lua

@@ -129,14 +129,16 @@ function addon.SameRoute(a,b)
 end
 
 function addon.FarmRoutes(p)
+    if not validID(p.routeSerial) then return end
     if p.routes==nil then return {} end
     if type(p.routes)~="table" then return end
     local n,seen = 0,{}
     for i,r in pairs(p.routes) do
         if type(i)~="number" or i%1~=0 or i<1 or i>12 or type(r)~="table" then return end
         for k in pairs(r) do
-            if k~="name" and k~="bosses" and k~="opening" and k~="steps" then return end
+            if k~="name" and k~="bosses" and k~="opening" and k~="steps" and k~="serial" then return end
         end
+        if r.serial~=nil and (not validID(r.serial) or r.serial>(p.routeSerial or 0)) then return end
         local plan = addon.RoutePlan(r.name,r.bosses,r.opening,r.steps)
         if not plan or plan.name~=r.name or plan.bosses~=r.bosses or plan.opening~=r.opening
             or seen[r.name:lower()] then return end
@@ -159,6 +161,14 @@ function addon.SaveRoute(p,original,name,steps,opening)
         elseif r.name:lower()==plan.name:lower() then return nil,"That route name is already in use." end
     end
     if original and not index then return nil,"Route changed. Reopen it to edit." end
+    -- Never transfer permission to a replacement route with the same name.
+    if original and original.serial and addon.SameRoute(original,plan) then
+        plan.serial=original.serial
+    else
+        if (p.routeSerial or 0)>=999999999 then return nil,"Route revision limit reached." end
+        p.routeSerial=(p.routeSerial or 0)+1
+        plan.serial=p.routeSerial
+    end
     if original and p.defaultRoute==original.name then p.defaultRoute=plan.name end
     routes[index or #routes+1] = plan
     p.routes = routes
