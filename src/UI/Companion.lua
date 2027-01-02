@@ -162,11 +162,11 @@ local function layoutControls(f,p)
     f.handle=CreateFrame("Frame",nil,f)
     f.handle:EnableMouse(true)
     f.handle:RegisterForDrag("LeftButton")
-    f.handle:SetScript("OnDragStart",function()
-        if f.menu then f.menu:Hide() end
+    local function start()
+        p:DismissForDrag()
         f.dragging=true
         f:StartMoving()
-    end)
+    end
     local function stop(save)
         if not f.dragging then return end
         f:StopMovingOrSizing()
@@ -176,7 +176,11 @@ local function layoutControls(f,p)
             f:Refresh()
         end
     end
-    f.handle:SetScript("OnDragStop",function() stop(true) end)
+    local function finish() stop(true) end
+    f.handle:SetScript("OnDragStart",start)
+    f.handle:SetScript("OnDragStop",finish)
+    ui.draggableButton(f.layoutButton,start,finish)
+    ui.draggableButton(f.hideButton,start,finish)
     f:SetScript("OnHide",function()
         if f.menu then f.menu:Hide() end
         stop(false)
@@ -365,9 +369,7 @@ function addon.NewCompanion(c)
     f.line=rect(f,10,170,240,1,ui.line,"ARTWORK")
     f.status=label(f,13,176,240,30,13,"LEFT","",mint)
     f.focus=newFocus(f,c)
-    for x=8,12,4 do
-        for y=13,25,4 do rect(f,x,y,2,2,muted,"OVERLAY") end
-    end
+    ui.dragGrip(f,13)
     if c then
         layoutControls(f,c.panel)
         f.once=gearButton(f,c,"once","Equip once","Equip this step only. Use effects may go on cooldown.")

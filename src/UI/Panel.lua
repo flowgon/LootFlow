@@ -91,14 +91,14 @@ local function framed(parent,x,y,w,h,border,fill,outerLayer,innerLayer)
 end
 
 -- Record original positions once so repeated width previews never accumulate rounding.
-local function responsive(frame, base, total)
+local function responsive(frame, base, stretch, stretchHitArea)
     local parts = frame.layoutParts
     frame.layoutParts = nil
     frame.reflow = function(delta)
         for widget, pos in pairs(parts) do
             local x, y, w, h = unpack(pos)
-            -- The amount starts after a fixed label and ends before the moving divider.
-            if widget == total or w >= base - 4 then
+            -- Explicit stretch targets include the Compact title and its hit area.
+            if widget == stretch or widget == stretchHitArea or w >= base - 4 then
                 w = w + delta
             elseif base == 266 then
                 if x >= 138 then x = x + delta
@@ -513,6 +513,46 @@ local function positionTracker(frame, parent, mode, pos)
     end
 end
 
+function ui.dragGrip(f, top)
+    for x=8,12,4 do
+        for y=top,top+12,4 do rect(f,x,y,2,2,muted,"OVERLAY") end
+    end
+end
+
+-- Use the client's drag threshold. Suppress any release click even after
+-- OnDragStop. A fresh press restores the button's normal action.
+function ui.draggableButton(b, start, finish)
+    local click = b:GetScript("OnClick")
+    local moving, dragged
+    b:RegisterForDrag("LeftButton")
+    b:HookScript("OnMouseDown", function(_, key)
+        if key=="LeftButton" then dragged=false end
+    end)
+    b:SetScript("OnClick", function(self, ...)
+        if not dragged then click(self, ...) end
+    end)
+    b:SetScript("OnDragStart", function(self)
+        moving,dragged=true,true
+        start(self)
+    end)
+    local function stop(self)
+        if not moving then return end
+        moving=false
+        finish(self)
+    end
+    b:SetScript("OnDragStop", stop)
+    b:HookScript("OnHide", stop)
+end
+
+function Panel:DismissForDrag()
+    self:DismissConfirmation()
+    ui.hideTip()
+    if self.layoutMenu then self.layoutMenu:Hide() end
+    if self.companion and self.companion.menu then self.companion.menu:Hide() end
+    if self.frame.farmPicker then self.frame.farmPicker:Hide() end
+    if self.bar then self.bar:Close() end
+end
+
 local function trackerFrame(parent, p, mode)
     local f = CreateFrame("Frame", nil, parent)
     -- Keep the passive HUD behind inventory windows. Unlock previews set their own layer.
@@ -524,12 +564,15 @@ local function trackerFrame(parent, p, mode)
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function()
-        p:DismissConfirmation()
+    local function start()
+        p:DismissForDrag()
         f:StartMoving()
-    end)
+    end
+    f.beginDrag = start
+    f:SetScript("OnDragStart", start)
     local function finish()
         f:StopMovingOrSizing()
+        if not f:IsVisible() then return end
         local x, y = f:GetCenter()
         local cx, cy = parent:GetCenter()
         if x and cx then
@@ -570,10 +613,7 @@ local function metric(p, f, x,y,w,h, income)
     local region = place(CreateFrame("Frame", nil, f), f, x,y,w,h)
     region:EnableMouse(true)
     region:RegisterForDrag("LeftButton")
-    region:SetScript("OnDragStart", function()
-        ui.hideTip(region)
-        f:StartMoving()
-    end)
+    region:SetScript("OnDragStart", f.beginDrag)
     region:SetScript("OnDragStop", f.finishDrag)
     region:SetScript("OnEnter", function()
         if income then ui.earnings(region,f,p,"Right-click for the expense ledger")
@@ -602,15 +642,19 @@ local function compactPanel(parent, p)
     rect(f, 147, 46, 1, 41, edge, "ARTWORK")
     c.footer = band(f, 98, 266, 38, bar)
     rect(f, 0, 98, 266, 1, edge, "ARTWORK")
-    c.dashboardButton = addon.Graphite.dashboardButton(p, f, 3, 2, 18)
+    ui.dragGrip(f,11)
+    c.dashboardButton = addon.Graphite.dashboardButton(p, f, 15, 2, 18)
     c.clear = iconButton(f, 138, "close", "Clear finished result", function() p:Send("clear") end, 2)
     c.nextRun = nextRunButton(p, f, 138, 2)
-    c.zone = label(f, 33, 5, 102, 25, 14, "LEFT", "", white, true)
-    c.profile = profileButton(p,f,33,5,102,25)
+    c.zone = label(f, 45, 5, 90, 25, 14, "LEFT", "", white, true)
+    c.profile = profileButton(p,f,45,5,90,25)
     c.play = iconButton(f, 169, "play", "Start", function() play(p) end, 2)
     c.play.symbolIcon:SetVertexColor(unpack(mint))
     c.reset = iconButton(f, 200, "reset", "Reset instances", function() p:Send("reset") end, 2)
     c.layoutButton = addon.Graphite.layoutButton(p, f, 231, 2)
+    for _,b in ipairs({c.dashboardButton,c.profile,c.nextRun,c.clear,c.play,c.reset,c.layoutButton}) do
+        ui.draggableButton(b,f.beginDrag,f.finishDrag)
+    end
     label(f, 12, 41, 126, 18, 11, "LEFT", "GOLD / H", mint, true)
     c.rate = label(f, 12, 58, 128, 34, 26, "LEFT", "", white, true)
     c.run = label(f, 156, 45, 44, 20, 11, "LEFT", "", muted)
@@ -623,7 +667,7 @@ local function compactPanel(parent, p)
     c.summary = metric(p,f,1,35,146,63,true)
     c.income = metric(p,f,1,99,99,36,true)
     c.entries = metric(p,f,100,99,165,36)
-    responsive(f, 266)
+    responsive(f, 266, c.zone, c.profile)
     return c
 end
 
@@ -807,13 +851,17 @@ function addon.NewPanel(parent, options, dispatch)
     local function field(key, x, y, w, size, align, color)
         p.fields[key] = label(f, x, y, w, size + 8, size, align, "", color, not color)
     end
-    p.dashboardButton = addon.Graphite.dashboardButton(p, f, 7, 6, 21)
+    ui.dragGrip(f,15)
+    p.dashboardButton = addon.Graphite.dashboardButton(p, f, 16, 6, 21)
     p.mark = p.dashboardButton.symbolIcon
-    field("zone", 39, 10, 177, 16)
-    p.profile = profileButton(p,f,39,10,177,24)
+    field("zone", 48, 10, 168, 16)
+    p.profile = profileButton(p,f,48,10,168,24)
     p.layoutButton = addon.Graphite.layoutButton(p, f, 220)
     p.settings = iconButton(f, 251, "settings", "Setup", function() p:Send("settings") end)
     p.hide = iconButton(f, 282, "hide", "Hide panel  ·  /lootflow to reopen", function() p.layout.hidden = true f:Hide() end)
+    for _,b in ipairs({p.dashboardButton,p.profile,p.layoutButton,p.settings,p.hide}) do
+        ui.draggableButton(b,f.beginDrag,f.finishDrag)
+    end
     p.rateTitle = label(f, 14, 53, 190, 18, 12, "LEFT", "GOLD / H", mint, true)
     field("rate", 14, 69, 198, 32)
     field("label", 14, 112, 60, 13, "LEFT", muted)
@@ -1088,6 +1136,8 @@ function Panel:Refresh()
     advance.hint = active and self.session:RunIsEmpty() and "Restart the empty run timer"
         or "End this run and start the next"
     advance:SetEnabled(active)
+    -- Let the header underneath an unavailable Compact action receive drags.
+    if advance==self.compact.nextRun then advance:EnableMouse(active) end
     advance:SetAlpha(active and 1 or .3)
     if self.bar and self.frame == self.bar.frame then
         self.bar:Refresh(data)

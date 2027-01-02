@@ -523,9 +523,8 @@ local function createCover(self,mode)
         for j=1,3-i do rect(cover.grip,18-i*4,17-j*4,2,2,mint) end
     end
     cover:SetScript("OnClick",function() self:Select(mode,true) end)
-    for _,handle in ipairs({cover,cover.grip,cover.tag}) do
+    for _,handle in ipairs({cover,cover.grip,cover.tag,cover.layout}) do
         handle:EnableMouse(true)
-        handle:RegisterForDrag("LeftButton")
         handle:SetScript("OnEnter",function()
             cover.hover = true
             self:Focus()
@@ -534,8 +533,10 @@ local function createCover(self,mode)
             cover.hover = nil
             self:Focus()
         end)
-        handle:SetScript("OnDragStart",function(owner) self:Drag(mode,owner==cover.grip) end)
-        handle:SetScript("OnDragStop",function()
+        ui.draggableButton(handle,function(owner)
+            ui.hideTip()
+            self:Drag(mode,owner==cover.grip)
+        end,function()
             cover:SetScript("OnUpdate",nil)
             if not self.dragging then return end
             self.dragging = nil

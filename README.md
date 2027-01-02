@@ -171,7 +171,7 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 | `/lootflow unlock` | Move and resize all three tracker layouts and the Loot Feed. Save keeps changes for this character. |
 | `/lootflow home` | Restore the active layout's starting position without touching the session. |
 
-Drag either panel header to move it. On Bar, drag the left grip to move or the right grip to resize.
+Drag anywhere in the Panel, Compact or route companion header, including the farm name and buttons. The dotted grip marks a safe place to grab. Dragging closes open tracker menus and leaves button actions untouched. A normal click still activates the button. On Bar, drag the left grip to move or the right grip to resize.
 
 **Unlock Mode** shows samples of Panel, Compact, Bar, Loot Feed and the route companion together. Drag a sample to move it or use its lower-right grip to change width. Click a sample to edit it, or select it on the movable toolbar if two overlap. The other samples dim while you edit and stay clickable. Snap uses 10-unit steps and Nudge moves one unit. Undo works across all five elements. Save keeps your current tracker and visibility preferences. Cancel or Escape discards the edits.
 
