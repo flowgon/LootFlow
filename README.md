@@ -251,7 +251,11 @@ Both buttons use the same equipment checks as automatic swaps. They hide when th
 
 Each split is the active run time at the first confirmed kill. Pauses stop the clock. Extra bosses leave the list alone. Skipped bosses keep their place and can still earn a time later. The finish clock holds the split for the last planned boss while the tracker continues. Scroll longer lists with the mouse wheel. A check with a dash means a kill was recorded without a time.
 
-Use the tracker layout menu or `/lf route` to toggle the companion for this character. Hiding it leaves timing and automatic switching running. In `/lf unlock`, choose **Route** to move, resize, scale or adjust the background. **Reset layout** restores the default size, appearance and automatic placement.
+Use the tracker layout menu or `/lf route` to toggle the companion for this character. Hiding it leaves timing and automatic switching running.
+
+**Try a route anywhere.** Type `/lf unlock` and choose **Route** or click the layout icon on the sample companion. You can switch views, drag the header, adjust size and background, and set **Follow tracker** relative to the tracker marked **ACTIVE**. **Reset route position** keeps your appearance settings. **Reset layout** also restores the default size and appearance.
+
+Use the sample arrows to step through a simulated Maraudon run. **Preview gear buttons** shows the space needed after a reload. Equipment switching is disabled in Unlock Mode. **Save** keeps your layout choices for this character. The sample progress and button preview are temporary. **Cancel** or Escape discards the edits.
 
 The Forever dungeon catalogue uses in-game portraits. Group encounters show one member. Additional encounters from saved history may have a generic icon. Display IDs and encounter references adapted from [EG Link](https://github.com/JIVESCORP/eg-link-output-wowf). Data from [Efficient Games](https://efficient.games), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 

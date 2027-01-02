@@ -5,10 +5,12 @@ local mint,muted,white=ui.mint,ui.muted,{.965,.965,.98}
 local amber={1,.8,.42}
 local maxRows=6
 local sample={name="Landslide First",steps={
-    {name="Landslide",id=426},
+    {name="Landslide",id=426,[13]=272438,[14]=274761},
     {name="Princess Theradras",id=429,[13]=278419,[14]=2820},
-    {name="Rotgrip",id=428},{name="Tinkerer Gizlock",id=427}
+    {name="Rotgrip",id=428,[13]=291869,[14]=13968},
+    {name="Tinkerer Gizlock",id=427,[13]=272438,[14]=13968}
 }}
+local sampleTimes={134,348,490,658}
 
 -- Store custom gaps in UIParent units between facing edges. Tracker layouts
 -- and the route can change size and scale independently.
@@ -84,6 +86,14 @@ local function position(f,layout,owner,w,h)
     f.head:SetAlpha((g.opacity or 100)/100)
 end
 
+function addon.CompanionFollows(layout)
+    return not layout.companion or layout.companion.follow~=nil
+end
+
+function addon.ToggleCompanionFollow(f,layout,owner)
+    remember(f,layout,not addon.CompanionFollows(layout) and owner or nil)
+end
+
 local function newLayoutMenu(f,p)
     local menu=CreateFrame("Frame","LootFlowRouteLayoutMenu",UIParent)
     menu:Hide()
@@ -115,8 +125,7 @@ local function newLayoutMenu(f,p)
     menu.nextBoss=choice(39,"Next boss",function(l) l.companionMode="next" end)
     rect(menu,12,75,178,1,ui.line,"ARTWORK")
     menu.follow=choice(79,"Follow tracker",function(l)
-        local pos=l.companion
-        remember(f,l,pos and not pos.follow and p.frame or nil)
+        addon.ToggleCompanionFollow(f,l,p.frame)
     end,"Move with the tracker from here. Turn off to stay in place.")
     menu.reset=choice(113,"Reset route position",function(l)
         l.companion=nil
@@ -140,7 +149,7 @@ local function layoutControls(f,p)
         local l=p.layout
         mark(menu.split,l.companionMode==nil)
         mark(menu.nextBoss,l.companionMode=="next")
-        mark(menu.follow,not l.companion or l.companion.follow~=nil)
+        mark(menu.follow,addon.CompanionFollows(l))
         local _,y=b:GetCenter()
         local below=y*b:GetEffectiveScale()/UIParent:GetEffectiveScale()>menu:GetHeight()+24
         menu:ClearAllPoints()
@@ -260,9 +269,9 @@ local function drawFocus(f,view,step,w)
     end
 end
 
-local function equipment(f,step,w,y,compact)
+local function equipment(f,step,w,y,compact,inset)
     f.pair:SetShown(compact and step~=nil)
-    if compact then place(f.pair,f,w-62,y-31,52,30) end
+    if compact then place(f.pair,f,w-62-inset,y-31,52,30) end
     for n=13,14 do
         local line=f.items[n]
         line:SetShown(step~=nil and (not compact or f.details==true))
@@ -287,6 +296,14 @@ end
 
 local tones={idle=amber,off=muted,error={1,.55,.49}}
 local buttonHeight=32
+local function sampleButton(f,text,style)
+    local b=ui.action(ui.button(f,0,0,100,buttonHeight,text,nil),style)
+    b.title=text
+    b:EnableMouse(false)
+    b:SetEnabled(false)
+    return b
+end
+
 local function gearButton(f,c,action,text,hint)
     local resume=action=="resume"
     local b=ui.button(f,0,0,100,buttonHeight,text,function(self)
@@ -359,6 +376,12 @@ function addon.NewCompanion(c)
         f.reason:SetScript("OnEnter",function(b) ui.hint(b,f,f.statusText,f.detail) end)
         f.reason:SetScript("OnLeave",ui.hideTip)
         f.reason:SetScript("OnHide",ui.hideTip)
+    else
+        -- Preview controls are decoration only. No controller or gear handlers.
+        f.hideButton:Hide()
+        f.layoutIcon=ui.icon(f,"tracker",0,11,16,mint)
+        f.mockOnce=sampleButton(f,"Equip once","secondary")
+        f.mockResume=sampleButton(f,"Resume auto-equip","primary")
     end
     f.rows,f.items={},{}
     for i=1,maxRows do f.rows[i]=newRow(f) end
@@ -370,7 +393,7 @@ function addon.NewCompanion(c)
         f.items[n]=line
     end
 
-    function f:Draw(layout,owner,route,run,elapsed,paused)
+    function f:Draw(layout,owner,route,run,elapsed,paused,previewButtons)
         local view=addon.RouteProgress(route,run)
         local n,index=#view.steps,view.index
         if n==0 then return self:Hide() end
@@ -396,6 +419,8 @@ function addon.NewCompanion(c)
             status=view.count==n and "Route complete" or "Route ended  ·  Bosses skipped"
         elseif c then
             status,tone,once,resume,detail=c.gear:Status(run,index)
+        elseif previewButtons then
+            status,tone,once,resume="Inactive after reload","idle",true,true
         else status="Trinkets verified" end
         local gearHeight=step and (not compact or self.details) and 89 or 36
         local h=foot+gearHeight+((once or resume) and (buttonHeight+10) or 0)
@@ -411,6 +436,8 @@ function addon.NewCompanion(c)
         if c then
             place(self.handle,self,0,0,w-64,36)
             place(self.layoutButton,self,w-64,3,30,32)
+        else
+            place(self.layoutIcon,self,w-30,11,16,16)
         end
         place(self.hideButton,self,w-32,6,24,24)
         local phase=paused and "PAUSED" or "RUN "..run.index
@@ -439,7 +466,9 @@ function addon.NewCompanion(c)
             end
         end
         place(self.line,self,12,foot,w-24,1)
-        local statusWidth=w-(compact and step and 78 or 26)
+        -- Leave the sample's lower-right resize grip clear of both icons.
+        local inset=not c and compact and step and h-foot==36 and math.ceil(24/self:GetScale())-10 or 0
+        local statusWidth=w-(compact and step and 78 or 26)-inset
         place(self.status,self,13,foot,statusWidth,32)
         self.status:SetTextColor(unpack(tones[tone] or mint))
         fit(self.status,13,status)
@@ -447,20 +476,27 @@ function addon.NewCompanion(c)
             self.statusText,self.detail=status,detail
             place(self.reason,self,13,foot,statusWidth,32)
             self.reason:SetShown(detail~=nil)
-            local ready=(once or resume) and c.gear:Ready()
-            -- Share the inner width with an eight-unit gap. A lone action fills the row.
-            local y,inner=foot+gearHeight,w-24
-            local left=once and resume and math.floor((inner-8)*.4) or inner
-            local right=once and resume and inner-8-left or inner
-            showButton(self.once,once,ready,self,12,y,left)
-            showButton(self.resume,resume,ready,self,w-12-right,y,right)
         end
-        equipment(self,step,w,foot+31,compact)
+        local ready=c and (once or resume) and c.gear:Ready()
+        -- Share the inner width with an eight-unit gap. A lone action fills the row.
+        local y,inner=foot+gearHeight,w-24
+        local left=once and resume and math.floor((inner-8)*.4) or inner
+        local right=once and resume and inner-8-left or inner
+        showButton(self.once or self.mockOnce,once,ready,self,12,y,left)
+        showButton(self.resume or self.mockResume,resume,ready,self,w-12-right,y,right)
+        equipment(self,step,w,foot+31,compact,inset)
         self:Show()
     end
 
-    function f:Sample(layout,owner)
-        self:Draw(layout,owner,sample,{index=1,bosses={[426]="Landslide"},splits={[426]=134}},172,false)
+    function f:Sample(layout,owner,done,previewButtons)
+        if c then return end
+        done=done or 1
+        local run={index=1,bosses={},splits={}}
+        for i=1,done do
+            local step=sample.steps[i]
+            run.bosses[step.id],run.splits[step.id]=step.name,sampleTimes[i]
+        end
+        self:Draw(layout,owner,sample,run,(sampleTimes[done] or 0)+38,false,previewButtons)
     end
     if c then
         function f:Refresh()
