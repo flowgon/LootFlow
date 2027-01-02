@@ -34,8 +34,8 @@ local function permitted(c,id,r)
     return group and p and group[r.name]==signature(p,r) or false
 end
 
-local function report(text)
-    DEFAULT_CHAT_FRAME:AddMessage("|cff83dfc8LootFlow|r  Auto-equip  ·  "..text)
+local function report(text,once)
+    DEFAULT_CHAT_FRAME:AddMessage("|cff83dfc8LootFlow|r  "..(once and "Equip once" or "Auto-equip").."  ·  "..text)
 end
 
 local function safe(value)
@@ -120,14 +120,27 @@ function addon.NewTrinkets(c)
     local timer=CreateFrame("Frame",nil,UIParent)
     g.timer=timer
     local run,issue
+    -- Only diagnostic state survives a stop. Never persist an armed request.
+    local inactive=setmetatable({},{__mode="k"})
     local function stop(reason)
         local old=run
         run=nil
         timer:SetScript("OnUpdate",nil)
-        if old and old.swap and old.swap.sent then
+        if not old then return end
+        local uncertain=old.swap and old.swap.sent~=nil
+        if uncertain then
             reason=(reason or "Interrupted.").." Check both slots manually."
         end
-        if old and reason then report("Stopped for this run. "..reason) end
+        local label="Inactive for this run"
+        if uncertain then label="Switching stopped  ·  Check slots"
+        elseif reason=="Manual trinket change." then label="Manual override"
+        elseif reason then label=old.once and "Equip once failed" or "Switching stopped" end
+        inactive[old.current]={label=label,detail=reason,locked=uncertain,once=old.once}
+        if reason then report(label.."  ·  "..reason,old.once) end
+    end
+    function g:Recovered(reload)
+        local current=c.session.current
+        if current then inactive[current]={label=reload and "Inactive after reload" or "Inactive after login"} end
     end
     local function check(ok,why)
         if not ok then issue=why error("trinket check",0) end
@@ -147,16 +160,42 @@ function addon.NewTrinkets(c)
     function g:Enabled(id,r)
         return permitted(c,id,r)
     end
-    -- The companion only observes this state. It cannot queue or retry swaps.
-    function g:Status(current,index)
-        if not run or run.current~=current or run.index~=index then return "Manual gear" end
-        if run.swap then
-            if run.combat then return "Queued  ·  Waiting for combat to end" end
-            return "Checking trinkets"
+    local function selected(s)
+        local p=c.history.db.profiles and c.history.db.profiles[s.profile]
+        if not p or type(p.routes)~="table" or p.place~=s.profilePlace or not s.route or not s.route.steps then return false end
+        for _,r in ipairs(p.routes) do
+            if r==s.route then return true end
         end
-        local step=run.route.steps[index]
-        if not step[13] and not step[14] then return "Keep equipped" end
-        return "Trinkets verified"
+        return false
+    end
+    -- Visibility is advisory. Revalidate the live selection and both slots on click.
+    function g:Status(current,index)
+        local s=c.session
+        if not s or s.current~=current or not s.route then return "No active route","off" end
+        if s.state=="paused" then return "Paused  ·  Planned trinkets","idle" end
+        if run then
+            if run.current~=current or run.index~=index then return "Checking route","idle" end
+            if run.swap then
+                if run.combat then return "Queued  ·  Waiting for combat to end","idle" end
+                return run.once and "Equipping once" or "Checking trinkets","idle"
+            end
+            local step=run.route.steps[index]
+            if not step[13] and not step[14] then return "Keep equipped" end
+            return "Trinkets verified"
+        end
+        local step=s.route.steps and s.route.steps[index]
+        if not step then return "No planned trinkets","off" end
+        if not selected(s) then return "Route changed  ·  Plan only","idle" end
+        if not self:Available(c.history.db,s.profile) then return "Switching unavailable","error" end
+        local auto=permitted(c,s.profile,s.route)
+        local note=inactive[current]
+        local once=step[13]~=nil or step[14]~=nil
+        if note and note.detail and (auto or note.locked or note.once) then
+            local tone=note.label=="Manual override" and "idle" or "error"
+            return note.label,tone,once and not note.locked,auto and not note.locked,note.detail
+        end
+        if not auto then return "Auto-equip off","off",once end
+        return note and note.label or "Inactive for this run","idle",once,true
     end
     function g:Save(id,old,r,on)
         local group=preferences(c,id)
@@ -176,11 +215,15 @@ function addon.NewTrinkets(c)
             stop()
             return report("Off for this route on this character.")
         end
-        if run then return report("Step "..run.index.."  ·  "..run.route.steps[run.index].name) end
-        if s and permitted(c,s.profile,s.route) then
-            return report("Inactive. Select this route for a fresh run to start again.")
+        if not s or not s.route or not s.current or s.state=="stopped" then
+            return report("No active dungeon route.")
         end
-        report("Inactive. Enable per route in Manage farms and save before starting a new run.")
+        local v=addon.RouteProgress(s.route,s.current)
+        local step=v.steps[v.index]
+        if not step then return report("Route ended.") end
+        local label,_,_,resume,detail=self:Status(s.current,v.index)
+        report("Step "..v.index.."  ·  "..step.name.."  ·  "..label..
+            (detail and "  ·  "..detail or "")..(resume and "  ·  Resume from the route companion." or ""))
     end
     function g:Cancel()
         stop()
@@ -199,7 +242,11 @@ function addon.NewTrinkets(c)
             and c.instance==run.key and s.byInstance[run.key]==s.current and not c.returning
             and not c.recovery and c.worldReady and real() and safe(kind)=="party"
             and safe(zone)==s.profilePlace and zone==addon.InstanceName(c.instance)
-            and permitted(c,s.profile,s.route),"Run or route changed.")
+            and (run.once or permitted(c,s.profile,s.route)),"Run or route changed.")
+        if run.clicked then
+            check(selected(s) and signature(c.history.db.profiles[s.profile],s.route)==run.plan
+                and addon.RouteProgress(s.route,s.current).index==run.index,"Displayed step changed.")
+        end
     end
 
     local function tick()
@@ -233,7 +280,15 @@ function addon.NewTrinkets(c)
         if not next(items) then
             timer:SetScript("OnUpdate",nil)
             run.swap=nil
-            if q.sent then report(q.step.name.."  ·  Trinkets verified.") end
+            if run.once then
+                inactive[run.current]={label="Auto-equip inactive"}
+                report(q.step.name.."  ·  Trinkets verified. Automatic switching remains inactive.",true)
+                run=nil
+            elseif run.clicked or q.sent then
+                local result=(q.step[13] or q.step[14]) and "Trinkets verified." or "Keep equipped."
+                report(q.step.name.."  ·  "..result)
+                run.clicked,run.plan=nil,nil
+            end
             return
         end
         q.sources=items
@@ -252,22 +307,50 @@ function addon.NewTrinkets(c)
             deadline=(opening and now or run.exit or now)+2}
         timer:SetScript("OnUpdate",function() guard(tick) end)
     end
+    local function begin(s,index,action)
+        run={session=s,current=s.current,clock=s.current.clock,key=c.instance,
+            route=s.route,profile=s.profile,index=index,once=action=="once",clicked=action}
+        if action then run.plan=signature(c.history.db.profiles[s.profile],s.route) end
+        context()
+        check(c.bossEvents and not g.unavailable,"Required events unavailable.")
+        check(not fighting(),"Already in combat.")
+        run.expected={[13]=worn(13),[14]=worn(14)}
+        queue(index,true)
+    end
     local function start()
         local s=c.session
         if not s or s.state~="running" or not s.current or not s.route or not c.instance
             or not c.instance:match("^party:") or not permitted(c,s.profile,s.route)
             or not real() or c.returning or addon.HasDungeonActivity(s.current) then return end
-        local profile=c.history.db.profiles[s.profile]
-        local found=false
-        for _,r in ipairs(addon.FarmRoutes(profile) or {}) do if r==s.route then found=true end end
-        if not found then return end
-        run={session=s,current=s.current,clock=s.current.clock,key=c.instance,
-            route=s.route,profile=s.profile,index=1}
-        context()
-        check(c.bossEvents and not g.unavailable,"Required events unavailable.")
-        check(not fighting(),"Already in combat.")
-        run.expected={[13]=worn(13),[14]=worn(14)}
-        queue(1,true)
+        if not selected(s) or not addon.FarmRoutes(c.history.db.profiles[s.profile]) then return end
+        if inactive[s.current] and inactive[s.current].locked then return end
+        inactive[s.current]=nil
+        begin(s,1)
+    end
+    local function request(action,current,route,index)
+        local s=c.session
+        if run or not s or s.state~="running" or current~=s.current or route~=s.route
+            or not current or not route or not real() or c.returning or c.recovery
+            or not c.instance or not c.instance:match("^party:") or not selected(s)
+            or not addon.FarmRoutes(c.history.db.profiles[s.profile])
+            or addon.RouteProgress(route,current).index~=index then return end
+        local _,_,once,resume=g:Status(current,index)
+        if not ((action=="once" and once) or (action=="resume" and resume)) then return end
+        if not g:Ready() then return end
+        begin(s,index,action)
+        local items,why=sources(run.swap)
+        check(items,why)
+        run.swap.sources=items
+    end
+    local function ready()
+        return real() and not fighting() and not blocked()
+    end
+    function g:Ready()
+        local ok,value=pcall(ready)
+        return ok and value
+    end
+    function g:Request(action,current,route,index)
+        guard(request,action,current,route,index)
     end
     function g:Start()
         stop()
@@ -275,6 +358,10 @@ function addon.NewTrinkets(c)
     end
     local function credit(id,name)
         if not run then return end
+        if run.clicked then
+            if addon.RouteProgress(run.route,run.current).index~=run.index then stop("Displayed step changed.") end
+            return
+        end
         context()
         local index=nextIndex(run.route.steps,run.index,id,name)
         if not index then return end

@@ -172,7 +172,7 @@ class Trinkets(ClientFixture, unittest.TestCase):
         self.setup_route(False)
         self.start()
         f = self.companion()
-        self.assertEqual(f.status.text, "Manual gear")
+        self.assertEqual(f.status.text, "Auto-equip off")
         click(f.hideButton)
         self.assertFalse(f.shown)
         self.credit(999, "Extra")
@@ -381,7 +381,7 @@ class Trinkets(ClientFixture, unittest.TestCase):
             if not missing:
                 self.assertEqual(self.g.LootFlowLayoutDB.trinketPlans.profiles[1], "unknown")
 
-    def test_reload_does_not_replay_pending_transition(self):
+    def recover_after_landslide(self):
         self.setup_route()
         self.start()
         self.credit()
@@ -397,7 +397,7 @@ class Trinkets(ClientFixture, unittest.TestCase):
 
         f = self.companion()
         self.assertEqual((f.rows[1].time.text, f.rows[2].time.text), ("00:02", "Next"))
-        self.assertEqual(f.status.text, "Manual gear")
+        self.assertEqual(f.status.text, "Inactive after reload")
 
     def test_manual_override_and_explicit_disable(self):
         for event in ("manual", "off", "stop", "select", "death", "trade", "world"):
@@ -457,3 +457,185 @@ class Trinkets(ClientFixture, unittest.TestCase):
                 self.settle()
                 self.assertEqual(self.requests(), ["14=22", "13=33"])
                 self.assertIn("Check both slots", self.g.DEFAULT_CHAT_FRAME.last)
+
+    def test_resume_recovered_step_and_continue(self):
+        self.recover_after_landslide()
+        f = self.companion()
+        self.assertTrue(f.once.shown and f.resume.shown)
+        self.g.SlashCmdList.LOOTFLOW("gear")
+        self.assertIn("Inactive after reload", self.g.DEFAULT_CHAT_FRAME.last)
+        self.assertIn("Princess Theradras", self.g.DEFAULT_CHAT_FRAME.last)
+        click(f.resume)
+        self.assertEqual(f.status.text, "Checking trinkets")
+        click(f.resume)
+        click(f.once)
+        self.settle()
+        self.assertEqual(self.requests(), ["13=33", "14=44"])
+        self.assertEqual(self.companion().status.text, "Trinkets verified")
+        self.assertFalse(f.resume.shown or f.once.shown)
+        self.credit(429, "Princess Theradras")
+        self.settle()
+        self.assertEqual(self.requests(), ["13=33", "14=44", "13=55", "14=66"])
+        self.assertEqual(f.rows[1].time.text, "00:02")
+
+    def test_once_with_consent_never_rearms(self):
+        self.recover_after_landslide()
+        f = self.companion()
+        click(f.once)
+        self.settle()
+        self.assertEqual(self.requests(), ["13=33", "14=44"])
+        self.credit(429, "Princess Theradras")
+        self.settle()
+        self.assertEqual(self.requests(), ["13=33", "14=44"])
+        self.assertTrue(self.companion().resume.shown)
+        click(f.resume)
+        self.settle()
+        self.assertEqual(self.requests()[-2:], ["13=55", "14=66"])
+
+    def test_once_without_consent_only_equips_current_step(self):
+        self.setup_route(False)
+        self.start()
+        f = self.companion()
+        self.assertFalse(f.resume.shown)
+        self.assertTrue(f.once.shown)
+        click(f.resume)
+        self.settle()
+        self.assertEqual(self.requests(), [])
+        click(f.once)
+        self.assertEqual(f.status.text, "Equipping once")
+        self.settle()
+        self.assertEqual(self.requests(), ["14=22"])
+        self.assertEqual(self.companion().status.text, "Auto-equip off")
+        click(f.once)
+        self.settle()
+        self.assertEqual(self.requests(), ["14=22"])
+        self.credit()
+        self.settle()
+        self.assertEqual(self.requests(), ["14=22"])
+        click(self.companion().once)
+        self.settle()
+        self.assertEqual(self.requests(), ["14=22", "13=33", "14=44"])
+        self.assertIsNone(self.g.LootFlowLayoutDB.trinketPlans)
+        self.ctrl.Action(self.ctrl, "nextRun")
+        self.settle()
+        self.assertEqual(len(self.requests()), 3)
+
+    def test_manual_override_resume_and_disable(self):
+        self.setup_route()
+        self.start()
+        self.c.lua.execute("worn[14],bag[1].itemID=66,22")
+        self.api.emit("PLAYER_EQUIPMENT_CHANGED", 14, True)
+        f = self.companion()
+        self.assertEqual(f.status.text, "Manual override")
+        f.reason.Fire(f.reason, "OnEnter")
+        self.assertIn("Manual", f.detail)
+        f.reason.Fire(f.reason, "OnLeave")
+        click(f.resume)
+        self.settle()
+        self.assertEqual(self.requests(), ["14=22", "14=22"])
+        self.g.SlashCmdList.LOOTFLOW("gear off")
+        self.assertEqual(self.companion().status.text, "Auto-equip off")
+        self.assertFalse(f.resume.shown)
+        self.assertTrue(f.once.shown)
+
+    def test_inactive_buttons_ignore_stale_or_unsafe_clicks(self):
+        self.recover_after_landslide()
+        f = self.companion()
+        for flag in ("combat", "locked", "dead", "cursor", "casting", "channel"):
+            self.g[flag] = True
+            for b in (f.once, f.resume):
+                click(b)
+            self.assertFalse(self.companion().once.enabled or f.resume.enabled)
+            self.g[flag] = False if flag in ("combat", "locked", "dead") else None
+            self.companion()
+        self.ctrl.Action(self.ctrl, "pause")
+        self.assertFalse(self.companion().once.shown or f.resume.shown)
+        self.ctrl.Action(self.ctrl, "resume")
+        self.companion()
+        old = f.run
+        self.credit(429, "Princess Theradras")
+        for action in ("once", "resume"):
+            self.ctrl.gear.Request(self.ctrl.gear, action, old, f.route, 2)
+        self.settle()
+        self.assertEqual(self.requests(), [])
+        self.credit(427, "Tinkerer Gizlock")
+        self.assertFalse(self.companion().once.shown or f.resume.shown)
+        self.assertEqual(self.requests(), [])
+
+    def test_click_preflight_and_interrupted_pair(self):
+        self.recover_after_landslide()
+        f = self.companion()
+        self.g.bag[3].isBound = False
+        click(f.once)
+        self.assertEqual(f.status.text, "Equip once failed")
+        self.assertIn("slot 14", f.detail)
+        self.g.bag[3].isBound = True
+        click(f.resume)
+        self.c.lua.execute("bag[5],bag[3]=bag[3],nil")
+        self.settle()
+        self.assertEqual(self.requests(), [])
+        self.assertEqual(self.companion().status.text, "Switching stopped")
+        self.c.lua.execute("bag[5],bag[3]=nil,bag[5]")
+        click(f.once)
+        self.tick()
+        self.pull()
+        self.exit()
+        self.settle()
+        self.assertIn("Check slots", self.companion().status.text)
+        self.assertFalse(f.once.shown or f.resume.shown)
+        click(f.once)
+        click(f.resume)
+        self.assertEqual(self.requests(), ["13=33"])
+
+    def test_small_companion_buttons_and_unlock_are_separate(self):
+        self.recover_after_landslide()
+        self.p.layout.geometry = self.c.lua.table(companion=self.c.lua.table(width=240))
+        f = self.companion()
+        self.assertEqual(f.w, 240)
+        self.assertLess(f.once.x + f.once.w, f.resume.x)
+        self.assertLess(f.resume.y + f.resume.h, f.h)
+        for b in (f.once, f.resume):
+            self.assertFalse(b.caption.IsTruncated(b.caption))
+            b.Fire(b, "OnEnter")
+            b.Fire(b, "OnLeave")
+        self.g.SlashCmdList.LOOTFLOW("unlock")
+        click(self.p.tools.companion)
+        sample = self.p.tools.frames.companion
+        self.assertIsNone(sample.once or sample.resume)
+        click(f.once)
+        click(f.resume)
+        click(self.p.tools.save)
+        self.settle()
+        self.assertEqual(self.requests(), [])
+        self.assertEqual((self.p.frame.strata, f.strata), ("LOW", "LOW"))
+
+    def test_reload_does_not_replay_pending_transition(self):
+        self.recover_after_landslide()
+        self.credit(429, "Princess Theradras")
+        self.settle()
+        self.assertEqual(self.requests(), [])
+        self.assertEqual(self.companion().rows[3].time.text, "Next")
+
+    def test_once_cannot_follow_a_step_change_during_mouse_press(self):
+        self.setup_route(False)
+        self.start()
+        f = self.companion()
+        f.once.Fire(f.once, "OnMouseDown")
+        self.credit()
+        click(self.companion().once)
+        self.settle()
+        self.assertEqual(self.requests(), [])
+
+    def test_resume_rejects_replaced_route_or_lost_consent(self):
+        self.recover_after_landslide()
+        f = self.companion()
+        self.g.LootFlowLayoutDB.trinketPlans.profiles[1] = None
+        click(f.resume)
+        self.settle()
+        self.assertEqual(self.requests(), [])
+        self.assertEqual(self.companion().status.text, "Auto-equip off")
+        self.g.LootFlowHistoryDB.profiles[1].routes[1] = None
+        click(f.once)
+        self.settle()
+        self.assertEqual(self.requests(), [])
+        self.assertFalse(self.companion().once.shown or f.resume.shown)

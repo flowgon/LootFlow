@@ -472,7 +472,7 @@ function Controller:EnterWorld(reload)
         if type(r)=="table" then
             self.session.route = addon.RoutePlan(r.name,r.bosses,r.opening,r.steps)
             for _,route in ipairs(addon.FarmRoutes(profiles[id]) or {}) do
-                if addon.SameRoute(route,self.session.route) then
+                if route.serial==r.serial and addon.SameRoute(route,self.session.route) then
                     self.session.route=route
                 end
             end
@@ -492,6 +492,7 @@ function Controller:EnterWorld(reload)
     self:Zone(true, reload, priorKey)
     if not self.instance then self.session:Location(nil) end
     if saved.running then self.session:Resume() end
+    self.gear:Recovered(reload)
     if initial and not reload and priorKey and priorKey == self.instance and addon.Resets then
         addon.Resets.Check(self)
     end
