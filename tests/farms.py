@@ -27,12 +27,136 @@ class Farms(ClientFixture, unittest.TestCase):
                 p.ApplyGeometry(p)
                 b = header.profile
                 self.assertTrue(b.shown)
+                self.assertGreaterEqual(header.dashboardButton.x, 14)
+                self.assertLessEqual(header.dashboardButton.x + header.dashboardButton.w, b.x)
+                self.assertEqual(zone.x, b.x)
                 self.assertEqual((b.hoverFill.all.w, b.hoverFill.all.h), (b.w, b.h))
                 self.assertLess(b.x + b.w, neighbor.x)
                 self.assertEqual(zone.w + 16, b.w)
                 b.Fire(b, "OnEnter")
                 self.assertTrue(self.c.addon.Graphite.tooltip.shown)
                 b.Fire(b, "OnLeave")
+
+    def drag_header_button(self, button, frame, x):
+        self.assertEqual(button.drag, "LeftButton")
+        button.Fire(button, "OnMouseDown", "LeftButton")
+        button.Fire(button, "OnDragStart", "LeftButton")
+        self.assertTrue(frame.moving)
+        frame.center = x
+        frame.Fire(frame, "OnUpdate", 1)
+        button.Fire(button, "OnMouseUp", "LeftButton")
+        button.Fire(button, "OnDragStop", "LeftButton")
+        self.assertFalse(frame.moving)
+        click(button)  # Simulate a release click even if the client swallowed it.
+
+    def test_tracker_header_drags_never_send_actions(self):
+        for mode, keys in [("panel", ["dashboardButton", "profile", "layoutButton", "settings", "hide"]),
+                           ("compact", ["dashboardButton", "profile", "nextRun", "play", "reset", "layoutButton"])]:
+            self.plans(mode)
+            self.enter("Maraudon")
+            p = self.p
+            header = p if mode=="panel" else p.compact
+            if mode=="compact":
+                self.assertFalse(header.nextRun.mouse)
+            click(header.play)
+            if mode=="compact":
+                self.assertTrue(header.nextRun.mouse)
+            sent = []
+            p.dispatch = lambda *args: sent.append(args)
+            p.layout.companion = self.c.lua.table(follow="below", x=8, y=-17)
+            p.Refresh(p)
+            for i, key in enumerate(keys):
+                with self.subTest(mode=mode, key=key):
+                    x = 660+i*40
+                    self.drag_header_button(header[key], p.frame, x)
+                    self.assertAlmostEqual(p.layout[mode].x, x-960/p.frame.scale)
+                    self.assertTrue(p.frame.shown)
+                    self.assertFalse(p.layoutMenu or p.confirmation or p.layout.hidden)
+                    self.assertEqual(sent, [])
+                    self.assertEqual(p.companion.anchor, "TOPLEFT")
+                    self.assertEqual(p.companion.relative, "BOTTOMLEFT")
+                    self.assertEqual(plain_data(p.layout.companion), {"follow": "below", "x": 8, "y": -17})
+            self.assertEqual(p.session.state, "running")
+            header.profile.Fire(header.profile, "OnMouseDown", "LeftButton")
+            click(header.profile)
+            self.assertEqual(sent, [("profile", None)])
+            header.layoutButton.Fire(header.layoutButton, "OnMouseDown", "LeftButton")
+            click(header.layoutButton)
+            self.assertTrue(p.layoutMenu.shown)
+
+    def test_header_drag_dismisses_picker_menus_tips_and_confirmation(self):
+        self.plans()
+        self.enter("Maraudon")
+        p, route = self.p, self.p.companion
+        click(p.play)
+        click(p.profile)
+        click(p.layoutButton)
+        click(route.layoutButton)
+        self.assertTrue(self.ctrl.picker.shown and p.layoutMenu.shown and route.menu.shown)
+        p.profile.Fire(p.profile, "OnEnter")
+        tip = self.c.addon.Graphite.tooltip
+        self.assertTrue(tip.shown)
+        self.drag_header_button(p.profile, p.frame, 480)
+        self.assertFalse(tip.shown or p.layoutMenu.shown or route.menu.shown or self.ctrl.picker.shown)
+        self.assertIsNone(p.frame.farmPicker)
+        click(p.nextRun)
+        self.assertTrue(p.confirmation.shown)
+        for button in (route.layoutButton, route.hideButton):
+            self.drag_header_button(button, route, 760)
+            self.assertFalse(p.confirmation or route.menu.shown or p.layout.hideRoute)
+            self.assertTrue(route.shown)
+            self.assertEqual(route.anchor, "CENTER")
+            self.assertAlmostEqual(p.layout.companion.x, 760-960/route.scale)
+        route.layoutButton.Fire(route.layoutButton, "OnMouseDown", "LeftButton")
+        click(route.layoutButton)
+        self.assertTrue(route.menu.shown)
+        route.hideButton.Fire(route.hideButton, "OnMouseDown", "LeftButton")
+        click(route.hideButton)
+        self.assertFalse(route.shown or route.menu.shown)
+
+    def test_compact_clear_drag_and_interrupted_movement(self):
+        self.plans("compact")
+        self.enter("Maraudon")
+        p = self.p
+        click(p.compact.play)
+        self.loot(1)
+        p.Send(p, "stop")
+        b = p.compact.clear
+        self.assertTrue(b.shown)
+        self.drag_header_button(b, p.frame, 500)
+        self.assertEqual(p.session.state, "stopped")
+        before = plain_data(p.layout.compact)
+        b.Fire(b, "OnMouseDown", "LeftButton")
+        b.Fire(b, "OnDragStart")
+        p.frame.center = 820
+        p.frame.Hide(p.frame)
+        b.Fire(b, "OnHide")
+        b.Fire(b, "OnDragStop")
+        self.assertFalse(p.frame.moving)
+        self.assertEqual(plain_data(p.layout.compact), before)
+        p.frame.Show(p.frame)
+        b.Fire(b, "OnMouseDown", "LeftButton")
+        click(b)
+        self.assertIsNone(p.session)
+
+    def test_unlock_header_icon_drag_stays_in_preview(self):
+        self.c.lua.execute("mx=100; function GetCursorPosition() return mx,200 end")
+        self.g.SlashCmdList.LOOTFLOW("unlock")
+        t = self.p.tools
+        b = t.covers.companion.layout
+        b.Fire(b, "OnMouseDown", "LeftButton")
+        b.Fire(b, "OnDragStart")
+        self.g.mx = 260
+        t.cover.Fire(t.cover, "OnUpdate", .01)
+        b.Fire(b, "OnDragStop")
+        click(b)
+        self.assertIsNotNone(t.work.companion.x)
+        self.assertFalse(t.editor.shown)
+        b.Fire(b, "OnMouseDown", "LeftButton")
+        click(b)
+        self.assertTrue(t.editor.shown and t.routeControls.shown)
+        click(t.cancel)
+        self.assertIsNone(self.p.layout.companion)
 
     def test_dashboard_sits_above_dialogs_below_its_menus(self):
         self.plans()

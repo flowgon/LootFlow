@@ -662,3 +662,312 @@ class Trinkets(ClientFixture, unittest.TestCase):
         self.settle()
         self.assertEqual(self.requests(), [])
         self.assertFalse(self.companion().once.shown or f.resume.shown)
+
+    def choose_layout(self, key):
+        f = self.companion()
+        click(f.layoutButton)
+        self.assertTrue(f.menu.shown)
+        click(f.menu[key])
+        self.assertFalse(f.menu.shown)
+        return f
+
+    def test_next_boss_progress_details_and_finish(self):
+        self.setup_route(False)
+        self.start()
+        f = self.companion()
+        height = f.h
+        self.assertTrue(f.rows[1].shown)
+        self.choose_layout("nextBoss")
+        self.assertLess(f.h, height)
+        self.assertFalse(f.rows[1].shown or f.wheel)
+        self.assertEqual((f.focus.name.text, f.focus.previous.text, f.focus.split.text),
+                         ("Landslide", "Run start", "00:00"))
+        self.assertTrue(f.pair.shown and f.once.shown)
+        self.assertFalse(f["items"][13].shown)
+        current = list(f.focus.bars[1].color.values())
+        self.credit()
+        self.api.advance(10)
+        click(self.p.play)
+        self.assertEqual(self.companion().phase.text, "PAUSED")
+        self.assertEqual((f.focus.name.text, f.focus.previous.text, f.focus.split.text, f.clock.text),
+                         ("Princess Theradras", "Landslide", "00:02", "00:12"))
+        self.assertNotEqual(list(f.focus.bars[1].color.values()), current)
+        self.assertEqual(list(f.focus.bars[2].color.values()), current)
+        click(self.p.play)
+        f.pair.Fire(f.pair, "OnEnter")
+        click(f.pair)
+        self.assertTrue(f["items"][13].shown)
+        self.assertEqual(f["items"][13].name.text, "Test 33")
+        self.assertLessEqual(f["items"][14].y + 24, f.once.y)
+        click(f.pair)
+        self.choose_layout("split")
+        self.assertEqual((f.rows[1].time.text, f.rows[2].time.text), ("00:02", "Next"))
+        self.assertFalse(f.focus.shown or f.pair.shown)
+        self.choose_layout("nextBoss")
+        self.credit(429, "Princess Theradras")
+        self.credit(428, "Rotgrip")
+        self.credit(427, "Tinkerer Gizlock")
+        self.api.advance(30)
+        self.assertEqual(self.companion().status.text, "Route complete")
+        self.assertEqual((f.focus.heading.text, f.clock.text), ("FINISHED", "00:12"))
+        self.assertFalse(f.focus.previous.shown or f.pair.shown or f.once.shown)
+        self.ctrl.Action(self.ctrl, "nextRun")
+        self.assertEqual(self.companion().focus.name.text, "Landslide")
+        self.assertEqual(self.requests(), [])
+
+    def test_next_boss_long_plan_skips_and_missing_times(self):
+        self.setup_route(False)
+        self.start()
+        steps = self.ctrl.session.route.steps
+        for i in range(5, 65):
+            steps[i] = self.c.lua.table(id=500+i, name="Step "+str(i))
+        self.p.layout.geometry = self.c.lua.table(companion=self.c.lua.table(width=240))
+        f = self.choose_layout("nextBoss")
+        self.credit(562, "Step 62")
+        self.ctrl.session.current.splits[562] = None
+        self.assertEqual(self.companion().focus.name.text, "Step 63")
+        self.assertEqual(f.focus.split.text, "—")
+        self.assertTrue(f.pair[13].slot.shown and f.pair[14].slot.shown)
+        self.assertLess(f.focus.bars[64].x + f.focus.bars[64].w, f.w)
+        self.credit(564, "Step 64")
+        self.assertIn("skipped", self.companion().status.text)
+        self.assertEqual(f.count.text, "2 / 64")
+        self.choose_layout("split")
+        self.assertTrue(f.wheel)
+        self.assertEqual(f.rows[5].time.text, "Skipped")
+        self.assertEqual(self.requests(), [])
+
+    def test_next_boss_controls_after_reload(self):
+        self.recover_after_landslide()
+        f = self.choose_layout("nextBoss")
+        self.assertEqual(f.status.text, "Inactive after reload")
+        self.assertTrue(f.once.shown and f.resume.shown)
+        click(f.pair)
+        self.assertEqual(self.requests(), [])
+        click(f.resume)
+        self.settle()
+        self.assertEqual(self.requests(), ["13=33", "14=44"])
+        self.assertEqual(self.companion().status.text, "Trinkets verified")
+        self.assertFalse(f.once.shown or f.resume.shown)
+
+    def test_header_drag_follow_edges_and_independent_reset(self):
+        self.setup_route(False)
+        self.start()
+        self.p.layout.geometry = self.c.lua.table(companion=self.c.lua.table(width=300, scale=120, opacity=70))
+        f = self.choose_layout("nextBoss")
+        self.assertTrue(f.clamped and f.movable and f.handle.mouse)
+        self.assertLessEqual(f.handle.w, f.layoutButton.x)
+        self.assertLessEqual(f.layoutButton.x + f.layoutButton.w, f.hideButton.x)
+        owner = self.p.frame
+        for side, dx, dy, anchor, relative in [
+                ("left", -21, 12, "TOPRIGHT", "TOPLEFT"), ("right", 17, -8, "TOPLEFT", "TOPRIGHT"),
+                ("above", 13, 20, "BOTTOMLEFT", "TOPLEFT"), ("below", -9, -30, "TOPLEFT", "BOTTOMLEFT"),
+                ("overlap", 10, -5, "TOPLEFT", "TOPLEFT")]:
+            with self.subTest(side=side):
+                click(f.layoutButton)
+                self.assertTrue(f.menu.follow.check.shown)
+                f.handle.Fire(f.handle, "OnDragStart")
+                self.assertFalse(f.menu.shown)
+                self.assertTrue(self.companion().moving)
+                s, t = f.GetScale(f), owner.GetScale(owner)
+                x, y = owner.GetCenter(owner)
+                x = (x + (owner.w if relative=="TOPRIGHT" else -owner.w)/2)*t + dx
+                y = (y + (-owner.h if relative=="BOTTOMLEFT" else owner.h)/2)*t + dy
+                f.center = x/s + (-f.w if anchor=="TOPRIGHT" else f.w)/2
+                f.centerY = y/s + (f.h if anchor=="BOTTOMLEFT" else -f.h)/2
+                f.handle.Fire(f.handle, "OnDragStop")
+                self.assertFalse(f.moving)
+                self.assertIsNone(self.p.layout.companion.follow)
+                self.assertEqual(f.anchor, "CENTER")
+                self.choose_layout("follow")
+                self.assertEqual(self.p.layout.companion.follow, side)
+                self.assertEqual((f.anchor, f.relative), (anchor, relative))
+                self.assertAlmostEqual(f.x*s, dx)
+                self.assertAlmostEqual(-f.y*s, dy)
+        self.choose_layout("follow")
+        self.assertIsNone(self.p.layout.companion.follow)
+        top = -f.y + f.h/2
+        self.choose_layout("split")
+        self.assertAlmostEqual(-f.y + f.h/2, top)
+        self.choose_layout("nextBoss")
+        self.choose_layout("reset")
+        self.assertIsNone(self.p.layout.companion)
+        self.assertEqual((f.w, f.body.alpha, self.p.layout.companionMode), (300, .7, "next"))
+        f.handle.Fire(f.handle, "OnDragStart")
+        self.g.SlashCmdList.LOOTFLOW("route")
+        self.assertFalse(f.moving or f.shown)
+        self.assertIsNone(self.p.layout.companion)
+        self.assertEqual(self.requests(), [])
+
+    def test_companion_saved_follow_and_unlock_sample(self):
+        self.setup_route(False)
+        self.start()
+        self.choose_layout("nextBoss")
+        self.choose_layout("follow")
+        self.choose_layout("follow")
+        pos = plain_data(self.p.layout.companion)
+        self.api.emit("PLAYER_LOGOUT")
+        self.login(history=plain_data(self.g.LootFlowHistoryDB), layout=plain_data(self.g.LootFlowLayoutDB),
+                   saved=plain_data(self.g.LootFlowSessionDB), links=plain_data(self.g.LootFlowItemLinksDB),
+                   before_login=RIG)
+        self.g.dungeon = "Maraudon"
+        self.api.emit("PLAYER_ENTERING_WORLD", False, True)
+        self.assertTrue(self.companion().focus.shown)
+        self.assertEqual(plain_data(self.p.layout.companion), pos)
+        for save in (False, True):
+            self.g.SlashCmdList.LOOTFLOW("unlock")
+            t = self.p.tools
+            click(t.companion)
+            sample = t.frames.companion
+            self.assertEqual(sample.focus.name.text, "Princess Theradras")
+            self.assertFalse(sample.pair.mouse or sample.handle or sample.resume)
+            click(t.scaleMore)
+            self.assertEqual(plain_data(t.work.companion), pos)
+            click(t.Right)
+            self.assertIsNone(t.work.companion.follow)
+            click(t.save if save else t.cancel)
+            self.assertEqual(self.p.layout.companion.follow, None if save else pos["follow"])
+        self.assertEqual(self.requests(), [])
+
+    def test_companion_menu_dismissal_and_legacy_position(self):
+        self.setup_route(False)
+        self.start()
+        self.p.layout.companion = self.c.lua.table(x=42, y=-60)
+        f = self.companion()
+        self.assertEqual((f.anchor, f.x, f.y), ("CENTER", 42, 60))
+        self.assertIsNone(f.menu)
+        self.g.UISpecialFrames = self.c.lua.table()
+        click(f.layoutButton)
+        self.assertTrue(f.menu.split.check.shown)
+        self.assertFalse(f.menu.follow.check.shown)
+        click(f.layoutButton)
+        self.assertFalse(f.menu.shown)
+        f.layoutButton.centerY = 50
+        click(f.layoutButton)
+        self.assertEqual(f.menu.anchor, "BOTTOM")
+        self.assertEqual(list(self.g.UISpecialFrames.values()), ["LootFlowRouteLayoutMenu"])
+        click(f.hideButton)
+        self.assertFalse(f.menu.shown)
+        self.assertEqual(plain_data(self.p.layout.companion), {"x": 42, "y": -60})
+        self.assertEqual(self.requests(), [])
+
+    def test_unlock_route_without_session_preview_only(self):
+        self.login(before_login=RIG)
+        original = plain_data(self.p.layout)
+        self.g.SlashCmdList.LOOTFLOW("unlock")
+        t = self.p.tools
+        f, cover = t.frames.companion, t.covers.companion
+        click(cover.layout)
+        self.assertTrue(t.editor.shown and t.routeControls.shown)
+        self.assertIn("SAMPLE", cover.tag.caption.text)
+        self.assertTrue(t.pairA.underline.shown and t.follow.check.shown)
+        self.assertFalse(t.pairB.underline.shown or cover.pair.shown)
+        click(t.pairB)
+        self.assertEqual(f.focus.name.text, "Princess Theradras")
+        self.assertTrue(cover.pair.shown)
+        cover.pair.Fire(cover.pair, "OnEnter")
+        click(cover.pair)
+        self.assertTrue(f["items"][13].shown)
+        self.assertEqual(f["items"][13].name.text, "Test 278419")
+        click(t.previewButtons)
+        for b in (f.mockOnce, f.mockResume):
+            self.assertTrue(b.shown)
+            self.assertFalse(b.enabled or b.mouse or b.scripts.OnClick)
+            self.assertLess(b.y + b.h, f.h)
+            click(b)
+        self.assertFalse(f.once or f.resume)
+        for action, name in [(t.previousStep, "Landslide"), (t.nextStep, "Princess Theradras"),
+                             (t.nextStep, "Rotgrip"), (t.nextStep, "Tinkerer Gizlock")]:
+            click(action)
+            self.assertEqual(f.focus.name.text, name)
+        click(t.nextStep)
+        self.assertEqual((f.count.text, f.status.text), ("4 / 4", "Route complete"))
+        self.assertFalse(t.nextStep.enabled or t.previewButtons.enabled or cover.pair.shown or f.mockOnce.shown)
+        self.assertEqual(len(t.history), 1)
+        click(t.undo)
+        self.assertTrue(f.rows[4].shown and t.pairA.underline.shown)
+        click(t.pairB)
+        click(t.save)
+        self.assertEqual(plain_data(self.p.layout), dict(original, companionMode="next"))
+        self.assertIsNone(self.ctrl.session)
+        self.assertEqual(self.requests(), [])
+        self.g.SlashCmdList.LOOTFLOW("unlock")
+        click(t.companion)
+        self.assertEqual(f.focus.name.text, "Princess Theradras")
+        self.assertFalse(f.details or f.mockOnce.shown or t.previewButtons.check.shown)
+        click(t.pairA)
+        click(t.save)
+        self.assertEqual(plain_data(self.p.layout), original)
+
+    def test_unlock_route_drag_follow_reset_undo_cancel(self):
+        self.login(layout={"version": 1, "mode": "compact", "hideRoute": True}, before_login=RIG)
+        self.c.lua.execute("mx,my=100,100; function GetCursorPosition() return mx,my end")
+        before = plain_data(self.p.layout)
+        for save in (False, True):
+            self.g.SlashCmdList.LOOTFLOW("unlock")
+            t = self.p.tools
+            click(t.companion)
+            self.assertIn("Compact", t.follow.caption.text)
+            f = t.frames.companion
+            click(t.widthMore)
+            click(t.opacityLess)
+            click(t.pairB)
+            self.g.my = 100
+            t.cover.Fire(t.cover, "OnDragStart")
+            self.g.my = -200
+            t.cover.Fire(t.cover, "OnUpdate", .01)
+            t.cover.Fire(t.cover, "OnDragStop")
+            self.assertFalse(t.follow.check.shown)
+            self.assertEqual(f.anchor, "CENTER")
+            # The offline widgets record anchors but do not resolve screen coordinates.
+            f.center, f.centerY = 960, 200
+            click(t.follow)
+            self.assertTrue(t.follow.check.shown)
+            pos = plain_data(t.work.companion)
+            self.assertEqual(pos["follow"], "below")
+            self.assertEqual((f.anchor, f.relative), ("TOPLEFT", "BOTTOMLEFT"))
+            click(t.compact)
+            self.assertFalse(t.routeControls.shown or t.pairs.shown)
+            click(t.Right)
+            click(t.companion)
+            click(t.resetPosition)
+            self.assertIsNone(t.work.companion)
+            self.assertEqual((f.w, f.body.alpha, t.work.companionMode), (290, .95, "next"))
+            click(t.undo)
+            self.assertEqual(plain_data(t.work.companion), pos)
+            click(t.follow)
+            self.assertFalse(t.follow.check.shown)
+            click(t.undo)
+            self.assertEqual(plain_data(self.p.layout), before)
+            if save:
+                click(t.save)
+                self.assertEqual(plain_data(self.p.layout.companion), pos)
+                self.assertEqual(self.p.layout.companionMode, "next")
+                self.assertTrue(self.p.layout.hideRoute)
+            else:
+                t.box.Hide(t.box)
+                self.assertEqual(plain_data(self.p.layout), before)
+        self.assertEqual(self.requests(), [])
+
+    def test_unlock_route_during_real_run_blocks_equipment_and_keeps_progress(self):
+        self.setup_route()
+        self.start()
+        self.credit()
+        self.g.SlashCmdList.LOOTFLOW("unlock")
+        t = self.p.tools
+        click(t.companion)
+        click(t.pairB)
+        click(t.previewButtons)
+        click(t.nextStep)
+        self.settle()
+        f = t.frames.companion
+        self.assertEqual(f.focus.name.text, "Rotgrip")
+        self.assertFalse(self.ctrl.gear.Ready(self.ctrl.gear))
+        click(f.mockResume)
+        click(f.mockOnce)
+        click(t.save)
+        self.settle()
+        live = self.companion()
+        self.assertEqual(live.focus.name.text, "Princess Theradras")
+        self.assertEqual((live.count.text, live.focus.split.text), ("1 / 4", "00:02"))
+        self.assertEqual(self.requests(), ["14=22"])

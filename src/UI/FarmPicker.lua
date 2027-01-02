@@ -122,12 +122,15 @@ function addon.NewFarmPicker()
     end
     function f:Open(host,session,valid,choose,plans)
         ui.hideTip()
+        if self.host then self.host.farmPicker=nil end
+        host.farmPicker=self
         self.host,self.session,self.valid,self.choose,self.plans = host,session,valid,choose,plans
         self:Refresh(true)
         self:Show()
     end
     f:SetScript("OnHide",function()
         ui.hideTip(f)
+        if f.host then f.host.farmPicker=nil end
         f.host,f.session,f.valid,f.choose,f.plans = nil,nil,nil,nil,nil
     end)
     f:SetScript("OnUpdate",function(_,dt)

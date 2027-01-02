@@ -103,6 +103,7 @@ function Widget:RegisterForClicks(...) self.clicks = {...} end
 function Widget:StartMoving() self.moving = true end
 function Widget:StopMovingOrSizing() self.moving = false end
 function Widget:SetScript(key, fn) self.scripts[key] = fn end
+function Widget:GetScript(key) return self.scripts[key] end
 function Widget:HookScript(key, fn)
     local previous = self.scripts[key]
     self.scripts[key] = function(...)

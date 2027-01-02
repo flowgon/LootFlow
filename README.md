@@ -171,7 +171,7 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 | `/lootflow unlock` | Move and resize all three tracker layouts and the Loot Feed. Save keeps changes for this character. |
 | `/lootflow home` | Restore the active layout's starting position without touching the session. |
 
-Drag either panel header to move it. On Bar, drag the left grip to move or the right grip to resize.
+Drag anywhere in the Panel, Compact or route companion header, including the farm name and buttons. The dotted grip marks a safe place to grab. Dragging closes open tracker menus and leaves button actions untouched. A normal click still activates the button. On Bar, drag the left grip to move or the right grip to resize.
 
 **Unlock Mode** shows samples of Panel, Compact, Bar, Loot Feed and the route companion together. Drag a sample to move it or use its lower-right grip to change width. Click a sample to edit it, or select it on the movable toolbar if two overlap. The other samples dim while you edit and stay clickable. Snap uses 10-unit steps and Nudge moves one unit. Undo works across all five elements. Save keeps your current tracker and visibility preferences. Cancel or Escape discards the edits.
 
@@ -233,7 +233,14 @@ Keep both slots filled. Each replacement must be a single bound, unlocked trinke
 
 Use `/lf gear` to check the current step and switching status or `/lf gear off` to disable the session route for this character.
 
-**Route companion (in development)** appears alongside Panel, Compact or Bar when you run a saved route in its dungeon. The split list highlights the next boss and shows the planned trinkets. The status shows when a swap is queued or verified. The listed items are the plan. **Trinkets verified** confirms equipment, even while use effects are on cooldown. Hover a failure status for details.
+**Route companion (in development)** appears alongside Panel, Compact or Bar when you run a saved route in its dungeon. Use the layout icon in its header to choose a view for this character.
+
+- **Split list** is the default. It highlights the next boss and shows cumulative times beside completed bosses.
+- **Next boss** shows the next encounter, run clock, progress and previous split in a smaller panel. Mint segments mark credited bosses and gold marks the next one. Hover the trinket icons to see names or click them to expand the plan.
+
+Drag the route header to position it independently. **Follow tracker** toggles movement with the tracker from the current position. For example, drag the companion below the tracker, then turn on **Follow tracker** to keep that gap as the tracker moves. **Reset route position** restores default tracking and placement while keeping your view, width, scale and background.
+
+Both views show the planned trinkets. **Trinkets verified** confirms equipment, even while use effects are on cooldown. Hover a failure status for details.
 
 When automatic switching is inactive, use the companion outside combat in a running session.
 
@@ -244,7 +251,11 @@ Both buttons use the same equipment checks as automatic swaps. They hide when th
 
 Each split is the active run time at the first confirmed kill. Pauses stop the clock. Extra bosses leave the list alone. Skipped bosses keep their place and can still earn a time later. The finish clock holds the split for the last planned boss while the tracker continues. Scroll longer lists with the mouse wheel. A check with a dash means a kill was recorded without a time.
 
-Use the tracker layout menu or `/lf route` to toggle the list for this character. Hiding it leaves timing and automatic switching running. In `/lf unlock`, choose **Route** to move, resize, scale or adjust the background. **Reset layout** restores automatic placement beside the tracker.
+Use the tracker layout menu or `/lf route` to toggle the companion for this character. Hiding it leaves timing and automatic switching running.
+
+**Try a route anywhere.** Type `/lf unlock` and choose **Route** or click the layout icon on the sample companion. You can switch views, drag the header, adjust size and background, and set **Follow tracker** relative to the tracker marked **ACTIVE**. **Reset route position** keeps your appearance settings. **Reset layout** also restores the default size and appearance.
+
+Use the sample arrows to step through a simulated Maraudon run. **Preview gear buttons** shows the space needed after a reload. Equipment switching is disabled in Unlock Mode. **Save** keeps your layout choices for this character. The sample progress and button preview are temporary. **Cancel** or Escape discards the edits.
 
 The Forever dungeon catalogue uses in-game portraits. Group encounters show one member. Additional encounters from saved history may have a generic icon. Display IDs and encounter references adapted from [EG Link](https://github.com/JIVESCORP/eg-link-output-wowf). Data from [Efficient Games](https://efficient.games), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
