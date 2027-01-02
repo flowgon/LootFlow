@@ -250,6 +250,7 @@ end
 
 function Farms:Edit(id)
     local m,db = self.manage,self.d.db
+    m.routes:Hide()
     m.input:ClearFocus()
     m.pending = nil
     m.confirm:Hide()
@@ -313,13 +314,106 @@ function Farms:Manage()
             local n = counts[custom and id or m.place] or 0
             ui.fit(b.name,15,custom and db.profiles[id].name or m.place)
             b.meta:SetText((custom and "Custom" or "Automatic").."    ·    "..n..(n==1 and " session" or " sessions"))
+            b.routes:SetShown(custom)
             b.rename:SetShown(custom)
-            b.delete:SetShown(custom and n == 0 and activeProfile(self.d) ~= id)
+            b.delete:SetShown(custom and n == 0 and activeProfile(self.d) ~= id and addon.FarmRoutes(db.profiles[id])~=nil)
             b.use:SetShown(id ~= default)
             b.default:SetShown(id == default)
         end
     end
-    ui.fit(m.next,16,addon.FarmName(db,m.place,default))
+    local _,choice = addon.FarmPlans(db,m.place)
+    ui.fit(m.next,16,addon.FarmName(db,m.place,default)..(choice.route and "  ·  "..choice.route.name or ""))
+end
+
+local function routeManager(s,m)
+    local f = card(m,0,0,574,468)
+    m.routes = f
+    if f.SetFrameLevel then f:SetFrameLevel(m:GetFrameLevel()+5) end
+    f:EnableMouse(true)
+    f:Hide()
+    f.title = label(f,16,9,443,32,18,"",white,nil,true)
+    f.done = action(f,467,10,91,"Done",function()
+        f:Hide()
+        s:Manage()
+    end)
+    label(f,16,51,530,23,13,"SAVED ROUTES",mint)
+    local scroll = scrollbar(f,564,80,332)
+    local function refresh()
+        local routes = addon.FarmRoutes(f.profile)
+        f.offset = clamp(f.offset,#routes,#f.rows)
+        scroll(f.offset,#routes,#f.rows)
+        f.empty:SetShown(#routes==0)
+        for i,b in ipairs(f.rows) do
+            local r = routes[i+f.offset]
+            b:SetShown(r~=nil)
+            b.route = r
+            if r then
+                local auto=f.db==s.d.controller.history.db and s.d.controller.gear:Enabled(f.id,r)
+                ui.fit(b.name,15,auto and (r.name.."  ·  Auto-equip") or r.name)
+                ui.fit(b.path,13,r.bosses)
+                b.remove.caption:SetText(f.pending==r and "Confirm" or "Delete")
+            end
+        end
+    end
+    local function more(step)
+        ui.hideTip(f)
+        f.offset,f.pending = f.offset+step,nil
+        refresh()
+    end
+    wheel(f,more)
+    f.empty = label(f,16,153,542,86,15,"Choose New route to plan your boss order and trinkets.",muted,"CENTER")
+    f.rows = {}
+    for i=1,7 do
+        local b = ui.button(f,16,80+(i-1)*48,542,46,"",function() end)
+        f.rows[i] = b
+        ui.rect(b,0,0,542,46,ui.surface)
+        b.name = label(b,10,2,323,22,15,"",white,nil,true)
+        b.path = label(b,10,24,323,20,13,"",muted)
+        b:SetScript("OnEnter",function() ui.planTip(b,f,{name=f.profile.name,route=b.route}) end)
+        b:SetScript("OnLeave",ui.hideTip)
+        b:SetScript("OnHide",ui.hideTip)
+        b.edit = action(b,346,8,83,"Edit",function()
+            if b.route then f.builder:Open(f.db,f.profile,b.route,f.id) end
+        end)
+        wheel(b.edit,more)
+        b.remove = action(b,438,8,94,"Delete",function()
+            if not f:IsVisible() or f.db~=s.d.db or f.profile~=f.db.profiles[f.id] or not b.route then return end
+            local routes = addon.FarmRoutes(f.profile)
+            if not routes or routes[i+f.offset]~=b.route then return end
+            if f.pending==b.route then
+                if f.db==s.d.controller.history.db then s.d.controller.gear:Save(f.id,b.route,nil,false) end
+                table.remove(routes,i+f.offset)
+                if f.profile.defaultRoute==b.route.name then f.profile.defaultRoute=nil end
+                f.pending=nil
+                s.d.controller:PlansChanged()
+            else f.pending=b.route end
+            refresh()
+        end,"destructive")
+        wheel(b,more)
+        wheel(b.remove,more)
+    end
+    f.note = label(f,16,413,401,36,13,"Hover to preview. Edit to set auto-equip per character.",muted)
+    f.new = action(f,427,417,131,"+ New route",function()
+        f.builder:Open(f.db,f.profile,nil,f.id)
+    end,"primary")
+    f.builder = addon.NewRouteBuilder(f,s.d.controller.gear,function(original,name,steps,opening,auto)
+        if f.db~=s.d.db or f.profile~=f.db.profiles[f.id] then return end
+        if auto and not s.d.controller.gear:Available(f.db,f.id) then return end
+        local route,reason=addon.SaveRoute(f.profile,original,name,steps,opening)
+        if not route then ui.fit(f.builder.note,13,reason) return end
+        if f.db==s.d.controller.history.db then s.d.controller.gear:Save(f.id,original,route,auto) end
+        f:Open(f.id,original and f.offset or #f.profile.routes-#f.rows)
+        s.d.controller:PlansChanged()
+    end)
+    function f:Open(id,offset)
+        local p = s.d.db.profiles[id]
+        if not addon.FarmRoutes(p) then m.hint:SetText("Unrecognized routes kept. Editing unavailable.") return end
+        self.id,self.profile,self.db,self.offset,self.pending = id,p,s.d.db,offset or 0,nil
+        ui.fit(self.title,18,"Routes  ·  "..p.name)
+        self.builder:Hide()
+        refresh()
+        self:Show()
+    end
 end
 
 local function makeManage(s)
@@ -357,22 +451,25 @@ local function makeManage(s)
     for i=1,4 do
         local b = card(m,14,73+(i-1)*53,546,50)
         ui.rect(b,0,0,546,50,ui.surface,"BORDER")
-        b.name = label(b,11,3,222,24,15,"",white,nil,true)
-        b.meta = label(b,11,26,222,20,12,"",muted)
-        b.default = label(b,242,9,108,30,13,"Default",mint,"CENTER")
-        b.use = action(b,242,9,108,"Set default",function()
+        b.name = label(b,11,3,178,24,15,"",white,nil,true)
+        b.meta = label(b,11,26,178,20,12,"",muted)
+        b.default = label(b,194,9,96,30,13,"Default",mint,"CENTER")
+        b.use = action(b,194,9,96,"Set default",function()
             s:Edit()
             addon.SetDefaultFarm(s.d.db,m.place,b.id)
+            s.d.controller:PlansChanged()
             s:Manage()
         end)
-        b.rename = action(b,360,9,87,"Rename",function() s:Edit(b.id) end)
-        b.delete = action(b,457,9,78,"Delete",function()
+        b.routes = action(b,298,9,74,"Routes",function() s:Edit() m.routes:Open(b.id) end)
+        b.rename = action(b,380,9,76,"Rename",function() s:Edit(b.id) end)
+        b.delete = action(b,464,9,72,"Delete",function()
             s:Edit()
             if not addon.UnusedFarm(s.d.db,b.id,activeProfile(s.d)) then return end
             m.pending = b.id
             local p = s.d.db.profiles[b.id]
             ui.fit(m.question,14,"Delete "..p.name.."?")
             if p.default then m.hint:SetText("The automatic farm will become the default.") end
+            if p.routes and next(p.routes) then m.hint:SetText("Deleting this farm also removes its routes.") end
             m.confirm:Show()
         end,"destructive")
         wheel(b,more)
@@ -386,7 +483,7 @@ local function makeManage(s)
             addon.DeleteFarm(s.d.db,m.pending,activeProfile(s.d))
             s:Edit()
             s:Manage()
-            s.d.controller.panel:Refresh()
+            s.d.controller:PlansChanged()
         end
     end,"destructive")
     m.keep = action(confirm,440,1,106,"Cancel",function() s:Edit() end)
@@ -413,7 +510,7 @@ local function makeManage(s)
         for i,k in ipairs(ids) do if k == id then m.start = i-1 end end
         s:Edit()
         s.d:Refresh()
-        s.d.controller.panel:Refresh()
+        s.d.controller:PlansChanged()
     end
     box:SetScript("OnEnterPressed",save)
     m.save = action(e,311,1,118,"Save name",save,"primary")
@@ -423,6 +520,7 @@ local function makeManage(s)
     label(m,28,351,507,22,12,"NEXT SESSION HERE",mint)
     m.next = label(m,28,375,510,32,16,"",white,nil,true)
     m.hint = label(m,15,426,544,30,13,"",muted)
+    routeManager(s,m)
 end
 
 function Farms:Show(page)

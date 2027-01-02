@@ -1,4 +1,5 @@
 """Synthetic encounter events, saved history and the two independent lists."""
+import itertools
 import unittest
 
 from integration import ClientFixture
@@ -34,6 +35,199 @@ class Statistics(ClientFixture, unittest.TestCase):
         box.SetText(box, text)
         box.Fire(box, "OnTextChanged", True)
 
+    def paint(self, view):
+        view.frame.Fire(view.frame, "OnUpdate", .016)
+
+    def test_first_kill_large_pull_and_stop_replace_the_live_session_once(self):
+        now = self.g.GetServerTime()
+        self.login(restricted=True, history=history(
+            (now-600, "Vale", [run("party:Maraudon:0", {17: "Rotgrip"})])))
+        self.enter("Maraudon")
+        s = self.open()
+        d = s.dashboard
+        before = plain_data(d.db.sessions)
+        click(self.p.play)
+        self.paint(s)
+        self.assertIn("Waiting for activity", d.status.text)
+        self.assertEqual(s.right.runs.text, "1 run")
+        self.api.emit("UNIT_DIED", "opaque")
+        self.paint(s)
+        self.assertEqual(s.right.runs.text, "2 runs")
+        self.assertEqual(s.left.rows[1].gain.text, "+1")
+        self.assertEqual(s.right.sessions.text, "2 sessions")
+        self.assertEqual(s.right.note.text, "Boss kills recorded in 1 of 2 runs")
+        self.assertEqual(s.right.rows[1].gain.text, "")
+        self.c.lua.globals().savedReport = s.saved
+        self.c.lua.globals().liveReport = s.report
+        for _ in range(60):
+            self.api.emit("UNIT_DIED", "opaque")
+            self.paint(s)
+        self.loot(1)
+        self.api.emit("CHAT_MSG_MONEY", "You loot 1 Gold")
+        self.api.advance(61)
+        self.paint(s)
+        self.assertTrue(self.c.lua.eval("function(a) return liveReport==a end")(s.report))
+        self.assertEqual(s.right.duration.text, "11m")
+        self.api.emit("BOSS_KILL", 17, "Rotgrip")
+        self.paint(s)
+        self.api.emit("ENCOUNTER_END", 17, "Rotgrip", 1, 5, 1)
+        self.paint(s)
+        self.assertTrue(self.c.lua.eval("function(a) return savedReport==a end")(s.saved))
+        self.assertEqual(s.saved.groups[1].bosses[1].count, 1)
+        self.assertEqual(s.right.rows[1].gain.text, "+1")
+        self.assertEqual(s.right.rows[1].kills.text, "2")
+        self.assertEqual(s.right.note.text, "Boss kills recorded in 2 of 2 runs")
+        self.assertEqual(plain_data(d.db.sessions), before)
+        click(self.p.play)
+        self.api.emit("BOSS_KILL", 99, "Ignored")
+        self.api.advance(180)
+        self.paint(s)
+        self.assertIn("PAUSED", d.status.text)
+        self.assertEqual(s.right.duration.text, "11m")
+        self.assertEqual(len(s.right.list), 1)
+        click(self.p.play)
+        confirm(self.p, self.p.nextRun)
+        self.paint(s)
+        self.assertEqual(s.right.runs.text, "2 runs")
+        self.api.emit("CHAT_MSG_MONEY", "You loot 2 Gold")
+        self.paint(s)
+        self.assertEqual(s.right.runs.text, "3 runs")
+        self.assertEqual(s.right.sessions.text, "2 sessions")
+        confirm(self.p, self.p.nextRun)
+        confirm(self.p, self.p.stop)
+        self.paint(s)
+        self.assertEqual(d.status.text, "Completed sessions")
+        self.assertEqual(s.right.runs.text, "3 runs")
+        self.assertEqual(s.right.rows[1].kills.text, "2")
+        self.assertFalse(s.right.gain.shown)
+        self.assertEqual(s.left.rows[1].gain.text, "")
+        self.assertEqual(len(d.db.sessions[2].runs), 3)
+        self.login(history=plain_data(d.db))
+        self.assertEqual(self.open().right.runs.text, "3 runs")
+
+    def test_every_maraudon_order_and_subset_including_a_loot_only_run(self):
+        names = ["Landslide", "Princess Theradras", "Rotgrip", "Tinkerer Gizlock"]
+        self.enter("Maraudon")
+        click(self.p.play)
+        s = self.open()
+        expected = {}
+        n = 0
+        for size in range(5):
+            for order in itertools.permutations(names, size):
+                if n:
+                    confirm(self.p, self.p.nextRun)
+                self.paint(s)
+                self.assertIn(f"{n} run", s.dashboard.range.text)
+                n += 1
+                if not order:
+                    self.loot(1)
+                    self.paint(s)
+                for name in order:
+                    key = names.index(name)+1
+                    self.api.emit("ENCOUNTER_END", key, name, 1, 5, 1)
+                    self.api.emit("BOSS_KILL", key, name)
+                    expected[name] = expected.get(name, 0)+1
+                    self.paint(s)
+                    self.assertEqual({b.name: b.live for b in s.right.list.values()}, expected)
+                    self.assertEqual(s.selected.group.count, n)
+                self.assertEqual(s.selected.group.live, n)
+                self.assertEqual(s.selected.group.covered, n-1)
+        self.assertEqual(n, 65)
+        confirm(self.p, self.p.stop)
+        self.assertEqual(s.right.runs.text, "65 runs")
+        self.assertEqual({b.name: b.count for b in s.right.list.values()}, expected)
+
+    def test_empty_costs_and_outdoor_manual_loot_do_not_earn_dungeon_runs(self):
+        self.api.emit("PLAYER_ENTERING_WORLD")
+        click(self.p.play)
+        confirm(self.p, self.p.nextRun)
+        self.loot(1)
+        self.enter("Maraudon")
+        self.ctrl.session.SetExpense(self.ctrl.session, "cost", 100, 1)
+        self.assertTrue(self.open().blank.shown)
+        self.api.emit("PLAYER_LOGOUT")
+        self.login(saved=plain_data(self.g.LootFlowSessionDB), links=plain_data(self.g.LootFlowItemLinksDB))
+        self.g.dungeon = "Maraudon"
+        self.api.emit("PLAYER_ENTERING_WORLD", False, True)
+        s = self.open()
+        self.assertTrue(s.blank.shown)
+        self.loot(2)
+        self.paint(s)
+        self.assertEqual(s.right.runs.text, "1 run")
+        self.enter("Sunken Temple")
+        self.ctrl.session.SetExpense(self.ctrl.session, "extra", 50, 2)
+        confirm(self.p, self.p.stop)
+        self.assertEqual(len(s.left.list), 1)
+        self.assertEqual(s.right.name.text, "Maraudon")
+        self.assertEqual(s.dashboard.db.sessions[1].costs, 150)
+
+    def test_live_filters_roll_forward_and_mixed_session_counts_once(self):
+        now = self.g.GetServerTime()
+        self.login(history=history((now-86400,"Lyra",[run("party:Temple:0")])))
+        self.enter("Maraudon")
+        click(self.p.play)
+        self.api.emit("BOSS_KILL", 5, "Landslide")
+        self.enter("Zul'Farrak")
+        self.loot(1)
+        s = self.open()
+        self.assertEqual(list(s.report.characters.values()), ["Lyra", "Vale"])
+        self.assertIn("2 sessions", s.dashboard.range.text)
+        s.character="Lyra"
+        s.Refresh(s)
+        self.assertEqual(len(s.left.list), 1)
+        self.assertNotIn("LIVE", s.dashboard.status.text)
+        s.character=None
+        s.period=1
+        s.Refresh(s)
+        self.assertEqual(len(s.left.list), 3)
+        self.api.advance(1)
+        self.paint(s)
+        self.assertEqual(len(s.left.list), 2)
+        self.assertIn("1 session ", s.dashboard.range.text)
+        self.change(s.search, "landslide")
+        self.assertEqual(s.right.name.text, "Maraudon")
+        s.period=-1
+        s.Refresh(s)
+        self.api.advance(61)
+        self.paint(s)
+        self.assertTrue(s.blank.shown)
+        self.change(s.last, "bad date")
+        self.api.emit("BOSS_KILL", 7, "Other")
+        self.paint(s)
+        self.assertTrue(s.invalid and s.blank.shown)
+
+    def test_passive_refresh_preserves_dungeon_search_and_both_scroll_offsets(self):
+        runs = [run(f"party:Temple {i:02}:0", {j: f"Boss {j:02}" for j in range(1,13)}) for i in range(12)]
+        self.login(history=history((self.g.GetServerTime(), "Vale", runs)))
+        self.enter("Temple 09")
+        click(self.p.play)
+        s = self.open()
+        self.change(s.search, "boss")
+        s.left.Scroll(s.left, 3)
+        click(s.left.rows[4].pick)
+        s.right.Scroll(s.right, 2)
+        self.api.emit("BOSS_KILL", 10, "Boss 10")
+        self.paint(s)
+        for stopped in (False,True):
+            if stopped:
+                confirm(self.p, self.p.stop)
+            self.assertEqual(s.right.name.text, "Temple 06")
+            self.assertEqual((s.left.offset,s.right.offset), (3,2))
+            self.assertEqual(s.search.GetText(s.search), "boss")
+            self.assertEqual(s.left.list[1].group.name, "Temple 09")
+
+    def test_full_history_does_not_claim_a_successful_save(self):
+        self.enter()
+        click(self.p.play)
+        self.loot(1)
+        s = self.open()
+        self.assertEqual(s.right.runs.text, "1 run")
+        self.ctrl.history.details=50000
+        confirm(self.p, self.p.stop)
+        self.assertIn("not saved", s.dashboard.status.text)
+        self.assertTrue(s.blank.shown)
+        self.assertEqual(len(s.dashboard.db.sessions), 0)
+
     def test_past_runs_by_physical_instance_not_farm_or_kills(self):
         now = self.g.GetServerTime()
         self.login(history=history(
@@ -67,6 +261,7 @@ class Statistics(ClientFixture, unittest.TestCase):
         confirm(self.p, self.p.stop)
         click(self.p.play)
         click(self.p.profile)
+        click(self.ctrl.picker.rows[1].use)
         self.assertEqual(self.ctrl.session.profile, 0)
         bosses = {31: "Rotgrip", 72: "Landslide", 94: "Princess Theradras"}
         for i, order in enumerate([(94, 31, 72), (72, 31, 94), (31,)]):
@@ -132,6 +327,7 @@ class Statistics(ClientFixture, unittest.TestCase):
         self.g.dungeon = "Maraudon"
         self.api.emit("PLAYER_ENTERING_WORLD", False, True)
         self.api.emit("BOSS_KILL", 1, "Rotgrip")
+        self.assertEqual(self.open().right.list[1].live, 2)
         confirm(self.p, self.p.stop)
         self.login(history=plain_data(self.g.LootFlowHistoryDB))
         s = self.open()
@@ -150,7 +346,12 @@ class Statistics(ClientFixture, unittest.TestCase):
         self.assertIsNotNone(self.ctrl.returning)
         self.api.emit("BOSS_KILL", 1, "First")
         self.api.emit("BOSS_KILL", 2, "Second")
+        view = self.open()
+        self.assertEqual(view.right.runs.text, "1 run")
         self.ctrl.ConfirmReturn(self.ctrl, self.ctrl.instance)
+        self.paint(view)
+        self.assertEqual(view.right.runs.text, "2 runs")
+        self.assertEqual(view.right.list[1].live, 2)
         confirm(self.p, self.p.stop)
         s = self.open()
         self.assertEqual(s.right.list[1].count, 2)

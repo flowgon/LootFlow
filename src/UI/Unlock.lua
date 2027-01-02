@@ -2,11 +2,11 @@ local _, addon = ...
 local ui = addon.Graphite
 local rect, label, button, place = ui.rect, ui.label, ui.button, ui.place
 local mint, muted = ui.mint, ui.muted
-local modes = { "panel", "compact", "bar" }
-local limits = { panel={300, 480}, compact={250, 400}, feed={220,520} }
+local modes = { "panel", "compact", "bar", "companion" }
+local limits = { panel={300, 480}, compact={250, 400}, feed={220,520}, companion={240,420} }
 local W = 288
-local targets = {"panel","compact","bar","feed"}
-local titles = {panel="Panel",compact="Compact",bar="Bar",feed="Loot Feed"}
+local targets = {"panel","compact","bar","feed","companion"}
+local titles = {panel="Panel",compact="Compact",bar="Bar",feed="Loot Feed",companion="Route"}
 local Tools = {}
 Tools.__index = Tools
 
@@ -23,6 +23,7 @@ local function valid(v, lo, hi)
 end
 
 function addon.ValidGeometry(layout)
+    if addon.ValidCompanion and not addon.ValidCompanion(layout) then return false end
     if layout.grid ~= nil and type(layout.grid) ~= "boolean" then return false end
     if layout.snap ~= nil and type(layout.snap) ~= "boolean" then return false end
     if layout.geometry == nil then return true end
@@ -65,6 +66,10 @@ local function move(t,x,y)
     local dy = math.max(0,(UIParent:GetHeight()/scale-f:GetHeight())/2)
     x,y = clamp(x/scale,-dx,dx),clamp(y/scale,-dy,dy)
     layout[mode] = layout[mode] or {}
+    if mode=="companion" then
+        layout.companion.follow=nil
+        layout.companion.height=f:GetHeight()
+    end
     layout[mode].x,layout[mode].y = x,y
     f:ClearAllPoints()
     f:SetPoint("CENTER",UIParent,"CENTER",x,y)
@@ -80,6 +85,9 @@ end
 -- the live panel's session, active mode, visibility preference or run selection.
 function Tools:Render(mode)
     local v,f,layout = self.preview,self.frames[mode],self.work
+    if mode=="companion" then
+        return f:Sample(layout,self.frames[layout.mode],self.sampleDone,self.sampleButtons)
+    end
     if mode=="feed" then
         if not self.feedLocked then self.p.feed:Edit(layout) end
         return
@@ -179,7 +187,7 @@ function Tools:Finish(save)
         p.feed.frame:SetFrameStrata("HIGH")
     end
     if save then
-        for _,name in ipairs({"panel","compact","bar","geometry","segments","snap","grid","feed","lootRows","collapsed"}) do
+        for _,name in ipairs({"panel","compact","bar","companion","companionMode","geometry","segments","snap","grid","feed","lootRows","collapsed"}) do
             db[name] = self.work[name]
         end
         if p.bar then p.bar.cfg = db.segments or ui.barDefaults() end
@@ -220,7 +228,9 @@ function Tools:Adjust(key,value)
         else g.opacity = clamp(value,0,100) end
     end
     self:Render(mode)
-    if key=="scale" and layout[mode] then move(self,x,y) end
+    if key=="scale" and layout[mode] and not (mode=="companion" and layout.companion.follow) then
+        move(self,x,y)
+    end
     self:Refresh()
 end
 
@@ -241,7 +251,9 @@ function Tools:Drag(mode,resize)
             local w = snap(width+dx/f:GetScale())
             if w==f:GetWidth() then return end
             self:Adjust("width",w)
-            move(self,x+(f:GetWidth()-width)*f:GetScale()/2,y)
+            if mode~="companion" or not addon.CompanionFollows(self.work) then
+                move(self,x+(f:GetWidth()-width)*f:GetScale()/2,y)
+            end
         else
             move(self,snap(x+dx),snap(y+dy))
         end
@@ -292,7 +304,11 @@ local function attach(t,mode)
     place(cover.top,cover,0,0,w,1)
     place(cover.grip,cover,w-24,h-24,24,24)
     place(cover.tag,cover,0,above and -23 or h,math.min(w,140),23)
-    cover.tag.caption:SetText(titles[mode]..(active and "   ·   ACTIVE" or ""))
+    cover.tag.caption:SetText(titles[mode]..(mode=="companion" and "   ·   SAMPLE" or active and "   ·   ACTIVE" or ""))
+    if mode=="companion" then
+        cover.pair:SetShown(f.pair:IsShown())
+        place(cover.layout,cover,w-44*scale,0,44*scale,36*scale)
+    end
     cover.tag:Select(selected)
     cover:Show()
 end
@@ -349,6 +365,12 @@ local function placeEditor(t)
     end
     for _,y in ipairs({target.bottom+12,target.top-height-12}) do
         consider(cx,y)
+        -- A neighbouring preview can cover the space above or below the
+        -- selection. Try sliding the editor just clear of that preview.
+        for _,b in ipairs(others) do
+            consider(b.left-W-8,y)
+            consider(b.right+8,y)
+        end
         if toolbar.left-8<cx+W and toolbar.left-8>target.left then consider(toolbar.left-W-8,y) end
         if toolbar.right+8>cx and toolbar.right+8<target.right then consider(toolbar.right+8,y) end
     end
@@ -358,6 +380,10 @@ end
 function Tools:Refresh()
     if not self.original then return end
     local mode,layout = self.mode,self.work
+    -- Re-evaluate the default side when the active tracker crosses the screen.
+    if mode==layout.mode and not layout.companion and not self.dragging then
+        self:Render("companion")
+    end
     local f,g = self.frames[mode],self:Options()
     local x,y = center(f)
     local sw = UIParent:GetWidth()
@@ -367,19 +393,34 @@ function Tools:Refresh()
     end
     self.position:SetText(("X %d   Y %d"):format(round(x),round(y)))
     self.title:SetText(titles[mode])
-    local height = ({panel=327,compact=253,bar=290,feed=401})[mode]
+    local height = ({panel=327,compact=253,bar=290,feed=401,companion=425})[mode]
     self.editor:SetSize(W,height)
     place(self.fill,self.editor,0,0,W,height)
     self.border(W,height)
     self.extraRows:SetShown(mode=="feed" or mode=="panel")
     self.durationBox:SetShown(mode=="feed")
     self.pairs:SetShown(mode~="compact")
+    self.routeControls:SetShown(mode=="companion")
     self.feedButtons:SetShown(mode=="feed")
     place(self.reset,self.editor,12,height-42,129,30)
     place(self.resetWide,self.editor,12,height-42,264,30)
     self.reset:SetShown(mode=="feed")
     self.resetWide:SetShown(mode~="feed")
-    if mode=="panel" then
+    if mode=="companion" then
+        self.pairA.caption:SetText("Split list")
+        self.pairB.caption:SetText("Next boss")
+        self.pairA:Select(layout.companionMode==nil)
+        self.pairB:Select(layout.companionMode=="next")
+        self.follow.caption:SetText("Follow tracker  ·  "..titles[layout.mode])
+        self.follow:Select(addon.CompanionFollows(layout))
+        local count=#f.route.steps
+        self.sampleProgress:SetText("Sample  "..self.sampleDone.." / "..count)
+        self.previousStep:SetEnabled(self.sampleDone>0)
+        self.nextStep:SetEnabled(self.sampleDone<count)
+        self.previewButtons:Select(self.sampleButtons)
+        self.previewButtons:SetEnabled(self.sampleDone<count)
+        self.previewButtons:SetAlpha(self.sampleDone<count and 1 or .45)
+    elseif mode=="panel" then
         self.rowAmount:SetText(tostring(layout.lootRows or self.p.count))
         self.rowsLess:SetEnabled((layout.lootRows or self.p.count)>1)
         self.rowsMore:SetEnabled((layout.lootRows or self.p.count)<12)
@@ -409,7 +450,7 @@ function Tools:Refresh()
         self.down:Select(not g.up)
     end
     if mode~="bar" then self.pairB:SetEnabled(true) end
-    place(self.pairs,self.editor,12,mode=="bar" and 207 or 244,264,30)
+    place(self.pairs,self.editor,12,mode=="companion" and 187 or mode=="bar" and 207 or 244,264,30)
     if self.editor:IsShown() and not self.sliding then placeEditor(self) end
     for key, slider in pairs(self.sliders) do
         local low, high, value = slider.low, slider.high, g[key] or 100
@@ -456,15 +497,34 @@ local function createCover(self,mode)
     local fill = cover.tag:CreateTexture(nil,"BACKGROUND",nil,-1)
     fill:SetAllPoints(cover.tag)
     fill:SetColorTexture(unpack(ui.surface))
+    if mode=="companion" then
+        -- The cover owns all input, including header drag, above the sample.
+        cover.layout=button(cover,0,0,1,1,"",function() self:Select(mode,true) end)
+        cover.layout.hoverFill:ClearAllPoints()
+        cover.layout.hoverFill:SetAllPoints(cover.layout)
+        cover.pair=CreateFrame("Button",nil,cover)
+        cover.pair:SetAllPoints(f.pair)
+        cover.pair:SetScript("OnClick",function(b)
+            ui.hideTip(b)
+            f.details=not f.details
+            self:Render(mode)
+            self:Select(mode,true)
+        end)
+        cover.pair:SetScript("OnEnter",function(b)
+            ui.hint(b,cover,f.details and "Hide trinket names" or "Show trinket names",
+                f.items[13].name:GetText().." + "..f.items[14].name:GetText())
+        end)
+        cover.pair:SetScript("OnLeave",ui.hideTip)
+        cover.pair:SetScript("OnHide",ui.hideTip)
+    end
     cover.grip = button(cover,0,0,24,24,"",function() self:Select(mode,true) end)
     for i=1,3 do
         rect(cover.grip,18-i*4,17,2,2,mint)
         for j=1,3-i do rect(cover.grip,18-i*4,17-j*4,2,2,mint) end
     end
     cover:SetScript("OnClick",function() self:Select(mode,true) end)
-    for _,handle in ipairs({cover,cover.grip,cover.tag}) do
+    for _,handle in ipairs({cover,cover.grip,cover.tag,cover.layout}) do
         handle:EnableMouse(true)
-        handle:RegisterForDrag("LeftButton")
         handle:SetScript("OnEnter",function()
             cover.hover = true
             self:Focus()
@@ -473,8 +533,10 @@ local function createCover(self,mode)
             cover.hover = nil
             self:Focus()
         end)
-        handle:SetScript("OnDragStart",function(owner) self:Drag(mode,owner==cover.grip) end)
-        handle:SetScript("OnDragStop",function()
+        ui.draggableButton(handle,function(owner)
+            ui.hideTip()
+            self:Drag(mode,owner==cover.grip)
+        end,function()
             cover:SetScript("OnUpdate",nil)
             if not self.dragging then return end
             self.dragging = nil
@@ -527,8 +589,8 @@ local function createToolbar(self)
 end
 
 function Tools:Toolbar(home)
-    local small = UIParent:GetWidth()<850
-    local w,h = small and 448 or 834,small and 85 or 48
+    local small = UIParent:GetWidth()<926
+    local w,h = small and 524 or 910,small and 85 or 48
     local box = self.box
     box:SetSize(w,h)
     box:SetScale(math.min(1,(UIParent:GetWidth()-12)/w))
@@ -545,7 +607,7 @@ function Tools:Toolbar(home)
     end
     place(self.toolbarFill,box,0,0,w,h)
     place(self.toolbarEdge,box,0,0,w,2)
-    local x,y = small and 35 or 444,small and 46 or 9
+    local x,y = small and 73 or 520,small and 46 or 9
     for _,b in ipairs({self.gridButton,self.snapButton,self.undo,self.cancel,self.save}) do
         place(b,box,x,y,b:GetWidth(),30)
         x = x+b:GetWidth()+5
@@ -656,6 +718,7 @@ local function createEditor(self)
         edit(function(layout,mode)
             if mode=="panel" then layout.collapsed = not first
             elseif mode=="feed" then layout.feed.style = first and "Ledger" or "Slim"
+            elseif mode=="companion" then layout.companionMode = not first and "next" or nil
             elseif first then layout.segments.stacked = not layout.segments.stacked
             else
                 local hidden = layout.segments.hidden
@@ -666,6 +729,30 @@ local function createEditor(self)
     end
     self.pairA = ui.tab(button(self.pairs,0,0,129,30,"",function() choose(true) end))
     self.pairB = ui.tab(button(self.pairs,135,0,129,30,"",function() choose(false) end))
+    local route=group(224)
+    self.routeControls=route
+    route:SetSize(264,147)
+    self.follow=ui.option(button(route,0,0,264,30,"Follow tracker",function()
+        edit(function(layout)
+            addon.ToggleCompanionFollow(self.frames.companion,layout,self.frames[layout.mode])
+        end)
+    end))
+    self.resetPosition=ui.action(button(route,0,37,264,30,"Reset route position",function()
+        edit(function(layout) layout.companion=nil end)
+    end))
+    rect(route,0,73,264,1,ui.bar,"ARTWORK")
+    -- Simulated progress and gear controls are never saved or added to Undo.
+    local function preview(delta)
+        local count=#self.frames.companion.route.steps
+        if delta then self.sampleDone=clamp(self.sampleDone+delta,0,count)
+        else self.sampleButtons=not self.sampleButtons end
+        self:Render("companion")
+        self:Refresh()
+    end
+    self.sampleProgress=label(route,4,80,170,30,13,"LEFT","",muted)
+    self.previousStep=ui.action(button(route,180,80,39,30,"<",function() preview(-1) end))
+    self.nextStep=ui.action(button(route,225,80,39,30,">",function() preview(1) end))
+    self.previewButtons=ui.option(button(route,0,117,264,30,"Preview gear buttons",function() preview() end))
     self.feedButtons = group(318)
     local function grow(up) edit(function(layout) layout.feed.up=up end) end
     self.down = ui.tab(button(self.feedButtons,0,0,129,30,"Grow down",function() grow(false) end))
@@ -699,6 +786,7 @@ local function createTools(p)
     self.preview = v
     v.bar = addon.NewBar(v)
     self.frames = {panel=v.full,compact=v.compact.frame,bar=v.bar.frame,feed=p.feed.frame}
+    self.frames.companion = addon.NewCompanion()
     for _,mode in ipairs(targets) do self.covers[mode] = createCover(self,mode) end
     createToolbar(self)
     createEditor(self)
@@ -715,6 +803,7 @@ function addon.Unlock(p,feed)
     t.feed:SetEnabled(not locked)
     t.feed:SetAlpha(locked and .45 or 1)
     t.original,t.wasShown,t.history,t.work = p.layout,p.frame:IsShown(),{},copy(p.layout)
+    t.sampleDone,t.sampleButtons,t.frames.companion.details=1,false,false
     p:DismissConfirmation()
     p.frame:Hide()
     local v = t.preview

@@ -91,14 +91,14 @@ local function framed(parent,x,y,w,h,border,fill,outerLayer,innerLayer)
 end
 
 -- Record original positions once so repeated width previews never accumulate rounding.
-local function responsive(frame, base, total)
+local function responsive(frame, base, stretch, stretchHitArea)
     local parts = frame.layoutParts
     frame.layoutParts = nil
     frame.reflow = function(delta)
         for widget, pos in pairs(parts) do
             local x, y, w, h = unpack(pos)
-            -- The amount starts after a fixed label and ends before the moving divider.
-            if widget == total or w >= base - 4 then
+            -- Explicit stretch targets include the Compact title and its hit area.
+            if widget == stretch or widget == stretchHitArea or w >= base - 4 then
                 w = w + delta
             elseif base == 266 then
                 if x >= 138 then x = x + delta
@@ -308,12 +308,12 @@ end
 local function newLayoutMenu(p)
     local menu = CreateFrame("Frame", "LootFlowLayoutMenu", p.parent)
     menu:Hide()
-    menu:SetSize(174, 148)
+    menu:SetSize(174, 182)
     menu:SetFrameStrata("FULLSCREEN_DIALOG")
     menu:SetClampedToScreen(true)
     menu:EnableMouse(true)
     if UISpecialFrames then table.insert(UISpecialFrames, "LootFlowLayoutMenu") end
-    framed(menu, 0, 0, 174, 148, ui.line, surface)
+    framed(menu, 0, 0, 174, 182, ui.line, surface)
     menu.choices = {}
     for i, mode in ipairs({ "panel", "compact", "bar" }) do
         local row = button(menu, 5, 5 + (i-1)*34, 164, 33, mode:gsub("^.", string.upper), function()
@@ -332,7 +332,11 @@ local function newLayoutMenu(p)
         menu.choices[mode] = row
     end
     rect(menu, 9, 109, 156, 1, ui.line, "ARTWORK")
-    menu.unlock = ui.withIcon(button(menu, 5, 112, 164, 31, "Unlock mode", function()
+    menu.route = ui.withIcon(button(menu, 5, 112, 164, 31, "", function()
+        menu:Hide()
+        p:ToggleRoute()
+    end), "pin")
+    menu.unlock = ui.withIcon(button(menu, 5, 146, 164, 31, "Unlock mode", function()
         menu:Hide()
         addon.Unlock(p)
     end), "unlock")
@@ -352,6 +356,7 @@ function addon.Graphite.layoutButton(p, f, x, y)
         if menu:IsShown() then menu:Hide() return end
         if p.bar then p.bar:Close() end
         menu.owner = owner
+        menu.route.caption:SetText(p.layout.hideRoute and "Show route" or "Hide route")
         for mode, row in pairs(menu.choices) do
             row:Select(mode == p.layout.mode)
             row.check:SetShown(mode == p.layout.mode)
@@ -378,7 +383,7 @@ end
 addon.Graphite.nextRunButton = nextRunButton
 
 -- A separate non-modal frame keeps entry prompts available with the panel hidden.
-function addon.NewEntryPrompt(accept, returning, decline)
+function addon.NewEntryPrompt(accept, returning, decline, choose)
     local f = CreateFrame("Frame", nil, UIParent)
     f:Hide()
     f:SetFrameStrata("DIALOG")
@@ -391,28 +396,66 @@ function addon.NewEntryPrompt(accept, returning, decline)
     f.mark = icon(f, "mark", 13, 10, 19)
     label(f, 39, 5, 68, 28, 13, "LEFT", "LootFlow", mint, true)
     local zone = label(f, 110, 5, 241, 28, 13, "RIGHT", "", muted)
-    label(f, 18, 48, 332, 24, 16, "LEFT", returning and "Did your party reset the dungeon?" or "No session is running.")
-    label(f, 18, 72, 332, 21, 14, "LEFT", returning and "A new run counts one dungeon entry." or "Do you want to start one?", muted)
+    local title = label(f, 18, 48, 332, 24, 16, "LEFT", returning and "Did your party reset the dungeon?" or "No session is running.")
+    local note = label(f, 18, 72, 332, 21, 14, "LEFT", returning and "A new run counts one dungeon entry." or "Do you want to start one?", muted)
+    if choose then
+        f.choose = ui.action(button(f,262,54,90,34,"Change",function() choose(f) end))
+        f.preview = button(f,16,44,240,54,"",function() choose(f) end)
+        f.preview:SetScript("OnEnter",function(b) ui.planTip(b,f,f.plan) end)
+        f.preview:SetScript("OnLeave",ui.hideTip)
+        f.preview:SetScript("OnHide",ui.hideTip)
+        function f:ShowPlan(plan)
+            self.plan = plan
+            self.choose:SetShown(plan~=nil)
+            self.preview:SetShown(plan~=nil)
+            title:SetSize(plan and 236 or 332,24)
+            note:SetSize(plan and 236 or 332,21)
+            ui.fit(title,16,plan and plan.name or "No session is running.")
+            ui.fit(note,14,plan and (plan.route and plan.route.name or "No route") or "Do you want to start one?")
+            note:SetTextColor(unpack(plan and mint or muted))
+        end
+    end
     f.later = button(f, 16, 107, 136, 34, returning and "Same run" or "Not now", function()
         f:Hide()
         if decline then decline() end
     end)
-    f.start = button(f, 160, 107, 192, 34, returning and "New run" or "Start session", function()
+    function f:Accept()
         if not f:IsShown() then return end
         local key = f.entry
         f:Hide()
         if key then accept(key) end
-    end)
+    end
+    f.start = button(f, 160, 107, 192, 34, returning and "New run" or "Start session", function() f:Accept() end)
     rect(f.later, 0, 0, 136, 34, bar)
     rect(f.start, 0, 0, 192, 34, { .51, .88, .78 })
     f.start.caption:SetTextColor(.06, .13, .12)
     f:SetScript("OnHide", function() f.entry = nil end)
     function f:Offer(name, key)
-        self.entry = key
+        self.entry,self.place = key,name
         zone:SetText(name)
         self:Show()
     end
     return f
+end
+
+function ui.farmHint(b,p)
+    local plan = p.options.planPreview and p.options.planPreview()
+    if plan then ui.planTip(b,p.frame,plan,true) end
+end
+
+local function profileButton(p,f,x,y,w,h)
+    local b = button(f,x,y,w,h,"",function() p:Send("profile") end)
+    -- The farm button changes width with its tracker. Its highlight must follow
+    -- both edges so it never paints behind the adjacent header controls.
+    b.hoverFill:ClearAllPoints()
+    b.hoverFill:SetAllPoints(b)
+    local arrow = icon(b,"down",w-15,5,14,mint)
+    arrow:ClearAllPoints()
+    arrow:SetPoint("RIGHT",b,"RIGHT",-1,0)
+    b:SetScript("OnEnter",function() ui.farmHint(b,p) end)
+    b:SetScript("OnLeave",ui.hideTip)
+    b:SetScript("OnHide",ui.hideTip)
+    return b
 end
 
 local function closeItem(row)
@@ -470,9 +513,50 @@ local function positionTracker(frame, parent, mode, pos)
     end
 end
 
+function ui.dragGrip(f, top)
+    for x=8,12,4 do
+        for y=top,top+12,4 do rect(f,x,y,2,2,muted,"OVERLAY") end
+    end
+end
+
+-- Use the client's drag threshold. Suppress any release click even after
+-- OnDragStop. A fresh press restores the button's normal action.
+function ui.draggableButton(b, start, finish)
+    local click = b:GetScript("OnClick")
+    local moving, dragged
+    b:RegisterForDrag("LeftButton")
+    b:HookScript("OnMouseDown", function(_, key)
+        if key=="LeftButton" then dragged=false end
+    end)
+    b:SetScript("OnClick", function(self, ...)
+        if not dragged then click(self, ...) end
+    end)
+    b:SetScript("OnDragStart", function(self)
+        moving,dragged=true,true
+        start(self)
+    end)
+    local function stop(self)
+        if not moving then return end
+        moving=false
+        finish(self)
+    end
+    b:SetScript("OnDragStop", stop)
+    b:HookScript("OnHide", stop)
+end
+
+function Panel:DismissForDrag()
+    self:DismissConfirmation()
+    ui.hideTip()
+    if self.layoutMenu then self.layoutMenu:Hide() end
+    if self.companion and self.companion.menu then self.companion.menu:Hide() end
+    if self.frame.farmPicker then self.frame.farmPicker:Hide() end
+    if self.bar then self.bar:Close() end
+end
+
 local function trackerFrame(parent, p, mode)
     local f = CreateFrame("Frame", nil, parent)
-    if parent==UIParent then f:SetFrameStrata("HIGH") end
+    -- Keep the passive HUD behind inventory windows. Unlock previews set their own layer.
+    if parent==UIParent then f:SetFrameStrata("LOW") end
     f:Hide()
     f:SetScale(.88)
     positionTracker(f, parent, mode, p.layout[mode])
@@ -480,12 +564,15 @@ local function trackerFrame(parent, p, mode)
     f:SetClampedToScreen(true)
     f:EnableMouse(true)
     f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", function()
-        p:DismissConfirmation()
+    local function start()
+        p:DismissForDrag()
         f:StartMoving()
-    end)
+    end
+    f.beginDrag = start
+    f:SetScript("OnDragStart", start)
     local function finish()
         f:StopMovingOrSizing()
+        if not f:IsVisible() then return end
         local x, y = f:GetCenter()
         local cx, cy = parent:GetCenter()
         if x and cx then
@@ -501,6 +588,7 @@ local function trackerFrame(parent, p, mode)
         if p.frame == f then
             p:DismissConfirmation()
             p:ClearHighlight()
+            if p.companion then p.companion:Hide() end
         end
         ui.hideTip(f)
         f:StopMovingOrSizing()
@@ -525,10 +613,7 @@ local function metric(p, f, x,y,w,h, income)
     local region = place(CreateFrame("Frame", nil, f), f, x,y,w,h)
     region:EnableMouse(true)
     region:RegisterForDrag("LeftButton")
-    region:SetScript("OnDragStart", function()
-        ui.hideTip(region)
-        f:StartMoving()
-    end)
+    region:SetScript("OnDragStart", f.beginDrag)
     region:SetScript("OnDragStop", f.finishDrag)
     region:SetScript("OnEnter", function()
         if income then ui.earnings(region,f,p,"Right-click for the expense ledger")
@@ -557,15 +642,19 @@ local function compactPanel(parent, p)
     rect(f, 147, 46, 1, 41, edge, "ARTWORK")
     c.footer = band(f, 98, 266, 38, bar)
     rect(f, 0, 98, 266, 1, edge, "ARTWORK")
-    c.dashboardButton = addon.Graphite.dashboardButton(p, f, 3, 2, 18)
+    ui.dragGrip(f,11)
+    c.dashboardButton = addon.Graphite.dashboardButton(p, f, 15, 2, 18)
     c.clear = iconButton(f, 138, "close", "Clear finished result", function() p:Send("clear") end, 2)
     c.nextRun = nextRunButton(p, f, 138, 2)
-    c.zone = label(f, 33, 5, 102, 25, 14, "LEFT", "", white, true)
-    c.profile = button(f,33,5,102,25,"",function() p:Send("profile") end)
+    c.zone = label(f, 45, 5, 90, 25, 14, "LEFT", "", white, true)
+    c.profile = profileButton(p,f,45,5,90,25)
     c.play = iconButton(f, 169, "play", "Start", function() play(p) end, 2)
     c.play.symbolIcon:SetVertexColor(unpack(mint))
     c.reset = iconButton(f, 200, "reset", "Reset instances", function() p:Send("reset") end, 2)
     c.layoutButton = addon.Graphite.layoutButton(p, f, 231, 2)
+    for _,b in ipairs({c.dashboardButton,c.profile,c.nextRun,c.clear,c.play,c.reset,c.layoutButton}) do
+        ui.draggableButton(b,f.beginDrag,f.finishDrag)
+    end
     label(f, 12, 41, 126, 18, 11, "LEFT", "GOLD / H", mint, true)
     c.rate = label(f, 12, 58, 128, 34, 26, "LEFT", "", white, true)
     c.run = label(f, 156, 45, 44, 20, 11, "LEFT", "", muted)
@@ -578,7 +667,7 @@ local function compactPanel(parent, p)
     c.summary = metric(p,f,1,35,146,63,true)
     c.income = metric(p,f,1,99,99,36,true)
     c.entries = metric(p,f,100,99,165,36)
-    responsive(f, 266)
+    responsive(f, 266, c.zone, c.profile)
     return c
 end
 
@@ -612,6 +701,11 @@ end
 function Panel:ToggleVisibility()
     self.layout.hidden = self.frame:IsShown()
     self.frame:SetShown(not self.layout.hidden)
+end
+
+function Panel:ToggleRoute()
+    self.layout.hideRoute=not self.layout.hideRoute
+    self:Refresh()
 end
 
 function Panel:Home()
@@ -757,13 +851,17 @@ function addon.NewPanel(parent, options, dispatch)
     local function field(key, x, y, w, size, align, color)
         p.fields[key] = label(f, x, y, w, size + 8, size, align, "", color, not color)
     end
-    p.dashboardButton = addon.Graphite.dashboardButton(p, f, 7, 6, 21)
+    ui.dragGrip(f,15)
+    p.dashboardButton = addon.Graphite.dashboardButton(p, f, 16, 6, 21)
     p.mark = p.dashboardButton.symbolIcon
-    field("zone", 39, 10, 177, 16)
-    p.profile = button(f,39,10,177,24,"",function() p:Send("profile") end)
+    field("zone", 48, 10, 168, 16)
+    p.profile = profileButton(p,f,48,10,168,24)
     p.layoutButton = addon.Graphite.layoutButton(p, f, 220)
     p.settings = iconButton(f, 251, "settings", "Setup", function() p:Send("settings") end)
     p.hide = iconButton(f, 282, "hide", "Hide panel  ·  /lootflow to reopen", function() p.layout.hidden = true f:Hide() end)
+    for _,b in ipairs({p.dashboardButton,p.profile,p.layoutButton,p.settings,p.hide}) do
+        ui.draggableButton(b,f.beginDrag,f.finishDrag)
+    end
     p.rateTitle = label(f, 14, 53, 190, 18, 12, "LEFT", "GOLD / H", mint, true)
     field("rate", 14, 69, 198, 32)
     field("label", 14, 112, 60, 13, "LEFT", muted)
@@ -1005,6 +1103,7 @@ local function refreshBrowser(p)
 end
 
 function Panel:Refresh()
+    if self.companion then self.companion:Refresh() end
     if self.confirmation then self.confirmation:Refresh() end
     -- Sample the ledger once for this tracker and its open card. Only the
     -- minimap can still need that sample while the tracker is hidden.
@@ -1017,8 +1116,9 @@ function Panel:Refresh()
     if self.options.updateEntries then hourly,entries24h,wait = self.options.updateEntries(visits) end
     if watching then tip:Render(visits,hourly,entries24h,wait) end
     if not shown then return end
-    self.profile:SetShown(self.options.canSwitch == true)
-    self.compact.profile:SetShown(self.options.canSwitch == true)
+    local picker = self.options.canSwitch == true
+    self.profile:SetShown(picker)
+    self.compact.profile:SetShown(picker)
     local data = addon.PanelSummary(self.session, self.options)
     data.actionLabel = data.state == "running" and "Pause" or data.state == "paused" and "Resume" or "Start"
     local finished = data.state == "stopped"
@@ -1036,11 +1136,18 @@ function Panel:Refresh()
     advance.hint = active and self.session:RunIsEmpty() and "Restart the empty run timer"
         or "End this run and start the next"
     advance:SetEnabled(active)
+    -- Let the header underneath an unavailable Compact action receive drags.
+    if advance==self.compact.nextRun then advance:EnableMouse(active) end
     advance:SetAlpha(active and 1 or .3)
     if self.bar and self.frame == self.bar.frame then
         self.bar:Refresh(data)
         return
     end
+    local compact = self.frame == self.compact.frame
+    local header = compact and self.compact.profile or self.profile
+    local zone = compact and self.compact.zone or self.fields.zone
+    local usable = header:GetWidth()-(picker and 16 or 0)
+    if usable~=zone:GetWidth() then zone:SetSize(usable,header:GetHeight()) zone.lastText=nil end
     if self.frame == self.compact.frame then
         refreshCompact(self.compact, data)
         return
@@ -1303,6 +1410,40 @@ local function showTip(owner,host,w,model,horizontal,live,entryPanel)
     tip.pointerX = GetCursorPosition and GetCursorPosition()/UIParent:GetEffectiveScale()
     tip.horizontal,tip.live,tip.elapsed,tip.entryPanel = horizontal,live,0,entryPanel
     if entryPanel then entryPanel:Refresh() else tip:Render() end
+end
+
+function ui.planTip(owner,host,plan,header)
+    if not plan then return end
+    showTip(owner,host,380,function()
+        local lines = {{plan.route and plan.route.name or "No route",nil,"accent"}}
+        if plan.route then
+            local steps = plan.route.steps
+            if steps then
+                for i,b in ipairs(steps) do
+                    if i>12 then lines[#lines+1]={"And "..(#steps-12).." more"} break end
+                    lines[#lines+1]={i.."   "..b.name}
+                end
+            else
+                for name in plan.route.bosses:gmatch("%s*([^,]+)") do
+                    lines[#lines+1] = {#lines.."   "..name}
+                end
+            end
+            if steps and (steps[1][13] or steps[1][14]) then
+                lines[#lines+1] = {"Opening trinkets",nil,"footer"}
+                for slot=13,14 do
+                    local id = steps[1][slot]
+                    if id then lines[#lines+1] = {(addon.RouteItem(id))} end
+                end
+            elseif plan.route.opening then
+                lines[#lines+1] = {"Opening trinkets",nil,"footer"}
+                lines[#lines+1] = {plan.route.opening}
+            end
+        else
+            lines[2] = {"Track this farm without a boss order."}
+        end
+        if header then lines[#lines+1]={"Click to open Farm & route",nil,"footer"} end
+        return plan.name,"",lines
+    end)
 end
 
 function ui.hint(owner,host,title,note,horizontal)

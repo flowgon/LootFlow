@@ -355,8 +355,9 @@ class Feed(ClientFixture, unittest.TestCase):
         self.login(layout={"version": 1, "mode": "bar", "hidden": True, "feed": {"enabled": False}})
         p, db = self.p, self.g.LootFlowLayoutDB
         before = plain_data(db)
-        for root in (p.full, p.compact.frame, p.bar.frame, self.ctrl.feed.frame):
-            self.assertEqual(root.strata, "HIGH")
+        for root in (p.full, p.compact.frame, p.bar.frame, p.companion):
+            self.assertEqual(root.strata, "LOW")
+        self.assertEqual(self.ctrl.feed.frame.strata, "HIGH")
         self.g.SlashCmdList.LOOTFLOW("unlock")
         t = p.tools
         self.assertFalse(t.editor.shown)

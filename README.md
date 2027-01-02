@@ -49,11 +49,13 @@ In **Dashboard → Settings → Tracking**, you can turn off either confirmation
 
 *Of 277 Sunken Temple runs in this sample, 182 have at least one recorded boss kill. The list on the right counts each boss separately.*
 
-Each saved dungeon or raid run counts under its own instance, even if you changed farms, skipped every boss or visited several dungeons in one session. Older runs without an identifiable instance are excluded. Time is the sum of run timers.
+**Live totals (in development)** include the current session. Open `/lf statistics` while farming. The first tracked kill, successful boss encounter, item or coin inside a dungeon or raid counts that run once. Entering, waiting and paying expenses alone leave it pending. Empty splits stay in the session ledger. Previously saved run counts are unchanged.
 
-While a session is running, LootFlow counts each boss encounter the game reports as successful once per run. You can kill bosses in any order, and anyone in your group can land the killing blow. Results appear after **Stop**. Older runs have no named boss data, and the game may omit encounters. Search for a boss to narrow the list while keeping each matching dungeon’s full run count.
+Mint **+** numbers show how many runs and boss kills the current session contributed to the totals. **Pause** keeps those gains visible. After **Stop** saves the session, the totals stay in place and the **+** numbers disappear. In v0.2.0 results first appear after **Stop**.
 
-Statistics opens on all saved history and has its own character and time filters. Dates use the session’s local end time. A custom range includes both entered minutes. Scroll the dungeon list and the boss list independently.
+Runs belong to the dungeon you visited, independent of farm labels. Skip any boss or kill them in any order. Each successful encounter reported by the game counts once per run while tracking, whoever lands the killing blow. Older runs may lack boss data, and the game may omit encounters. Searching for a boss keeps each matching dungeon’s full run count.
+
+Statistics has independent character and time filters. Dates use the session’s local end time, with the current time standing in for a live session. A custom range includes both entered minutes. Time sums the counted run timers. Scroll the dungeon and boss lists independently.
 
 ## Check earlier runs while farming
 
@@ -169,9 +171,9 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 | `/lootflow unlock` | Move and resize all three tracker layouts and the Loot Feed. Save keeps changes for this character. |
 | `/lootflow home` | Restore the active layout's starting position without touching the session. |
 
-Drag either panel header to move it. On Bar, drag the left grip to move or the right grip to resize.
+Drag anywhere in the Panel, Compact or route companion header, including the farm name and buttons. The dotted grip marks a safe place to grab. Dragging closes open tracker menus and leaves button actions untouched. A normal click still activates the button. On Bar, drag the left grip to move or the right grip to resize.
 
-**Unlock Mode** shows samples of Panel, Compact, Bar and Loot Feed together. Drag a sample to move it or use its lower-right grip to change width. Click a sample to edit it, or select it on the movable toolbar if two overlap. The other samples dim while you edit and stay clickable. Snap uses 10-unit steps and Nudge moves one unit. Undo works across all four elements. Save keeps your current tracker and visibility preferences. Cancel or Escape discards the edits.
+**Unlock Mode** shows samples of Panel, Compact, Bar, Loot Feed and the route companion together. Drag a sample to move it or use its lower-right grip to change width. Click a sample to edit it, or select it on the movable toolbar if two overlap. The other samples dim while you edit and stay clickable. Snap uses 10-unit steps and Nudge moves one unit. Undo works across all five elements. Save keeps your current tracker and visibility preferences. Cancel or Escape discards the edits.
 
 **Settings → Appearance → Loot feed** lets you choose **Ledger** with icons or **Slim** with smaller text rows. Choose which drops to show, how many rows to keep and when they fade. Lower **Background opacity** to see more of the game while keeping text and icons clear. **Font outline** defaults to **Thin**. Choose **Thick** for more contrast or **Off** for plain text. You can also move the feed in HUD Edit Mode.
 
@@ -213,9 +215,51 @@ Hover a row in **Loot** for the game tooltip. New drops keep their item referenc
 
 **Farms** ranks results by recorded net profit divided by total hours. Filter by dungeon or outdoor farming. Select a row to see the largest item price changes, then use Compare to see two farms side by side. A star marks an estimate with missing quotes. Percentage change is shown for positive recorded rates.
 
-**Manage farms** lists the current location and locations in history or saved profiles. Each location has an automatic farm. Add custom profiles to separate activities at the same location. Set a default for future sessions or click the location on the active tracker to cycle profiles for that session. Renaming a custom farm updates its label across history. Only farms with completed results appear in rankings.
+**Manage farms** lists the current location and locations in history or saved profiles. Each location has an automatic farm. Add custom profiles to separate activities at the same location. Renaming a custom farm updates its label across history. Only farms with completed results appear in rankings.
 
-For example, while in Felwood, open `/lf farms` and choose **Manage farms → Felwood → + New farm**. Enter **Herbalism** and click **Create farm**. Start a session there and click the tracker location to cycle to Herbalism, or set it as the default before starting. Profiles are location-specific. You can delete an unused custom profile after confirmation. Deleting a default restores the automatic farm.
+For example, while in Felwood, open `/lf farms` and choose **Manage farms → Felwood → + New farm**. Enter **Herbalism** and click **Create farm**. You can delete an unused custom profile after confirmation. Deleting a default restores the automatic farm.
+
+**Farm & route (in development)** appears when you have a custom farm here. Click the location on Panel, Compact or Bar, or choose **Change** on the dungeon entry reminder. Click a row to select it once, **Start** to begin immediately, or the star to set the account default for this location. Automatic dungeon start uses the default without asking.
+
+In **Manage farms**, click **Routes** beside a custom dungeon farm, then **New route** or **Edit**. Name the route. Use **Add boss** to pick individual bosses, or **Add all bosses** on an empty list and remove the ones you skip. Drag rows or select a boss and use the arrows. The trinkets move with the boss.
+
+Choose **Change** on slot 13 or 14 to pick a trinket. Your equipped trinkets stay at the top, labeled by their current slot. Pick either one or a trinket from your bags to fill only the slot you opened. **Use equipped** copies both current slots. **Clear** means leave that slot alone. **Preview** shows the order and opening pair. **Save route** shares the plan across your account. Existing sessions keep their original plan. Statistics counts kills independently of the route.
+
+**Automatic trinket switching (in development)** starts off for each character and route. Check the assignments, click **Auto-equip off** to turn it on, then **Save route**. Saving leaves your gear alone. Start a fresh dungeon run with that route selected to equip the opening pair. Swapping may start a cooldown on use effects. LootFlow never activates them.
+
+After a confirmed route boss kill, LootFlow waits for combat and lockdown to end before preparing the following boss. Skipping ahead advances the plan. Extra bosses and earlier kills leave it alone. The final set stays equipped until a new run. Resuming, reloading or switching routes mid-run won't trigger an opening swap.
+
+Keep both slots filled. Each replacement must be a single bound, unlocked trinket in your bags. Moving a trinket from the other equipped slot is unsupported. LootFlow checks the pair first, skips matching slots and verifies each change. A manual trinket change, interrupted swap or failed check stops automatic switching. Check both slots if interrupted. There are no automatic retries or rollbacks.
+
+Use `/lf gear` to check the current step and switching status or `/lf gear off` to disable the session route for this character.
+
+**Route companion (in development)** appears alongside Panel, Compact or Bar when you run a saved route in its dungeon. Use the layout icon in its header to choose a view for this character.
+
+- **Split list** is the default. It highlights the next boss and shows cumulative times beside completed bosses.
+- **Next boss** shows the next encounter, run clock, progress and previous split in a smaller panel. Mint segments mark credited bosses and gold marks the next one. Hover the trinket icons to see names or click them to expand the plan.
+
+Drag the route header to position it independently. **Follow tracker** toggles movement with the tracker from the current position. For example, drag the companion below the tracker, then turn on **Follow tracker** to keep that gap as the tracker moves. **Reset route position** restores default tracking and placement while keeping your view, width, scale and background.
+
+Both views show the planned trinkets. **Trinkets verified** confirms equipment, even while use effects are on cooldown. Hover a failure status for details.
+
+When automatic switching is inactive, use the companion outside combat in a running session.
+
+- **Equip once** equips the highlighted boss’s assigned slots and leaves automatic switching inactive. You can use it with auto-equip off.
+- **Resume auto-equip** checks the highlighted step, equips any changes now and continues after future boss kills. It requires auto-equip already enabled for this character and route. After a reload, progress returns and switching stays inactive until you resume or start a fresh run.
+
+Both buttons use the same equipment checks as automatic swaps. They hide when the route ends. If LootFlow cannot verify an equipment request, check both slots manually. Further requests are blocked for that run until a reload or new run.
+
+Each split is the active run time at the first confirmed kill. Pauses stop the clock. Extra bosses leave the list alone. Skipped bosses keep their place and can still earn a time later. The finish clock holds the split for the last planned boss while the tracker continues. Scroll longer lists with the mouse wheel. A check with a dash means a kill was recorded without a time.
+
+Use the tracker layout menu or `/lf route` to toggle the companion for this character. Hiding it leaves timing and automatic switching running.
+
+**Try a route anywhere.** Type `/lf unlock` and choose **Route** or click the layout icon on the sample companion. You can switch views, drag the header, adjust size and background, and set **Follow tracker** relative to the tracker marked **ACTIVE**. **Reset route position** keeps your appearance settings. **Reset layout** also restores the default size and appearance.
+
+Use the sample arrows to step through a simulated Maraudon run. **Preview gear buttons** shows the space needed after a reload. Equipment switching is disabled in Unlock Mode. **Save** keeps your layout choices for this character. The sample progress and button preview are temporary. **Cancel** or Escape discards the edits.
+
+The Forever dungeon catalogue uses in-game portraits. Group encounters show one member. Additional encounters from saved history may have a generic icon. Display IDs and encounter references adapted from [EG Link](https://github.com/JIVESCORP/eg-link-output-wowf). Data from [Efficient Games](https://efficient.games), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+You can switch farms or routes while running or paused until the session records its first kill, boss credit, item or coin. A new run keeps that choice. Existing expenses stay on the ledger and prevent another starting charge. If the ledger is empty, the new farm’s automatic starting preset applies when running. Stop the session before changing a plan after activity.
 
 Click a numeric column heading to sort Rankings and click again to reverse the order. In Compare, click a farm name to choose from the list. Mint highlights the higher result on each comparable earnings row.
 
