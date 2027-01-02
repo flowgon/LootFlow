@@ -23,6 +23,7 @@ local function valid(v, lo, hi)
 end
 
 function addon.ValidGeometry(layout)
+    if addon.ValidCompanion and not addon.ValidCompanion(layout) then return false end
     if layout.grid ~= nil and type(layout.grid) ~= "boolean" then return false end
     if layout.snap ~= nil and type(layout.snap) ~= "boolean" then return false end
     if layout.geometry == nil then return true end
@@ -65,6 +66,10 @@ local function move(t,x,y)
     local dy = math.max(0,(UIParent:GetHeight()/scale-f:GetHeight())/2)
     x,y = clamp(x/scale,-dx,dx),clamp(y/scale,-dy,dy)
     layout[mode] = layout[mode] or {}
+    if mode=="companion" then
+        layout.companion.follow=nil
+        layout.companion.height=f:GetHeight()
+    end
     layout[mode].x,layout[mode].y = x,y
     f:ClearAllPoints()
     f:SetPoint("CENTER",UIParent,"CENTER",x,y)
@@ -221,7 +226,9 @@ function Tools:Adjust(key,value)
         else g.opacity = clamp(value,0,100) end
     end
     self:Render(mode)
-    if key=="scale" and layout[mode] then move(self,x,y) end
+    if key=="scale" and layout[mode] and not (mode=="companion" and layout.companion.follow) then
+        move(self,x,y)
+    end
     self:Refresh()
 end
 

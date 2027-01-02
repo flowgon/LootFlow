@@ -233,7 +233,14 @@ Keep both slots filled. Each replacement must be a single bound, unlocked trinke
 
 Use `/lf gear` to check the current step and switching status or `/lf gear off` to disable the session route for this character.
 
-**Route companion (in development)** appears alongside Panel, Compact or Bar when you run a saved route in its dungeon. The split list highlights the next boss and shows the planned trinkets. The status shows when a swap is queued or verified. The listed items are the plan. **Trinkets verified** confirms equipment, even while use effects are on cooldown. Hover a failure status for details.
+**Route companion (in development)** appears alongside Panel, Compact or Bar when you run a saved route in its dungeon. Use the layout icon in its header to choose a view for this character.
+
+- **Split list** is the default. It highlights the next boss and shows cumulative times beside completed bosses.
+- **Next boss** shows the next encounter, run clock, progress and previous split in a smaller panel. Mint segments mark credited bosses and gold marks the next one. Hover the trinket icons to see names or click them to expand the plan.
+
+Drag the route header to position it independently. **Follow tracker** toggles movement with the tracker from the current position. For example, drag the companion below the tracker, then turn on **Follow tracker** to keep that gap as the tracker moves. **Reset route position** restores default tracking and placement while keeping your view, width, scale and background.
+
+Both views show the planned trinkets. **Trinkets verified** confirms equipment, even while use effects are on cooldown. Hover a failure status for details.
 
 When automatic switching is inactive, use the companion outside combat in a running session.
 
@@ -244,7 +251,7 @@ Both buttons use the same equipment checks as automatic swaps. They hide when th
 
 Each split is the active run time at the first confirmed kill. Pauses stop the clock. Extra bosses leave the list alone. Skipped bosses keep their place and can still earn a time later. The finish clock holds the split for the last planned boss while the tracker continues. Scroll longer lists with the mouse wheel. A check with a dash means a kill was recorded without a time.
 
-Use the tracker layout menu or `/lf route` to toggle the list for this character. Hiding it leaves timing and automatic switching running. In `/lf unlock`, choose **Route** to move, resize, scale or adjust the background. **Reset layout** restores automatic placement beside the tracker.
+Use the tracker layout menu or `/lf route` to toggle the companion for this character. Hiding it leaves timing and automatic switching running. In `/lf unlock`, choose **Route** to move, resize, scale or adjust the background. **Reset layout** restores the default size, appearance and automatic placement.
 
 The Forever dungeon catalogue uses in-game portraits. Group encounters show one member. Additional encounters from saved history may have a generic icon. Display IDs and encounter references adapted from [EG Link](https://github.com/JIVESCORP/eg-link-output-wowf). Data from [Efficient Games](https://efficient.games), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
