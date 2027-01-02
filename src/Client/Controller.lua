@@ -805,6 +805,7 @@ local function showHelp()
     line(" unlock", "Move, resize or adjust opacity")
     line(" home", "Restore this layout's default position")
     line(" minimap", "Show or hide the minimap button")
+    line(" version", "Show installed version and newer releases seen")
     line(" help", "List commands")
 end
 
@@ -862,6 +863,7 @@ function addon.Connect()
     c.feed = addon.NewFeed(c)
     c.panel.feed = c.feed
     c.panel.onHighlightCleared = function() c.recentDrops = nil end
+    c.updates = addon.NewUpdates()
     c.expenseTimer = CreateFrame("Frame",nil,UIParent)
     local elapsed = 0
     c.expenseTimer:SetScript("OnUpdate",function(_,dt)
@@ -870,6 +872,7 @@ function addon.Connect()
         elapsed=0
         c:CheckSupplies()
         c:CheckLockouts()
+        c.updates:Tick(c)
     end)
     if c.options.layout.hidden then c.panel.frame:Hide() end
     if LootFlowSessionDB ~= nil then
@@ -885,6 +888,7 @@ function addon.Connect()
     local function dispatch(command)
         local mode = command:lower():match("^%s*(.-)%s*$")
         if mode == "help" then return showHelp() end
+        if mode == "version" then return c.updates:Status() end
         if mode == "minimap" then
             if c.minimap then
                 local hide = c.minimap:IsShown()
