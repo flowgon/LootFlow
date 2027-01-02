@@ -3,7 +3,7 @@
 ## IconTexture: Interface\AddOns\LootFlow\Media\Brilliant.tga
 ## Notes: Gold Farming & Profit Tracker
 ## SavedVariablesPerCharacter: LootFlowSessionDB, LootFlowEntriesDB, LootFlowLayoutDB, LootFlowItemLinksDB
-## SavedVariables: LootFlowPricingDB, LootFlowHistoryDB, LootFlowCategoryDB, LootFlowMembershipDB, LootFlowExpenseDB
+## SavedVariables: LootFlowPricingDB, LootFlowHistoryDB, LootFlowCategoryDB, LootFlowMembershipDB, LootFlowExpenseDB, LootFlowUpdatesDB
 ## OptionalDeps: Auctionator, TradeSkillMaster
 ## Author: flowgon
 ## Version: 0.2.0
@@ -13,6 +13,7 @@ Core/Valuation.lua
 Core/Session.lua
 Core/Statistics.lua
 Core/Lockouts.lua
+Core/Updates.lua
 Storage/Session.lua
 Storage/History.lua
 Core/Overview.lua
@@ -46,6 +47,7 @@ UI/Settings.lua
 Client/Messages.lua
 Client/Kills.lua
 Client/Resets.lua
+Client/Updates.lua
 Client/Trinkets.lua
 Client/Controller.lua
 Bootstrap.lua

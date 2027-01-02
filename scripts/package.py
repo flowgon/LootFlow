@@ -16,6 +16,7 @@ FILES = (
     "Pricing/Providers.lua", "Pricing/Rules.lua", "UI/PriceEditor.lua", "UI/CategoryBrowser.lua",
     "UI/Values.lua", "UI/Bar.lua", "UI/Unlock.lua", "UI/Minimap.lua",
     "Core/Lockouts.lua", "Client/Kills.lua", "Client/Resets.lua",
+    "Core/Updates.lua", "Client/Updates.lua",
     "Core/Expenses.lua", "UI/Expenses.lua",
     "Core/Statistics.lua", "UI/Statistics.lua",
     "Media/Brilliant.tga", "Media/Dashboard.tga", "Media/Graphite.tga", "Media/OFL.txt",

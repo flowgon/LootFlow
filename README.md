@@ -20,6 +20,14 @@ Get [LootFlow on CurseForge](https://www.curseforge.com/wow/addons/lootflow) or 
 
 Prefer a manual install? Download the asset ending in **`-forever.zip`** from [GitHub Releases](https://github.com/flowgon/LootFlow/releases/latest). Extract it into the Forever client's `Interface/AddOns` folder. The resulting path should end in `Interface/AddOns/LootFlow/LootFlow.toc`. Use the repository URL in WoWUp for automatic update checks.
 
+### Update notices
+
+Starting with v0.2.1, LootFlow can show a private chat line when someone in your guild, party or raid reports a newer stable version. It waits until you're out of combat and between runs, paused or stopped. Each newer version is announced once across your characters. Type `/lf version` to see your installed version and any newer version observed without sending a request.
+
+**Dashboard → Settings → Tracking → Update notices and version sharing** is on by default for the account. Turn it off to stop sharing and listening for versions and cancel pending notices. This leaves dungeon reset confirmations alone. The addon message contains only the installed version number. Other addons can see the sender. LootFlow saves no names for this feature.
+
+Updates can go unseen when farming solo. A version reported by another player doesn't confirm download availability. Check [CurseForge](https://www.curseforge.com/wow/addons/lootflow) or [GitHub Releases](https://github.com/flowgon/LootFlow/releases/latest) before updating.
+
 ## Your first farm
 
 Click **Start** to begin. Click the mint and gold diamond on any tracker to open the dashboard overview. Kill, loot, skin or gather as usual. Hover **GOLD / H** in Panel mode for a breakdown. Click **Pause** for breaks. Hiding the tracker leaves the session running.
@@ -158,6 +166,7 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 | `/lootflow` or `/lootflow hide` | Show or hide the tracker. |
 | `/lootflow toggle` | Toggle the tracker without pausing the session. |
 | `/lf settings` | Open dashboard settings. |
+| `/lf version` | Show your installed version and any newer version seen locally. |
 | `/lootflow setup` | Open pricing and session settings next to the visible tracker when space allows. |
 | `/lootflow dashboard` or `/lf overview` | Open the Overview and browse completed sessions. |
 | `/lf sessions` | Inspect completed sessions or compare two results head-to-head. |

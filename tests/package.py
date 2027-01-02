@@ -13,8 +13,8 @@ VERSION = "0.2.0"
 PACKAGE = ROOT / "dist" / f"LootFlow-{VERSION}-forever.zip"
 EXPECTED = [
     "LootFlow/BRANDING.txt", "LootFlow/Bootstrap.lua", "LootFlow/Client/Controller.lua", "LootFlow/Client/Kills.lua",
-    "LootFlow/Client/Messages.lua", "LootFlow/Client/Resets.lua", "LootFlow/Client/Trinkets.lua", "LootFlow/Core/Clock.lua", "LootFlow/Core/Dungeons.lua", "LootFlow/Core/Expenses.lua", "LootFlow/Core/Farms.lua", "LootFlow/Core/Feed.lua", "LootFlow/Core/Inspection.lua", "LootFlow/Core/Lockouts.lua", "LootFlow/Core/Loot.lua", "LootFlow/Core/Overview.lua",
-    "LootFlow/Core/Session.lua", "LootFlow/Core/Statistics.lua",
+    "LootFlow/Client/Messages.lua", "LootFlow/Client/Resets.lua", "LootFlow/Client/Trinkets.lua", "LootFlow/Client/Updates.lua", "LootFlow/Core/Clock.lua", "LootFlow/Core/Dungeons.lua", "LootFlow/Core/Expenses.lua", "LootFlow/Core/Farms.lua", "LootFlow/Core/Feed.lua", "LootFlow/Core/Inspection.lua", "LootFlow/Core/Lockouts.lua", "LootFlow/Core/Loot.lua", "LootFlow/Core/Overview.lua",
+    "LootFlow/Core/Session.lua", "LootFlow/Core/Statistics.lua", "LootFlow/Core/Updates.lua",
     "LootFlow/Core/Valuation.lua", "LootFlow/LICENSE.txt", "LootFlow/LootFlow.toc",
     "LootFlow/Media/BarlowSemiCondensed-Medium.ttf", "LootFlow/Media/BarlowSemiCondensed-SemiBold.ttf",
     "LootFlow/Media/Brilliant.tga", "LootFlow/Media/Dashboard.tga", "LootFlow/Media/Graphite.tga", "LootFlow/Media/OFL.txt",
@@ -99,7 +99,7 @@ class Package(unittest.TestCase):
             self.assertEqual([line for line in toc if line.startswith("## IconTexture:")],
                              [r"## IconTexture: Interface\AddOns\LootFlow\Media\Brilliant.tga"])
             self.assertIn("## SavedVariablesPerCharacter: LootFlowSessionDB, LootFlowEntriesDB, LootFlowLayoutDB, LootFlowItemLinksDB", toc)
-            self.assertIn("## SavedVariables: LootFlowPricingDB, LootFlowHistoryDB, LootFlowCategoryDB, LootFlowMembershipDB, LootFlowExpenseDB", toc)
+            self.assertIn("## SavedVariables: LootFlowPricingDB, LootFlowHistoryDB, LootFlowCategoryDB, LootFlowMembershipDB, LootFlowExpenseDB, LootFlowUpdatesDB", toc)
             self.assertIn("## OptionalDeps: Auctionator, TradeSkillMaster", toc)
             loaded = ["LootFlow/" + line.strip() for line in toc if line.strip() and not line.startswith("#")]
             self.assertCountEqual(loaded, [path for path in EXPECTED if path.endswith(".lua")])
@@ -171,6 +171,10 @@ class PackagedRecovery(Extracted, run.Recovery):
 
 
 class PackagedPricing(Extracted, run.Pricing):
+    pass
+
+
+class PackagedUpdates(Extracted, run.UpdateNotices):
     pass
 
 

@@ -171,11 +171,17 @@ local function characterOption(s,f,y,key,title)
 end
 
 local function tracking(s,f)
-    s.rules = summary(f,"CURRENT SETTINGS",{"Dungeon entry","Personal value in live totals","Expense deductions"},300)
-    local help = card(f,492,316,346,187)
-    heading(help,12,"AFTER A SESSION")
-    note(help,52,"Stop saves the result. Clear empties the tracker.")
-    note(help,78,"History and instance entries stay intact.")
+    s.rules = summary(f,"CURRENT SETTINGS",{"Dungeon entry","Personal value in live totals","Expense deductions"},280)
+    local help = card(f,492,296,346,207)
+    heading(help,8,"UPDATES  ·  ACCOUNT")
+    s.updates = option(help,15,44,316,"Update notices and version sharing",function()
+        s.c.updates:Toggle()
+        s:Refresh()
+    end)
+    note(help,80,"Shares only your version with group and guild.")
+    note(help,102,"Only you see the chat notice.")
+    heading(help,132,"AFTER A SESSION")
+    note(help,166,"Stop saves results. Clear keeps your history.")
     heading(f,12,"INSTANCE ENTRY")
     preference(s,f,48,"autoStart","Start automatically on dungeon entry")
     preference(s,f,85,"askStart","Ask before starting a session")
@@ -908,6 +914,9 @@ function Settings:Refresh()
     if show then
         self:Preview()
     elseif self.tab=="Tracking" then
+        local updates = c.updates.db
+        self.updates:Select(updates and updates.enabled or false)
+        self.updates:SetEnabled(updates ~= nil)
         for _,key in ipairs({"confirmStop","confirmNextRun","lockoutAlert"}) do
             local value = p.options.layout[key]
             self[key]:Select(value~=false)
