@@ -91,6 +91,10 @@ function Session:SplitReturn(key, checkpoint)
     if checkpoint.newBosses then
         old.bosses = next(checkpoint.priorBosses) and checkpoint.priorBosses or nil
         run.bosses = checkpoint.newBosses
+        run.splits = checkpoint.newSplits
+        for id in pairs(old.splits or {}) do
+            if not checkpoint.priorBosses[id] then old.splits[id]=nil end
+        end
     end
     old.clock = addon.NewClock(self.now, checkpoint.elapsed)
     run.clock = addon.NewClock(self.now, elapsed)

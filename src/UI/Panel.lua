@@ -308,12 +308,12 @@ end
 local function newLayoutMenu(p)
     local menu = CreateFrame("Frame", "LootFlowLayoutMenu", p.parent)
     menu:Hide()
-    menu:SetSize(174, 148)
+    menu:SetSize(174, 182)
     menu:SetFrameStrata("FULLSCREEN_DIALOG")
     menu:SetClampedToScreen(true)
     menu:EnableMouse(true)
     if UISpecialFrames then table.insert(UISpecialFrames, "LootFlowLayoutMenu") end
-    framed(menu, 0, 0, 174, 148, ui.line, surface)
+    framed(menu, 0, 0, 174, 182, ui.line, surface)
     menu.choices = {}
     for i, mode in ipairs({ "panel", "compact", "bar" }) do
         local row = button(menu, 5, 5 + (i-1)*34, 164, 33, mode:gsub("^.", string.upper), function()
@@ -332,7 +332,11 @@ local function newLayoutMenu(p)
         menu.choices[mode] = row
     end
     rect(menu, 9, 109, 156, 1, ui.line, "ARTWORK")
-    menu.unlock = ui.withIcon(button(menu, 5, 112, 164, 31, "Unlock mode", function()
+    menu.route = ui.withIcon(button(menu, 5, 112, 164, 31, "", function()
+        menu:Hide()
+        p:ToggleRoute()
+    end), "pin")
+    menu.unlock = ui.withIcon(button(menu, 5, 146, 164, 31, "Unlock mode", function()
         menu:Hide()
         addon.Unlock(p)
     end), "unlock")
@@ -352,6 +356,7 @@ function addon.Graphite.layoutButton(p, f, x, y)
         if menu:IsShown() then menu:Hide() return end
         if p.bar then p.bar:Close() end
         menu.owner = owner
+        menu.route.caption:SetText(p.layout.hideRoute and "Show route" or "Hide route")
         for mode, row in pairs(menu.choices) do
             row:Select(mode == p.layout.mode)
             row.check:SetShown(mode == p.layout.mode)
@@ -535,6 +540,7 @@ local function trackerFrame(parent, p, mode)
         if p.frame == f then
             p:DismissConfirmation()
             p:ClearHighlight()
+            if p.companion then p.companion:Hide() end
         end
         ui.hideTip(f)
         f:StopMovingOrSizing()
@@ -646,6 +652,11 @@ end
 function Panel:ToggleVisibility()
     self.layout.hidden = self.frame:IsShown()
     self.frame:SetShown(not self.layout.hidden)
+end
+
+function Panel:ToggleRoute()
+    self.layout.hideRoute=not self.layout.hideRoute
+    self:Refresh()
 end
 
 function Panel:Home()
@@ -1039,6 +1050,7 @@ local function refreshBrowser(p)
 end
 
 function Panel:Refresh()
+    if self.companion then self.companion:Refresh() end
     if self.confirmation then self.confirmation:Refresh() end
     -- Sample the ledger once for this tracker and its open card. Only the
     -- minimap can still need that sample while the tracker is hidden.

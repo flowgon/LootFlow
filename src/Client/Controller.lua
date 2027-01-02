@@ -917,7 +917,7 @@ local function loadLayout()
     end
     if addon.ValidGeometry and not addon.ValidGeometry(db) then return {} end
     if db.segments ~= nil and (not addon.ValidBar or not addon.ValidBar(db.segments)) then return {} end
-    for _, key in ipairs({ "compact", "panel", "bar" }) do
+    for _, key in ipairs({ "compact", "panel", "bar", "companion" }) do
         local pos = db[key]
         if pos ~= nil and not (type(pos) == "table" and type(pos.x) == "number"
             and type(pos.y) == "number" and math.abs(pos.x) < 100000 and math.abs(pos.y) < 100000) then
@@ -944,6 +944,7 @@ local function showHelp()
     line(" loot", "Browse items from completed sessions")
     line(" farms", "Rank, compare and manage farms")
     line(" gear", "Show auto-equip status. Use gear off to disable the session route")
+    line(" route", "Show or hide the route companion")
     line(" statistics", "Browse dungeon runs and boss kills")
     line(" settings", "Open dashboard settings and live preview")
     line(" dashboard", "Open history (also /lootflow overview)")
@@ -1010,6 +1011,7 @@ function addon.Connect()
     c.options.rows = c.options.layout.lootRows
     c.panel = addon.NewPanel(UIParent, c.options, function(...) c:Action(...) end)
     c.gear = addon.NewTrinkets(c)
+    c.panel.companion = addon.NewCompanion(c)
     c.feed = addon.NewFeed(c)
     c.panel.feed = c.feed
     c.panel.onHighlightCleared = function() c.recentDrops = nil end
@@ -1036,6 +1038,10 @@ function addon.Connect()
     local function dispatch(command)
         local mode = command:lower():match("^%s*(.-)%s*$")
         if mode=="gear" or mode=="gear off" then return c.gear:Command(mode=="gear off") end
+        if mode=="route" then
+            c.panel:ToggleRoute()
+            return notice(c.panel.layout.hideRoute and "Route hidden." or "Route shown with the tracker during dungeon routes.")
+        end
         if mode == "help" then return showHelp() end
         if mode == "minimap" then
             if c.minimap then

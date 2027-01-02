@@ -122,6 +122,172 @@ class Trinkets(ClientFixture, unittest.TestCase):
         self.assertEqual(self.requests()[-1], "14=22")
         self.assertEqual(len(self.requests()), 7)
 
+    def companion(self):
+        self.p.Refresh(self.p)
+        return self.p.companion
+
+    def test_companion_cumulative_splits_queue_and_finish(self):
+        self.setup_route()
+        self.start()
+        f = self.companion()
+        self.assertTrue(f.shown)
+        self.assertEqual((f.title.text, f.count.text, f.rows[1].time.text), ("Four", "0 / 4", "Next"))
+        self.assertEqual(f.status.text, "Trinkets verified")
+        self.api.advance(132)
+        self.pull()
+        self.api.emit("ENCOUNTER_END", 426, "Landslide", 1, 5, 1)
+        self.api.advance(6)
+        self.api.emit("BOSS_KILL", 426, "Landslide")
+        self.assertIn("Queued", self.companion().status.text)
+        self.assertEqual((f.rows[1].time.text, f.rows[2].time.text, f.clock.text), ("02:14", "Next", "02:20"))
+        self.assertEqual(f["items"][13].name.text, "Test 33")
+        self.exit()
+        self.settle()
+        self.assertEqual(self.companion().status.text, "Trinkets verified")
+        click(self.p.play)
+        self.api.advance(80)
+        self.assertEqual(self.companion().phase.text, "PAUSED")
+        self.assertEqual(f.clock.text, "02:22")
+        click(self.p.play)
+        self.api.advance(206)
+        self.credit(429, "Princess Theradras")
+        self.assertEqual(self.companion().rows[2].time.text, "05:48")
+        self.settle()
+        self.credit(428, "Rotgrip")
+        self.settle()
+        self.api.advance(.25)
+        self.credit(427, "Tinkerer Gizlock")
+        self.assertEqual(self.companion().status.text, "Route complete")
+        self.assertEqual(f.count.text, "4 / 4")
+        self.api.advance(10)
+        self.assertEqual(self.companion().clock.text, "05:52")
+        self.assertFalse(f["items"][13].shown)
+        self.ctrl.Action(self.ctrl, "nextRun")
+        self.assertEqual(self.companion().count.text, "0 / 4")
+        self.assertEqual((f.clock.text, f.rows[1].time.text), ("00:00", "Next"))
+        self.ctrl.Action(self.ctrl, "stop")
+        self.assertFalse(self.companion().shown)
+
+    def test_companion_hidden_switch_layout_deviations_and_manual_gear(self):
+        self.setup_route(False)
+        self.start()
+        f = self.companion()
+        self.assertEqual(f.status.text, "Manual gear")
+        click(f.hideButton)
+        self.assertFalse(f.shown)
+        self.credit(999, "Extra")
+        self.credit(429, "Princess Theradras")
+        self.api.advance(4)
+        click(self.p.layoutButton)
+        self.assertEqual(self.p.layoutMenu.route.caption.text, "Show route")
+        click(self.p.layoutMenu.route)
+        self.assertTrue(f.shown)
+        self.assertEqual([f.rows[i].time.text for i in range(1,4)], ["Skipped", "00:02", "Next"])
+        self.assertEqual(f.count.text, "1 / 4")
+        for mode in ("bar", "compact", "panel"):
+            self.g.SlashCmdList.LOOTFLOW(mode)
+            self.assertTrue(f.shown)
+        self.g.SlashCmdList.LOOTFLOW("hide")
+        self.assertFalse(f.shown)
+        self.g.SlashCmdList.LOOTFLOW("panel")
+        self.credit()
+        self.assertEqual(self.companion().rows[1].time.text, "00:06")
+        self.assertEqual(f.rows[3].time.text, "Next")
+        self.assertEqual(f.count.text, "2 / 4")
+        self.g.SlashCmdList.LOOTFLOW("route")
+        self.assertFalse(f.shown)
+        self.g.SlashCmdList.LOOTFLOW("route")
+        self.enter(None)
+        self.assertFalse(f.shown)
+        self.enter("Maraudon")
+        self.assertEqual(self.companion().count.text, "2 / 4")
+        self.assertEqual(self.requests(), [])
+
+    def test_companion_unlock_sample_cancel_save_and_reset(self):
+        self.setup_route(False)
+        self.start()
+        f = self.companion()
+        for save in (False, True):
+            self.g.SlashCmdList.LOOTFLOW("unlock")
+            t = self.p.tools
+            self.assertFalse(f.shown)
+            click(t.companion)
+            self.assertTrue(t.covers.companion.shown and t.frames.companion.shown)
+            self.assertEqual(t.frames.companion.rows[1].time.text, "02:14")
+            self.assertIsNone(self.ctrl.session.current.bosses)
+            click(t.widthMore)
+            click(t.scaleMore)
+            click(t.opacityLess)
+            click(t.Right)
+            click(t.save if save else t.cancel)
+            self.assertTrue(f.shown)
+            self.assertEqual(f.w, 290 if save else 280)
+        self.assertIsNotNone(self.p.layout.companion.x)
+        self.assertLess(f.body.alpha, 1)
+        self.g.SlashCmdList.LOOTFLOW("unlock")
+        click(t.companion)
+        click(t.resetWide)
+        click(t.save)
+        self.assertIsNone(self.p.layout.companion)
+        self.assertEqual(f.w, 280)
+        self.assertEqual(self.requests(), [])
+
+    def test_companion_long_route_scroll_and_follow(self):
+        self.setup_route(False)
+        self.start()
+        steps = self.ctrl.session.route.steps
+        for i in range(5, 16):
+            steps[i] = self.c.lua.table(id=500+i, name="Step "+str(i))
+        f = self.companion()
+        f.Fire(f, "OnMouseWheel", -1)
+        self.assertEqual(f.rows[1].name.text, "Princess Theradras")
+        self.credit(512, "Step 12")
+        self.assertEqual(self.companion().rows[4].time.text, "Next")
+        self.assertEqual(f.rows[4].name.text, "Step 13")
+        self.credit(515, "Step 15")
+        self.assertIn("skipped", self.companion().status.text)
+        self.assertEqual(f.count.text, "2 / 15")
+
+    def test_companion_reload_unknown_time_and_invalid_data(self):
+        self.setup_route(False)
+        self.start()
+        self.credit()
+        self.api.emit("PLAYER_LOGOUT")
+        links = plain_data(self.g.LootFlowItemLinksDB)
+        self.assertEqual(links["statistics"][1]["splits"][426], 2)
+        links["statistics"][1]["splits"][426] = 900
+        self.login(history=plain_data(self.g.LootFlowHistoryDB), layout=plain_data(self.g.LootFlowLayoutDB),
+                   saved=plain_data(self.g.LootFlowSessionDB), links=links, before_login=RIG)
+        self.g.dungeon = "Maraudon"
+        self.api.emit("PLAYER_ENTERING_WORLD", False, True)
+        f = self.companion()
+        self.assertEqual((f.count.text, f.rows[1].time.text), ("1 / 4", "—"))
+        self.assertEqual(self.ctrl.unrecognizedStatistics[1].splits[426], 900)
+
+    def test_companion_confirm_return_rebases_only_new_credits(self):
+        self.setup_route(False)
+        self.start()
+        self.credit()
+        self.api.advance(30)
+        self.api.emit("PLAYER_LOGOUT")
+        self.login(history=plain_data(self.g.LootFlowHistoryDB), layout=plain_data(self.g.LootFlowLayoutDB),
+                   saved=plain_data(self.g.LootFlowSessionDB), links=plain_data(self.g.LootFlowItemLinksDB),
+                   before_login=RIG)
+        self.g.dungeon = "Maraudon"
+        self.api.emit("PLAYER_ENTERING_WORLD", True, False)
+        s = self.ctrl.session
+        run = s.current
+        self.ctrl.returning = self.c.lua.table(key=self.ctrl.instance, name="Maraudon", run=run,
+                                           elapsed=run.clock.Elapsed(run.clock), coins=0, kills=0, batches=0, at=1)
+        self.api.advance(25)
+        self.credit()
+        self.api.advance(10)
+        self.credit(429, "Princess Theradras")
+        self.ctrl.ConfirmReturn(self.ctrl, self.ctrl.instance)
+        self.assertEqual(run.splits[426], 2)
+        self.assertIsNone(run.splits[429])
+        self.assertEqual((s.current.splits[426], s.current.splits[429]), (25,35))
+
     def test_default_off_and_character_consent(self):
         self.setup_route(False)
         self.start()
@@ -228,6 +394,10 @@ class Trinkets(ClientFixture, unittest.TestCase):
         self.settle()
         self.assertEqual(self.requests(), [])
         self.assertEqual(self.ctrl.session.current.bosses[426], "Landslide")
+
+        f = self.companion()
+        self.assertEqual((f.rows[1].time.text, f.rows[2].time.text), ("00:02", "Next"))
+        self.assertEqual(f.status.text, "Manual gear")
 
     def test_manual_override_and_explicit_disable(self):
         for event in ("manual", "off", "stop", "select", "death", "trade", "world"):

@@ -173,7 +173,7 @@ Layout commands always show the selected layout. For example, typing `/lf compac
 
 Drag either panel header to move it. On Bar, drag the left grip to move or the right grip to resize.
 
-**Unlock Mode** shows samples of Panel, Compact, Bar and Loot Feed together. Drag a sample to move it or use its lower-right grip to change width. Click a sample to edit it, or select it on the movable toolbar if two overlap. The other samples dim while you edit and stay clickable. Snap uses 10-unit steps and Nudge moves one unit. Undo works across all four elements. Save keeps your current tracker and visibility preferences. Cancel or Escape discards the edits.
+**Unlock Mode** shows samples of Panel, Compact, Bar, Loot Feed and the route companion together. Drag a sample to move it or use its lower-right grip to change width. Click a sample to edit it, or select it on the movable toolbar if two overlap. The other samples dim while you edit and stay clickable. Snap uses 10-unit steps and Nudge moves one unit. Undo works across all five elements. Save keeps your current tracker and visibility preferences. Cancel or Escape discards the edits.
 
 **Settings → Appearance → Loot feed** lets you choose **Ledger** with icons or **Slim** with smaller text rows. Choose which drops to show, how many rows to keep and when they fade. Lower **Background opacity** to see more of the game while keeping text and icons clear. **Font outline** defaults to **Thin**. Choose **Thick** for more contrast or **Off** for plain text. You can also move the feed in HUD Edit Mode.
 
@@ -232,6 +232,12 @@ After a confirmed route boss kill, LootFlow waits for combat and lockdown to end
 Keep both slots filled. Each replacement must be a single bound, unlocked trinket in your bags. Moving a trinket from the other equipped slot is unsupported. LootFlow checks the pair first, skips matching slots and verifies each change. A manual trinket change, interrupted swap or failed check stops switching for the run. Check both slots if interrupted. There are no automatic retries or rollbacks.
 
 Use `/lf gear` to check the current step or `/lf gear off` to disable the session route for this character.
+
+**Route companion (in development)** appears alongside Panel, Compact or Bar when you run a saved route in its dungeon. The split list highlights the next boss and shows the planned trinkets. The status shows when a swap is queued or verified. With manual gear, the items are reminders. Verification refers to equipment and does not indicate cooldown readiness.
+
+Each split is the active run time at the first confirmed kill. Pauses stop the clock. Extra bosses leave the list alone. Skipped bosses keep their place and can still earn a time later. The finish clock holds the split for the last planned boss while the tracker continues. Scroll longer lists with the mouse wheel. A check with a dash means a kill was recorded without a time.
+
+Use the tracker layout menu or `/lf route` to toggle the list for this character. Hiding it leaves timing and automatic switching running. In `/lf unlock`, choose **Route** to move, resize, scale or adjust the background. **Reset layout** restores automatic placement beside the tracker.
 
 The Forever dungeon catalogue uses in-game portraits. Group encounters show one member. Additional encounters from saved history may have a generic icon. Display IDs and encounter references adapted from [EG Link](https://github.com/JIVESCORP/eg-link-output-wowf). Data from [Efficient Games](https://efficient.games), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
