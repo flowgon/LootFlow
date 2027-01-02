@@ -20,7 +20,7 @@ EXPECTED = [
     "LootFlow/Media/Brilliant.tga", "LootFlow/Media/Dashboard.tga", "LootFlow/Media/Graphite.tga", "LootFlow/Media/OFL.txt",
     "LootFlow/Pricing/Providers.lua", "LootFlow/Pricing/Rules.lua",
     "LootFlow/Storage/History.lua", "LootFlow/Storage/Session.lua",
-    "LootFlow/UI/Bar.lua", "LootFlow/UI/CategoryBrowser.lua", "LootFlow/UI/Dashboard.lua", "LootFlow/UI/Expenses.lua", "LootFlow/UI/Farms.lua", "LootFlow/UI/Feed.lua", "LootFlow/UI/Loot.lua", "LootFlow/UI/Minimap.lua", "LootFlow/UI/Panel.lua", "LootFlow/UI/PanelModel.lua", "LootFlow/UI/PriceEditor.lua",
+    "LootFlow/UI/Bar.lua", "LootFlow/UI/CategoryBrowser.lua", "LootFlow/UI/Dashboard.lua", "LootFlow/UI/Expenses.lua", "LootFlow/UI/FarmPicker.lua", "LootFlow/UI/Farms.lua", "LootFlow/UI/Feed.lua", "LootFlow/UI/Loot.lua", "LootFlow/UI/Minimap.lua", "LootFlow/UI/Panel.lua", "LootFlow/UI/PanelModel.lua", "LootFlow/UI/PriceEditor.lua",
     "LootFlow/UI/Sessions.lua", "LootFlow/UI/Settings.lua", "LootFlow/UI/Statistics.lua", "LootFlow/UI/Unlock.lua", "LootFlow/UI/Values.lua",
 ]
 

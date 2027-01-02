@@ -215,9 +215,15 @@ Hover a row in **Loot** for the game tooltip. New drops keep their item referenc
 
 **Farms** ranks results by recorded net profit divided by total hours. Filter by dungeon or outdoor farming. Select a row to see the largest item price changes, then use Compare to see two farms side by side. A star marks an estimate with missing quotes. Percentage change is shown for positive recorded rates.
 
-**Manage farms** lists the current location and locations in history or saved profiles. Each location has an automatic farm. Add custom profiles to separate activities at the same location. Set a default for future sessions or click the location on the active tracker to cycle profiles for that session. Renaming a custom farm updates its label across history. Only farms with completed results appear in rankings.
+**Manage farms** lists the current location and locations in history or saved profiles. Each location has an automatic farm. Add custom profiles to separate activities at the same location. Renaming a custom farm updates its label across history. Only farms with completed results appear in rankings.
 
-For example, while in Felwood, open `/lf farms` and choose **Manage farms → Felwood → + New farm**. Enter **Herbalism** and click **Create farm**. Start a session there and click the tracker location to cycle to Herbalism, or set it as the default before starting. Profiles are location-specific. You can delete an unused custom profile after confirmation. Deleting a default restores the automatic farm.
+For example, while in Felwood, open `/lf farms` and choose **Manage farms → Felwood → + New farm**. Enter **Herbalism** and click **Create farm**. You can delete an unused custom profile after confirmation. Deleting a default restores the automatic farm.
+
+**Farm & route (in development)** appears when you have a custom farm here. Click the location on Panel, Compact or Bar, or choose **Change** on the dungeon entry reminder. Click a row to select it once, **Start** to begin immediately, or the star to set the account default for this location. Automatic dungeon start uses the default without asking.
+
+In **Manage farms**, click **Routes** beside a custom farm. Enter a route name, a comma-separated boss order and optional opening trinkets. Hover over the route to preview it, or select **No route**. These plans never equip gear or affect which kills count in Statistics.
+
+You can switch farms or routes while running or paused until the session records its first kill, boss credit, item or coin. A new run keeps that choice. Existing expenses stay on the ledger and prevent another starting charge. If the ledger is empty, the new farm’s automatic starting preset applies when running. Stop the session before changing a plan after activity.
 
 Click a numeric column heading to sort Rankings and click again to reverse the order. In Compare, click a farm name to choose from the list. Mint highlights the higher result on each comparable earnings row.
 

@@ -251,6 +251,7 @@ local function segment(b, key)
         if b.editing then return end
         dismiss(owner)
         if key == "zone" and b.panel.options.canSwitch then
+            b:Close()
             b.panel:Send("profile")
         elseif key == "loot" then
             b:Toggle(b.loot.box, owner)
@@ -266,7 +267,11 @@ local function segment(b, key)
     cell.value = label(cell, 0, 0, 1, 1, 13, "CENTER", "", nil, true)
     cell.editLine = rect(cell, 0, 0, 1, 2, mint, "OVERLAY")
     cell.editLine:Hide()
-    if key=="rate" or key=="total" or key=="runGold" or key=="entries" or key=="next" then
+    if key=="zone" then
+        cell:SetScript("OnEnter",function() if not b.editing then ui.farmHint(cell,b.panel) end end)
+        cell:SetScript("OnLeave",ui.hideTip)
+        cell:SetScript("OnHide",ui.hideTip)
+    elseif key=="rate" or key=="total" or key=="runGold" or key=="entries" or key=="next" then
         hint(b, cell, key)
     end
     cell:RegisterForDrag("LeftButton")
@@ -346,6 +351,7 @@ function Bar:Refresh(d)
     local captions = { zone="Location", rate="GOLD / H", total=self.panel.options.expenses and "Net" or "Total",
         run=d.run:gsub("RUN","Run"), session=running and "Session" or d.state:gsub("^%l",string.upper),
         entries="Hour  ·  24h", runGold="Run gold", kills="Kills", next="Next", loot="Loot" }
+    if self.panel.options.canSwitch then captions.zone="Farm  >" end
     local hour = d.hourly:gsub(" / ","/")
     local stacked = self.cfg.stacked
     self.values = { zone=d.zone, rate=d.rate, total=d.total, run=d.runTime, session=d.time,
@@ -357,6 +363,8 @@ function Bar:Refresh(d)
             local value = self.values[key]
             if stacked then
                 ui.fit(cell.title, 11, captions[key])
+            elseif key=="zone" and self.panel.options.canSwitch then
+                value = "|cff94ded0> |r"..value
             elseif key ~= "zone" and key ~= "entries" and key ~= "loot" then
                 local color = key == "rate" and "|cff94ded0" or "|cffb8bdc7"
                 value = color .. captions[key] .. "|r  " .. value
